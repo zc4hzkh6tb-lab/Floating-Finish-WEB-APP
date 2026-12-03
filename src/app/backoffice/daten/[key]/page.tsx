@@ -9,7 +9,7 @@ import { Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
 
-type Opts = { package: [string, string][]; addon: [string, string][]; series: [string, string][] };
+type Opts = { package: [string, string][]; addon: [string, string][]; position: [string, string][]; series: [string, string][] };
 type Row = Record<string, unknown> & { id: string };
 
 function Input({ fd, row, opts }: { fd: Field; row?: Row; opts: Opts }) {
@@ -110,14 +110,16 @@ export default async function EntityPage({ params }: { params: Promise<{ key: st
   if (!ent) notFound();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: Row[] = await (prisma as any)[ent.model].findMany({ orderBy: ent.orderBy });
-  const [packages, addons, series] = await Promise.all([
+  const [packages, addons, series, positions] = await Promise.all([
     prisma.package.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.addon.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.series.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.position.findMany({ orderBy: { sortOrder: "asc" } }),
   ]);
   const opts: Opts = {
     package: packages.map((p) => [p.id, p.name]),
     addon: addons.map((a) => [a.id, a.name]),
+    position: positions.map((p) => [p.id, p.name]),
     series: series.map((s) => [s.code, s.name]),
   };
   const hidden = <input type="hidden" name="_entity" value={ent.key} />;

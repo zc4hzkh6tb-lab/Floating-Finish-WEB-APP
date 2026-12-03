@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { canSeeChannel } from "@/lib/access";
 import ChatBox from "./ChatBox";
+import { markRead } from "@/lib/chat";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const ch = await canSeeChannel(user, id);
   if (!ch) notFound();
+  await markRead(user.id, id);
   const messages = await prisma.chatMessage.findMany({ where: { channelId: id }, orderBy: { createdAt: "asc" }, take: 300, include: { user: true } });
   return (
     <div className="pb-20">

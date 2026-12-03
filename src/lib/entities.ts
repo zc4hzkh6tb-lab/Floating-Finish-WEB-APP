@@ -8,7 +8,7 @@ export type Field = {
   label: string;
   type: FieldType;
   options?: [string, string][]; // select: [Wert, Anzeige]
-  relation?: "package" | "addon"; // relation: Auswahl aus Tabelle
+  relation?: "package" | "addon" | "position"; // relation: Auswahl aus Tabelle
   multi?: "series"; // multi: Mehrfachauswahl
   required?: boolean;
   wide?: boolean;
@@ -210,7 +210,7 @@ export const ENTITIES: Entity[] = [
     titleField: "name",
     orderBy: [{ favorite: "desc" }, { sortOrder: "asc" }],
     hasActive: true,
-    fields: [nameF, sort, { name: "favorite", label: "★ Favorit", type: "bool" }, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
+    fields: [nameF, sort, { name: "favorite", label: "★ Favorit", type: "bool" }, { name: "positionId", label: "Persönlich für Position", type: "relation", relation: "position", help: "jeder mit dieser Position bekommt sie automatisch in seinen Jobs" }, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
   },
 ];
 

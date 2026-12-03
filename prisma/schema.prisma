@@ -213,6 +213,8 @@ model BookingRequest {
   documents  Document[]
   positions  JobPosition[]
   seriesEvents SeriesEvent[]
+  times        BookingTime[]
+  userNotes    Note[]
   offers     Offer[]
   materials  MaterialItem[]
   plans      Plan[]
@@ -341,6 +343,8 @@ model User {
   accessRoleId       String?
   accessRole         AccessRole? @relation(fields: [accessRoleId], references: [id], onDelete: SetNull)
   changeRequests     ChangeRequest[] @relation("ChangeRequester")
+  notes              Note[]
+  pushSubs           PushSub[]
   active             Boolean  @default(true)
   mustChangePassword Boolean  @default(true)
   // Steckbrief
@@ -514,6 +518,7 @@ model Position {
   sortOrder Int     @default(0)
   active    Boolean @default(true)
   users     User[]
+  checklistTemplates ChecklistTemplate[]
 }
 
 // ---------- Lager & Technik ----------
@@ -774,6 +779,8 @@ model ChecklistTemplate {
   id        String   @id @default(cuid())
   name      String
   favorite  Boolean  @default(false)
+  positionId String? // Persönliche Checkliste für alle mit dieser Position (z. B. Kameramann)
+  position   Position? @relation(fields: [positionId], references: [id], onDelete: SetNull)
   items     String[]
   sortOrder Int      @default(0)
   active    Boolean  @default(true)
@@ -783,6 +790,8 @@ model Checklist {
   id        String          @id @default(cuid())
   bookingId String
   booking   BookingRequest  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  userId     String? // gesetzt = persönliche Checkliste (aus Positions-Vorlage)
+  templateId String?
   name      String
   createdAt DateTime        @default(now())
   items     ChecklistItem[]
@@ -857,4 +866,48 @@ model DispoBoard {
   categoryIds String[]
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
+}
+
+/// Zusätzliche Zeiten eines Jobs: Treffpunkt, Abfahrt, Aufbau, Start, Abbau …
+model BookingTime {
+  id        String         @id @default(cuid())
+  bookingId String
+  booking   BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  label     String
+  date      DateTime       @db.Date
+  time      String // "HH:MM"
+  endTime   String?
+  note      String?
+}
+
+/// Notiz eines Teammitglieds, optional zu einem Job und optional fürs Team sichtbar.
+model Note {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookingId String?
+  booking   BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  text      String
+  shared    Boolean         @default(false)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+}
+
+/// Wann hat jemand einen Chat zuletzt gelesen (für Ungelesen-Zähler).
+model ChatRead {
+  userId    String
+  channelId String
+  lastRead  DateTime @default(now())
+  @@id([userId, channelId])
+}
+
+/// Web-Push-Abo eines Geräts (für Chat-Benachrichtigungen).
+model PushSub {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
 }

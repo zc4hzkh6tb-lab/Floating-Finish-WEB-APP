@@ -18,6 +18,11 @@ export default async function KalenderPage() {
     include: { day: true, staffRequest: { include: { booking: true } } },
     orderBy: { day: { date: "asc" } },
   });
+  const times = await prisma.bookingTime.findMany({
+    where: { date: { gte: today }, booking: { staff: { some: { userId: user.id, status: "ZUGESAGT" } } } },
+    orderBy: [{ date: "asc" }, { time: "asc" }],
+  });
+  const timesOf = (bookingId: string, date: Date) => times.filter((t) => t.bookingId === bookingId && +t.date === +date);
   const byMonth = new Map<string, typeof days>();
   for (const d of days) {
     const m = d.day.date.toLocaleDateString("de-DE", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -50,6 +55,7 @@ export default async function KalenderPage() {
                 <div>
                   <div className="font-semibold">{d.staffRequest.booking.eventName}</div>
                   <div className="text-sm text-neutral-400">{d.day.startTime}–{d.day.endTime} · {d.staffRequest.task}</div>
+                  {timesOf(d.staffRequest.bookingId, d.day.date).map((t) => <div key={t.id} className="text-xs text-amber-300">{t.time} {t.label}</div>)}
                 </div>
               </Box>
             </Link>

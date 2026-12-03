@@ -326,6 +326,26 @@ export async function saveDay(f: FormData) {
   }
   page(id);
 }
+/** Zusätzliche Zeit (Treffpunkt, Abfahrt, Aufbau, Start, Abbau …). Erscheint in der Team-App und im Kalender-Abo. */
+export async function saveTime(f: FormData) {
+  await gate("jobs", "job.saveTime", "Zeit speichern", f);
+  await requireBackoffice();
+  const id = str(f, "id");
+  const date = str(f, "date");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !str(f, "time")) return;
+  const data = { label: str(f, "label") || "Termin", date: new Date(date + "T00:00:00Z"), time: str(f, "time"), endTime: opt(f, "endTime"), note: opt(f, "note") };
+  const timeId = str(f, "timeId");
+  if (timeId) await prisma.bookingTime.update({ where: { id: timeId }, data });
+  else await prisma.bookingTime.create({ data: { ...data, bookingId: id } });
+  page(id);
+  revalidatePath(`/app/projekt/${id}`);
+}
+export async function deleteTime(f: FormData) {
+  await gate("jobs", "job.deleteTime", "Zeit löschen", f);
+  await requireBackoffice();
+  await prisma.bookingTime.delete({ where: { id: str(f, "timeId") } });
+  page(str(f, "id"));
+}
 export async function deleteDay(f: FormData) {
   await gate("jobs", "job.deleteDay", "VA-Tag löschen", f);
   await requireBackoffice();

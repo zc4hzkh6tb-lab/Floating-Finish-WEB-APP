@@ -37,6 +37,21 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
       "END:VEVENT",
     );
   }
+  const times = await prisma.bookingTime.findMany({ where: { booking: { staff: { some: { userId: user.id, status: "ZUGESAGT" } } } }, include: { booking: true } });
+  const plus = (hhmm: string, min: number) => { const [h, m] = hhmm.split(":").map(Number); const t = Math.min(h * 60 + m + min, 23 * 60 + 59); return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+  for (const t of times) {
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:time-${t.id}@floating-finish`,
+      `DTSTAMP:${now}`,
+      `DTSTART;TZID=Europe/Berlin:${local(t.date, t.time)}`,
+      `DTEND;TZID=Europe/Berlin:${local(t.date, t.endTime ?? plus(t.time, 30))}`,
+      `SUMMARY:${esc(`${t.label} – ${t.booking.eventName}`)}`,
+      `LOCATION:${esc(t.booking.eventLocation)}`,
+      `DESCRIPTION:${esc(t.note ?? "")}`,
+      "END:VEVENT",
+    );
+  }
   lines.push("END:VCALENDAR");
   return new Response(lines.join("\r\n"), { headers: { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store" } });
 }

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import Link from "next/link";
 import { LED_PLACEMENTS, type LedPlacement } from "@/lib/booking";
-import { toggleChecklistItem, toggleMaterialPacked } from "../../team-actions";
+import { deleteNote, saveNote, toggleChecklistItem, toggleMaterialPacked } from "../../team-actions";
 import { fmtDay } from "@/lib/labels";
 import { Box, H } from "../../ui";
 
@@ -16,6 +16,7 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
     where: { id },
     include: {
       days: { orderBy: { date: "asc" } },
+      times: { orderBy: [{ date: "asc" }, { time: "asc" }] },
       series: { include: { series: true } },
       package: true,
       addons: { include: { addon: true, days: true }, orderBy: { addon: { sortOrder: "asc" } } },
@@ -32,6 +33,19 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
   if (!b) notFound();
   // Team sieht nur Projekte, zu denen es angefragt wurde
   if (user.role === "TEAM" && !b.staff.some((s) => s.userId === user.id)) notFound();
+  // Persönliche Checklisten aus Vorlagen für die eigenen Positionen (einmalig je Job anlegen)
+  const myPositions = await prisma.position.findMany({ where: { users: { some: { id: user.id } } }, select: { id: true } });
+  if (myPositions.length) {
+    const tpls = await prisma.checklistTemplate.findMany({ where: { active: true, positionId: { in: myPositions.map((p) => p.id) } } });
+    for (const t of tpls) {
+      if (b.checklists.some((c) => c.userId === user.id && c.templateId === t.id)) continue;
+      const c = await prisma.checklist.create({ data: { bookingId: b.id, userId: user.id, templateId: t.id, name: t.name, items: { create: t.items.map((text, i) => ({ text, sortOrder: i })) } }, include: { items: { orderBy: { sortOrder: "asc" } } } });
+      b.checklists.push(c);
+    }
+  }
+  const mine = b.checklists.filter((c) => c.userId === user.id);
+  const shared = b.checklists.filter((c) => !c.userId);
+  const notes = await prisma.note.findMany({ where: { bookingId: b.id, OR: [{ userId: user.id }, { shared: true }] }, include: { user: { select: { name: true } } }, orderBy: { createdAt: "desc" } });
   const answers = (Array.isArray(b.customAnswers) ? b.customAnswers : []) as { label: string; answer: string }[];
   const crew = b.staff.filter((s) => s.status === "ZUGESAGT");
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.eventLocation)}`;
@@ -53,6 +67,18 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
             <span>{fmtDay(d.date)}</span><span className="text-neutral-400">{d.startTime}–{d.endTime}</span>
           </div>
         ))}
+        {b.times.length > 0 && (
+          <div className="mt-2 border-t border-neutral-800 pt-2">
+            <div className="mb-1 text-xs text-neutral-500">Zeiten</div>
+            {b.times.map((t) => (
+              <div key={t.id} className="grid grid-cols-[88px_56px_1fr] gap-2 py-0.5 text-sm">
+                <span className="text-neutral-400">{fmtDay(t.date)}</span>
+                <span className="font-semibold tabular-nums">{t.time}</span>
+                <span>{t.label}{t.endTime && <span className="text-neutral-500"> bis {t.endTime}</span>}{t.note && <span className="block text-xs text-neutral-500">{t.note}</span>}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </Box>
 
       <H>Setup</H>
@@ -87,9 +113,9 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
         </div>
       )}
 
-      {b.checklists.map((c) => (
+      {[...mine, ...shared].map((c) => (
         <div key={c.id}>
-          <H>{c.name} <span className="text-sm font-normal text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length}</span></H>
+          <H>{c.userId ? "👤 " : ""}{c.name} <span className="text-sm font-normal text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length}</span></H>
           <Box>
             {c.items.map((i) => (
               <form key={i.id} action={toggleChecklistItem}>
@@ -103,6 +129,37 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
           </Box>
         </div>
       ))}
+
+      <H>Notizen</H>
+      {notes.map((n) => (
+        <Box key={n.id} className={n.userId === user.id ? "" : "border-sky-900"}>
+          {n.userId === user.id ? (
+            <form action={saveNote} className="space-y-2">
+              <input type="hidden" name="id" value={n.id} /><input type="hidden" name="bookingId" value={b.id} />
+              <textarea name="text" defaultValue={n.text} rows={3} className="input text-sm" />
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <label className="flex items-center gap-2 text-neutral-400"><input type="checkbox" name="shared" defaultChecked={n.shared} className="size-4 accent-amber-500" />fürs Team sichtbar</label>
+                <span className="flex gap-2"><button formAction={deleteNote} className="btn-ghost !py-1 text-red-400">Löschen</button><button className="btn-ghost !py-1">Speichern</button></span>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div className="text-xs text-sky-300">{n.user.name}</div>
+              <p className="whitespace-pre-wrap text-sm">{n.text}</p>
+            </>
+          )}
+        </Box>
+      ))}
+      <Box>
+        <form action={saveNote} className="space-y-2">
+          <input type="hidden" name="bookingId" value={b.id} />
+          <textarea name="text" rows={2} placeholder="Neue Notiz zu diesem Job …" className="input text-sm" required />
+          <div className="flex items-center justify-between text-sm">
+            <label className="flex items-center gap-2 text-neutral-400"><input type="checkbox" name="shared" className="size-4 accent-amber-500" />fürs Team sichtbar</label>
+            <button className="btn-ghost !py-1">Hinzufügen</button>
+          </div>
+        </form>
+      </Box>
 
       {b.materials.length > 0 && (
         <>

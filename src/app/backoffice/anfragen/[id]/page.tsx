@@ -7,7 +7,7 @@ import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking
 import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
 import {
   addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
-  openChat, organizerFromBooking, saveDay, setOwnerTeam, updateBasics,
+  openChat, organizerFromBooking, saveDay, saveTime, deleteTime, setOwnerTeam, updateBasics,
 } from "../../job-actions";
 import { StatusBadge } from "../../StatusBadge";
 import { Progress, jobSteps } from "../../Progress";
@@ -246,6 +246,33 @@ async function TabAllgemein({ b }: { b: Job }) {
             <button className="btn-ghost !py-1">+ Tag</button>
           </form>
         </Card>
+        <Card title="Zeiten für das Team">
+          <p className="mb-2 text-xs text-neutral-400">Treffpunkt, Abfahrt, Aufbau, Start, Abbau … Erscheinen in der Team-App und im Kalender-Abo der zugesagten Leute.</p>
+          {b.times.map((t) => (
+            <div key={t.id} className="flex flex-wrap items-center gap-2 py-0.5">
+              <form action={saveTime} className="flex flex-wrap items-center gap-2">
+                <Hidden id={b.id} /><input type="hidden" name="timeId" value={t.id} />
+                <input name="label" defaultValue={t.label} list="ff-time-labels" className="input !w-32 !py-1" />
+                <input name="date" type="date" defaultValue={t.date.toISOString().slice(0, 10)} className="input !w-40 !py-1" />
+                <input name="time" type="time" defaultValue={t.time} className="input !w-24 !py-1" />
+                <input name="endTime" type="time" defaultValue={t.endTime ?? ""} className="input !w-24 !py-1" />
+                <input name="note" defaultValue={t.note ?? ""} placeholder="Notiz" className="input !w-36 !py-1" />
+                <button className="text-xs text-amber-400">speichern</button>
+              </form>
+              <form action={deleteTime}><Hidden id={b.id} /><input type="hidden" name="timeId" value={t.id} /><button className="text-xs text-red-400">×</button></form>
+            </div>
+          ))}
+          <form action={saveTime} className="mt-1 flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-2">
+            <Hidden id={b.id} />
+            <input name="label" placeholder="z. B. Aufbau" list="ff-time-labels" className="input !w-32 !py-1" required />
+            <input name="date" type="date" defaultValue={b.days[0]?.date.toISOString().slice(0, 10)} className="input !w-40 !py-1" required />
+            <input name="time" type="time" className="input !w-24 !py-1" required />
+            <input name="endTime" type="time" className="input !w-24 !py-1" title="Ende (optional)" />
+            <input name="note" placeholder="Notiz" className="input !w-36 !py-1" />
+            <button className="btn-ghost !py-1">+ Zeit</button>
+          </form>
+          <datalist id="ff-time-labels">{["Treffpunkt Lager", "Abfahrt", "Ankunft", "Aufbau", "Soundcheck", "Start Stream", "Ende", "Abbau"].map((x) => <option key={x} value={x} />)}</datalist>
+        </Card>
         <Card title="Stammdaten-Zuordnung">
           <form action={linkContacts} className="grid gap-2">
             <Hidden id={b.id} />
@@ -445,7 +472,7 @@ async function TabTeam({ b }: { b: Job }) {
         {b.checklists.map((c) => (
           <details key={c.id} className="rounded-lg border border-neutral-800 p-2">
             <summary className="flex cursor-pointer items-center justify-between gap-2">
-              <span>{c.name} <span className="text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length} erledigt</span></span>
+              <span>{c.userId && <span title="persönliche Checkliste aus Positions-Vorlage">👤 </span>}{c.name}{c.userId && <span className="text-xs text-neutral-500"> · {b.staff.find((s) => s.userId === c.userId)?.user.name ?? "persönlich"}</span>} <span className="text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length} erledigt</span></span>
             </summary>
             <ul className="mt-2 space-y-0.5 text-sm">
               {c.items.map((i) => (

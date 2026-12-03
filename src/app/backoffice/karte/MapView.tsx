@@ -76,14 +76,14 @@ export default function MapView({ points, series }: { points: MapPoint[]; series
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        {LAYERS.map(([k, l, c]) => (
+        {LAYERS.filter(([k]) => points.some((p) => p.layer === k)).map(([k, l, c]) => (
           <button key={k} type="button" onClick={() => toggle(k)} className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${on.has(k) ? "border-neutral-500 text-neutral-100" : "border-neutral-800 text-neutral-500 line-through"}`}>
             <span className={`inline-block size-2.5 ${k === "team" || k === "personal" ? "rounded-sm" : "rounded-full"}`} style={{ background: c }} />
             {l} <span className="opacity-60">{points.filter((p) => p.layer === k).length}</span>
           </button>
         ))}
-        <span className="ml-2 text-neutral-500">Serie:</span>
-        <button type="button" onClick={() => setSer("")} className={`rounded px-2 py-1 ${!ser ? "bg-neutral-700" : "text-neutral-400"}`}>alle</button>
+        {series.length > 0 && <span className="ml-2 text-neutral-500">Serie:</span>}
+        {series.length > 0 && <button type="button" onClick={() => setSer("")} className={`rounded px-2 py-1 ${!ser ? "bg-neutral-700" : "text-neutral-400"}`}>alle</button>}
         {series.map((s) => (
           <button key={s.code} type="button" onClick={() => setSer(ser === s.code ? "" : s.code)} className={`rounded px-2 py-1 font-bold ${ser === s.code ? "text-black" : "text-white opacity-60"}`} style={{ background: s.color }}>{s.code}</button>
         ))}

@@ -438,6 +438,18 @@ async function seedV3() {
     const cats = await prisma.articleCategory.findMany({ where: { name: { in: ["Kameras", "Kabel"] }, parentId: null } });
     for (const c of cats) await prisma.dispoBoard.create({ data: { name: c.name, categoryIds: [c.id], sortOrder: c.name === "Kameras" ? 0 : 1 } });
   });
+  await once("seed_v10_teamapp", async () => {
+    const kamera = await prisma.position.findUnique({ where: { name: "Kamera" } });
+    if (kamera)
+      await prisma.checklistTemplate.create({
+        data: {
+          name: "Kamera: Einpacken & Aufbau (Beispiel)",
+          positionId: kamera.id,
+          sortOrder: 10,
+          items: ["Akkus geladen (mind. 3)", "Speicherkarten formatiert", "Objektivdeckel und Regenschutz eingepackt", "Stativ mit Platte", "SDI-Kabel und Ersatzkabel", "Vor Ort: Weißabgleich und Fokus prüfen", "Tally und Intercom testen"],
+        },
+      });
+  });
 }
 
 main().finally(() => prisma.$disconnect());

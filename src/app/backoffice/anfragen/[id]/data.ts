@@ -5,6 +5,7 @@ export async function loadJob(id: string) {
     where: { id },
     include: {
       days: { orderBy: { date: "asc" } },
+      times: { orderBy: [{ date: "asc" }, { time: "asc" }] },
       package: { include: { includedAddons: { include: { addon: true } } } },
       series: { include: { series: true } },
       addons: { include: { addon: { include: { category: true } }, days: { include: { day: true } } }, orderBy: { addon: { sortOrder: "asc" } } },

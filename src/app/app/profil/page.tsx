@@ -3,6 +3,8 @@ import { ROLE_LABEL } from "@/lib/session";
 import { updateProfile } from "../actions";
 import { Box, H } from "../ui";
 import PasswordForm from "./PasswordForm";
+import PushToggle from "../PushToggle";
+import { pushPublicKey } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Profil" };
@@ -15,6 +17,9 @@ export default async function ProfilPage({ searchParams }: { searchParams: Promi
       {(neu || user.mustChangePassword) && (
         <div className="mx-4 mt-4 rounded-xl border border-amber-500 bg-amber-500/10 p-3 text-sm">Willkommen! Bitte vergib zuerst ein eigenes Passwort.</div>
       )}
+      <H>Benachrichtigungen</H>
+      <Box><PushToggle publicKey={pushPublicKey()} /></Box>
+
       <H>Passwort ändern</H>
       <Box><PasswordForm /></Box>
 
