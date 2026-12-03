@@ -9,7 +9,7 @@ export const metadata = { title: "Auswertungen" };
 
 const TABS = [["uebersicht", "Übersicht"], ["leistungen", "Pakete & Add-ons"], ["technik", "Inventar & Anlagen"], ["projekte", "Projekte"], ["personal", "Personal"], ["kunden", "Kunden & Orte"]] as const;
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-const WON = new Set(["BESTAETIGT", "IN_PLANUNG", "DURCHGEFUEHRT", "ABGERECHNET"]);
+const WON = new Set(["BESTAETIGT", "IN_PLANUNG", "GEPLANT", "DURCHGEFUEHRT", "ABGERECHNET"]);
 
 type Bar = { label: React.ReactNode; key: string; value: number; display?: string; sub?: string };
 

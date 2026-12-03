@@ -7,7 +7,19 @@ import { AccessFrame } from "./AccessFrame";
 
 type Item = [href: string, label: string];
 const groups: [string, Item[]][] = [
-  ["Aufträge", [["/backoffice", "Jobs"], ["/backoffice/schnellanfrage", "Neue Anfrage"], ["/backoffice/angebote", "Angebote"], ["/backoffice/plaene", "Plan-Vorlagen"]]],
+  [
+    "Aufträge",
+    [
+      ["/backoffice", "Alle offenen"],
+      ["/backoffice?phase=anfragen", "Anfragen"],
+      ["/backoffice?phase=angebote", "Angebote"],
+      ["/backoffice?phase=auftraege", "Aufträge"],
+      ["/backoffice?phase=archiv", "Archiv"],
+      ["/backoffice?phase=controlling", "Controlling"],
+      ["/backoffice/schnellanfrage", "+ Neue Anfrage"],
+      ["/backoffice/plaene", "Plan-Vorlagen"],
+    ],
+  ],
   ["Kontakte", [["/backoffice/daten/veranstalter", "Veranstalter"], ["/backoffice/daten/locations", "Locations"]]],
   ["Lager & Technik", [["/backoffice/inventar", "Inventar"], ["/backoffice/anlagen", "Anlagen"], ["/backoffice/daten/artikelkategorien", "Artikelkategorien"]]],
   ["Personal", [["/backoffice/personal", "Personal"], ["/backoffice/teams", "Kamerateams"], ["/backoffice/daten/positionen", "Positionen"], ["/backoffice/daten/qualifikationen", "Qualifikationen"], ["/backoffice/daten/fuehrerscheine", "Führerscheine"], ["/backoffice/daten/checklisten", "Checklisten-Vorlagen"]]],

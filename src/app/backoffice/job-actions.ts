@@ -126,7 +126,10 @@ export async function createOffer(f: FormData) {
     },
   });
   await log(id, `Angebot A-${o.number} erstellt`);
-  if (b.status === "ANFRAGE") await prisma.bookingRequest.update({ where: { id }, data: { status: "ANGEBOT" } });
+  if (b.status === "ANFRAGE" || b.status === "SCHNELLANFRAGE") {
+    await prisma.bookingRequest.update({ where: { id }, data: { status: "ANGEBOT" } });
+    await log(id, `Status: ${b.status === "ANFRAGE" ? "Anfrage" : "Schnellanfrage"} → Angebot`);
+  }
   redirect(`/backoffice/angebote/${o.id}`);
 }
 export async function saveOffer(f: FormData) {

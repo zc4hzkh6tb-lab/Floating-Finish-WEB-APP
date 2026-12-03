@@ -20,7 +20,20 @@ export const dynamic = "force-dynamic";
 const STAFF_LABEL = { OFFEN: "offen", ZUGESAGT: "zugesagt", ABGESAGT: "abgesagt", ZURUECKGEZOGEN: "zurückgezogen" } as const;
 const STAFF_BAR = { OFFEN: "border-l-amber-500", ZUGESAGT: "border-l-emerald-500", ABGESAGT: "border-l-red-500", ZURUECKGEZOGEN: "border-l-neutral-600" } as const;
 const STAFF_TEXT = { OFFEN: "text-amber-300", ZUGESAGT: "text-emerald-300", ABGESAGT: "text-red-300", ZURUECKGEZOGEN: "text-neutral-500" } as const;
-const PIPELINE: BookingStatus[] = ["SCHNELLANFRAGE", "ANFRAGE", "ANGEBOT", "BESTAETIGT", "IN_PLANUNG", "DURCHGEFUEHRT", "ABGERECHNET"];
+const PIPELINE: BookingStatus[] = ["SCHNELLANFRAGE", "ANFRAGE", "ANGEBOT", "BESTAETIGT", "IN_PLANUNG", "GEPLANT", "DURCHGEFUEHRT", "ABGERECHNET"];
+
+/** Nächste sinnvolle Schritte je Status: [Zielstatus oder "OFFER", Beschriftung, Hauptaktion?] */
+const NEXT: Partial<Record<BookingStatus, [BookingStatus | "OFFER", string, boolean][]>> = {
+  SCHNELLANFRAGE: [["ANFRAGE", "Als Anfrage übernehmen", true]],
+  ANFRAGE: [["OFFER", "Angebot erstellen", true], ["BESTAETIGT", "Direkt als Auftrag anlegen", false]],
+  ANGEBOT: [["BESTAETIGT", "Angebot angenommen → Auftrag", true], ["ABGESAGT", "Abgelehnt / abgesagt", false]],
+  BESTAETIGT: [["IN_PLANUNG", "Bearbeitung starten", true]],
+  IN_PLANUNG: [["GEPLANT", "Fertig geplant", true]],
+  GEPLANT: [["DURCHGEFUEHRT", "Durchgeführt", true]],
+  DURCHGEFUEHRT: [["ABGERECHNET", "Abschließen (ins Archiv)", true]],
+  ABGERECHNET: [["DURCHGEFUEHRT", "Aus dem Archiv wieder öffnen", false]],
+  ABGESAGT: [["ANFRAGE", "Wieder als Anfrage öffnen", false]],
+};
 const TABS = [
   ["allgemein", "Allgemein"],
   ["anforderungen", "Anforderungen Kunde"],
@@ -95,6 +108,19 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           <button className={`rounded-full px-3 py-1 text-xs ${b.status === "ABGESAGT" ? "bg-red-600 text-white" : "text-red-400 hover:bg-red-950"}`}>Abgesagt</button>
         </form>
       </div>
+
+      {NEXT[b.status] && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/60 p-2 text-sm">
+          <span className="px-1 text-neutral-400">Nächster Schritt:</span>
+          {NEXT[b.status]!.map(([to, label, main]) => (
+            <form key={to} action={to === "OFFER" ? createOffer : setBookingStatus}>
+              <Hidden id={b.id} />
+              {to !== "OFFER" && <input type="hidden" name="status" value={to} />}
+              <button className={main ? "btn-primary !py-1.5 text-sm" : "btn-ghost !py-1.5 text-sm"}>{label}</button>
+            </form>
+          ))}
+        </div>
+      )}
 
       {(b.customOffer || b.ruleHints.length > 0) && (
         <div className={`mt-4 rounded-xl border p-3 text-sm ${b.customOffer ? "border-sky-600 bg-sky-950/40" : "border-amber-700 bg-amber-950/30"}`}>

@@ -57,7 +57,7 @@ export const entityArea = (key: string): Area => DATEN[key] ?? "einstellungen";
 
 /** Welcher Bereich gehört zu einer Backoffice-Adresse? "system" = nur Admin, null = immer erlaubt. */
 export function areaForPath(path: string): Area | "system" | null {
-  const p = path.replace(/^\/backoffice/, "") || "/";
+  const p = path.split("?")[0].replace(/^\/backoffice/, "") || "/";
   const first = p.split("/")[1] ?? "";
   if (p === "/" || first === "anfragen" || first === "schnellanfrage") return "jobs";
   if (first === "daten") return entityArea(p.split("/")[2] ?? "");
