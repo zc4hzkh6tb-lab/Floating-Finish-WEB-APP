@@ -12,6 +12,7 @@ export async function loadJob(id: string) {
       events: { orderBy: { createdAt: "desc" } },
       staff: { include: { user: true, days: { include: { day: true } } }, orderBy: { createdAt: "asc" } },
       offers: { include: { items: true }, orderBy: { createdAt: "desc" } },
+      positions: { select: { kind: true, packed: true } },
       materials: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { article: { include: { category: true } } } },
       plans: { orderBy: { updatedAt: "desc" } },
       checklists: { include: { items: { orderBy: { sortOrder: "asc" } } }, orderBy: { createdAt: "asc" } },

@@ -21,7 +21,7 @@ const groups: [string, Item[]][] = [
     ],
   ],
   ["Kontakte", [["/backoffice/daten/veranstalter", "Veranstalter"], ["/backoffice/daten/locations", "Locations"]]],
-  ["Lager & Technik", [["/backoffice/inventar", "Inventar"], ["/backoffice/anlagen", "Anlagen"], ["/backoffice/daten/artikelkategorien", "Artikelkategorien"]]],
+  ["Lager & Technik", [["/backoffice/inventar", "Inventar"], ["/backoffice/anlagen", "Anlagen"], ["/backoffice/inventar/kategorien", "Artikelkategorien"]]],
   ["Personal", [["/backoffice/personal", "Personal"], ["/backoffice/teams", "Kamerateams"], ["/backoffice/daten/positionen", "Positionen"], ["/backoffice/daten/qualifikationen", "Qualifikationen"], ["/backoffice/daten/fuehrerscheine", "Führerscheine"], ["/backoffice/daten/checklisten", "Checklisten-Vorlagen"]]],
   [
     "Buchungstool",

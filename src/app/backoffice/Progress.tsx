@@ -21,19 +21,21 @@ type JobLike = {
   staff: { status: string }[];
   plans: unknown[];
   materials: { packed: boolean }[];
+  positions?: { kind: string; packed: boolean }[];
 };
 
 export function jobSteps(b: JobLike) {
   const has = (t: string) => b.documents.some((d) => d.type === t);
   const accepted = b.staff.filter((s) => s.status === "ZUGESAGT").length;
   const asked = b.staff.filter((s) => s.status !== "ZURUECKGEZOGEN").length;
-  const packed = b.materials.filter((m) => m.packed).length;
+  const items = b.positions?.some((p) => p.kind === "ARTICLE") ? b.positions.filter((p) => p.kind === "ARTICLE") : b.materials;
+  const packed = items.filter((m) => m.packed).length;
   return [
     { label: "Angebot", done: b.offers.some((o) => o.status === "ANGENOMMEN"), partial: b.offers.length > 0 },
     { label: "AB", done: has("AUFTRAGSBESTAETIGUNG") },
     { label: "Personal", done: asked > 0 && accepted === asked, partial: asked > 0 },
     { label: "Plan", done: b.plans.length > 0 },
-    { label: "Packliste", done: b.materials.length > 0 && packed === b.materials.length, partial: b.materials.length > 0 },
+    { label: "Packliste", done: items.length > 0 && packed === items.length, partial: items.length > 0 },
     { label: "Lieferschein", done: has("LIEFERSCHEIN") },
   ];
 }

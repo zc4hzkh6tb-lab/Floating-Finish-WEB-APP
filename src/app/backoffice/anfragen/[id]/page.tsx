@@ -6,14 +6,16 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
 import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
 import {
-  addChecklist, addMaterial, createOffer, createPlan, deleteChecklist, deleteDay, deleteMaterial, generateMaterial, linkContacts, locationFromBooking,
-  openChat, organizerFromBooking, saveDay, setOwnerTeam, updateBasics, updateMaterial,
+  addChecklist, createOffer, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
+  openChat, organizerFromBooking, saveDay, setOwnerTeam, updateBasics,
 } from "../../job-actions";
 import { StatusBadge } from "../../StatusBadge";
 import { Progress, jobSteps } from "../../Progress";
 import { createStaffRequests, withdrawStaffRequest, addBookingAddon, addHistoryEntry, removeBookingAddon, saveInternalNotes, setBookingPackage, setBookingStatus } from "../../actions";
 import { loadJob, type Job } from "./data";
 import { Card, DayChecks, Hidden, R } from "./ui";
+import { PositionsEditor } from "./PositionsEditor";
+import { categoryTree } from "@/lib/articles";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +39,7 @@ const NEXT: Partial<Record<BookingStatus, [BookingStatus | "OFFER", string, bool
 const TABS = [
   ["allgemein", "Allgemein"],
   ["anforderungen", "Anforderungen Kunde"],
-  ["positionen", "Positionen & Angebote"],
+  ["positionen", "Positionen"],
   ["personal", "Personal"],
   ["team", "Team & Checklisten"],
   ["plaene", "Pläne & Dokumente"],
@@ -330,63 +332,30 @@ async function TabAnforderungen({ b }: { b: Job }) {
 }
 
 async function TabPositionen({ b }: { b: Job }) {
-  const articles = await prisma.article.findMany({ where: { active: true }, orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }], include: { category: true } });
+  const [positions, tree, articles, { level }] = await Promise.all([
+    prisma.jobPosition.findMany({ where: { bookingId: b.id }, orderBy: { sortOrder: "asc" } }),
+    categoryTree(),
+    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true } }),
+    requireArea("jobs"),
+  ]);
   return (
     <div className="space-y-4">
-      <Card title="Angebote" actions={<form action={createOffer}><Hidden id={b.id} /><button className="btn-ghost !py-1">+ Angebot aus Anfrage erstellen</button></form>}>
-        {b.offers.length === 0 && <p className="text-neutral-500">Noch kein Angebot.</p>}
-        {b.offers.map((o) => {
-          const net = o.items.reduce((n, i) => n + i.quantity * i.unitPrice, 0);
-          return (
-            <Link key={o.id} href={`/backoffice/angebote/${o.id}`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
-              <span>A-{o.number} · {o.title}</span>
-              <span className="text-neutral-400">{eur(net)} netto · {OFFER_STATUS[o.status]}</span>
-            </Link>
-          );
-        })}
-      </Card>
-      <section className="rounded-xl border border-neutral-800 p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Materialliste <span className="text-sm font-normal text-neutral-500">{b.materials.filter((m) => m.packed).length}/{b.materials.length} gepackt</span></h2>
-          <div className="flex gap-2">
-            <form action={generateMaterial}><Hidden id={b.id} /><button className="btn-ghost">{b.materials.length ? "Aus Paket & Add-ons neu erzeugen" : "Aus Paket & Add-ons erzeugen"}</button></form>
-            {b.materials.length > 0 && <Link href={`/backoffice/anfragen/${b.id}/material`} className="btn-ghost">Packliste drucken</Link>}
-          </div>
-        </div>
-        <p className="mb-3 text-xs text-neutral-500">Neu erzeugen ersetzt nur die automatischen Positionen. Was du von Hand ergänzt, bleibt.</p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <tbody>
-              {b.materials.map((m) => (
-                <tr key={m.id} className="border-t border-neutral-900">
-                  <td className="py-1.5 pr-2">{m.name}<div className="text-xs text-neutral-500">{m.article?.category?.name ?? "frei"} · {m.source === "PAKET" ? "Paket" : m.source === "ADDON" ? "Add-on" : "manuell"}</div></td>
-                  <td className="py-1.5">
-                    <form action={updateMaterial} className="flex flex-wrap items-center gap-2">
-                      <Hidden id={b.id} />
-                      <input type="hidden" name="itemId" value={m.id} />
-                      <input name="quantity" type="number" min={1} defaultValue={m.quantity} className="input !w-20 !py-1" />
-                      <input name="note" defaultValue={m.note ?? ""} placeholder="Notiz" className="input !w-40 !py-1" />
-                      <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="packed" defaultChecked={m.packed} className="size-4 accent-emerald-500" />gepackt</label>
-                      <button className="text-xs text-amber-400">speichern</button>
-                    </form>
-                  </td>
-                  <td className="py-1.5 text-right"><form action={deleteMaterial}><Hidden id={b.id} /><input type="hidden" name="itemId" value={m.id} /><button className="text-xs text-red-400">×</button></form></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <form action={addMaterial} className="mt-3 flex flex-wrap gap-2 border-t border-neutral-800 pt-3">
-          <Hidden id={b.id} />
-          <select name="articleId" className="input !w-auto min-w-56 flex-1">
-            <option value="">Artikel aus Inventar … (oder Freitext rechts)</option>
-            {articles.map((a) => <option key={a.id} value={a.id}>{a.category ? `${a.category.name}: ` : ""}{a.name}</option>)}
-          </select>
-          <input name="name" placeholder="Freitext, z. B. Pavillon" className="input !w-48" />
-          <input name="quantity" type="number" min={1} defaultValue={1} className="input !w-20" />
-          <button className="btn-ghost">Hinzufügen</button>
-        </form>
-      </section>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <form action={createOffer}><Hidden id={b.id} /><button className="btn-ghost !py-1.5">＋ Angebot aus Positionen</button></form>
+        <Link href={`/backoffice/anfragen/${b.id}/material`} className="btn-ghost !py-1.5">Packliste drucken</Link>
+        {b.offers.map((o) => (
+          <Link key={o.id} href={`/backoffice/angebote/${o.id}`} className="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:border-amber-500">
+            A-{o.number} · {eur(o.items.reduce((n, i) => n + i.quantity * i.unitPrice, 0))} · {OFFER_STATUS[o.status]}
+          </Link>
+        ))}
+      </div>
+      <PositionsEditor
+        bookingId={b.id}
+        initial={positions}
+        cats={tree.flat.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId }))}
+        articles={articles}
+        readOnly={level === "VIEW"}
+      />
     </div>
   );
 }

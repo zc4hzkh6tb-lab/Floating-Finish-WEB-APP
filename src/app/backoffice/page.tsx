@@ -42,6 +42,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         staff: { select: { status: true } },
         plans: { select: { id: true } },
         materials: { select: { packed: true } },
+        positions: { select: { kind: true, packed: true } },
         events: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, actor: true, text: true } },
       },
     }),

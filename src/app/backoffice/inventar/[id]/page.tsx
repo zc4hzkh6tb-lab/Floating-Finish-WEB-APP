@@ -1,3 +1,4 @@
+import { categoryTree } from "@/lib/articles";
 import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,7 +17,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
       where: { id },
       include: { units: { orderBy: { inventoryNo: "asc" } }, rigItems: { include: { rig: true } }, addonItems: { include: { addon: true } }, materialItems: { include: { booking: true }, orderBy: { booking: { createdAt: "desc" } }, take: 20 } },
     }),
-    prisma.articleCategory.findMany({ orderBy: { sortOrder: "asc" } }),
+    categoryTree().then((t) => t.flat.map((c) => ({ id: c.id, name: c.path }))),
   ]);
   if (!a) notFound();
   const unitFields = (u?: (typeof a.units)[number]) => (
@@ -35,7 +36,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
         <form action={saveArticle} className="grid gap-3 sm:grid-cols-4">
           <input type="hidden" name="id" value={a.id} />
           <L label="Name" className="sm:col-span-2"><input name="name" defaultValue={a.name} className="input" required /></L>
-          <L label="Artikelnummer"><input name="number" defaultValue={a.number ?? ""} className="input" /></L>
+          <L label="Artikelnummer (leer = nächste freie)"><input name="number" defaultValue={a.number ?? ""} className="input" /></L>
           <L label="Kategorie"><select name="categoryId" defaultValue={a.categoryId ?? ""} className="input"><option value="">–</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></L>
           <L label="Art"><select name="kind" defaultValue={a.kind} className="input">{Object.entries(ARTICLE_KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></L>
           <L label="Hersteller"><input name="manufacturer" defaultValue={a.manufacturer ?? ""} className="input" /></L>
@@ -45,7 +46,8 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           <L label="Einheit"><input name="unit" defaultValue={a.unit} className="input" /></L>
           <L label="Gewicht (kg)"><input name="weightKg" type="number" step="0.01" defaultValue={a.weightKg ?? ""} className="input" /></L>
           <L label="Einkaufspreis (€)"><input name="purchasePrice" type="number" step="0.01" defaultValue={a.purchasePrice ?? ""} className="input" /></L>
-          <L label="Interner Tagessatz (€)"><input name="rentalPrice" type="number" step="0.01" defaultValue={a.rentalPrice ?? ""} className="input" /></L>
+          <L label="Mietpreis / Tag (€)"><input name="rentalPrice" type="number" step="0.01" defaultValue={a.rentalPrice ?? ""} className="input" /></L>
+          <L label="Verkaufspreis (€)"><input name="salePrice" type="number" step="0.01" defaultValue={a.salePrice ?? ""} className="input" /></L>
           <L label="Notizen" className="sm:col-span-3"><input name="notes" defaultValue={a.notes ?? ""} className="input" /></L>
           <div className="flex flex-wrap items-center gap-4 sm:col-span-4">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="customerVisible" defaultChecked={a.customerVisible} className="size-4 accent-amber-500" />Kunde sieht diesen Artikel</label>

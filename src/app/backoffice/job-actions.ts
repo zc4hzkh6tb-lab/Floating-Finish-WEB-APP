@@ -1,5 +1,7 @@
 "use server";
 
+import { POS_KINDS, type PosKind } from "@/lib/positions";
+
 import { gate } from "@/lib/gate";
 
 import { createQuickRequest, quickSchema } from "@/lib/quick";
@@ -112,6 +114,16 @@ export async function createOffer(f: FormData) {
   for (const a of b.addons) {
     const extra = a.addon.isLedWall && b.ledWall ? `${b.ledWall.count} × ${b.ledWall.size}, Lieferung und Aufbau` : (a.addon.description ?? undefined);
     items.push({ name: a.addon.name, description: extra, quantity: (a.days.length || 1) * (a.addon.isLedWall && b.ledWall ? b.ledWall.count : 1), unit: "Tag", unitPrice: a.addon.price ?? 0 });
+  }
+  // Gibt es Positionen im Job, werden diese übernommen (Material ohne Preis bleibt intern)
+  const positions = await prisma.jobPosition.findMany({ where: { bookingId: id }, orderBy: { sortOrder: "asc" } });
+  const priced = positions.filter((p) => POS_KINDS[p.kind as PosKind]?.priced && !(p.kind === "ARTICLE" && p.unitPrice === 0));
+  if (priced.length) {
+    items.length = 0;
+    for (const p of priced) {
+      const rent = POS_KINDS[p.kind as PosKind].rent && p.days !== 1;
+      items.push({ name: p.name, description: [p.description, rent ? `${p.quantity.toLocaleString("de-DE")} ${p.unit} × ${p.days.toLocaleString("de-DE")} Tage` : ""].filter(Boolean).join(" · ") || undefined, quantity: rent ? p.quantity * p.days : p.quantity, unit: rent ? "Tag" : p.unit, unitPrice: p.unitPrice });
+    }
   }
   const valid = new Date(Date.now() + (parseInt(s.angebot_gueltig_tage, 10) || 30) * 864e5);
   const o = await prisma.offer.create({

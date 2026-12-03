@@ -1,0 +1,30 @@
+// Positionsarten im Job (geteilt von Server und Client)
+export const POS_KINDS = {
+  ARTICLE: { label: "Artikel", short: "Artikel", priced: true, rent: true },
+  RENT_FLAT: { label: "Pauschale Mietposition", short: "Miete pauschal", priced: true, rent: true },
+  SALE_FLAT: { label: "Pauschale Verkaufsposition", short: "Verkauf pauschal", priced: true, rent: false },
+  RENT_FREE: { label: "Freie Mietposition", short: "Miete frei", priced: true, rent: true },
+  SALE_FREE: { label: "Freie Verkaufsposition", short: "Verkauf frei", priced: true, rent: false },
+  SERVICE: { label: "Freie Dienstleistung", short: "Dienstleistung", priced: true, rent: false },
+  HEADING: { label: "Überschrift", short: "Überschrift", priced: false, rent: false },
+  SUBTOTAL: { label: "Zwischensumme", short: "Zwischensumme", priced: false, rent: false },
+  NOTE: { label: "Notiz / Freitext", short: "Notiz", priced: false, rent: false },
+} as const;
+export type PosKind = keyof typeof POS_KINDS;
+export const BLOCKS: PosKind[] = ["HEADING", "SUBTOTAL", "RENT_FLAT", "SALE_FLAT", "RENT_FREE", "SALE_FREE", "SERVICE", "NOTE"];
+
+export type Pos = {
+  id: string;
+  kind: string;
+  articleId: string | null;
+  number: string | null;
+  name: string;
+  description: string | null;
+  quantity: number;
+  unit: string;
+  days: number;
+  unitPrice: number;
+  rentIn: boolean;
+  sortOrder: number;
+};
+export const posTotal = (p: Pos) => (POS_KINDS[p.kind as PosKind]?.priced ? p.quantity * p.days * p.unitPrice : 0);

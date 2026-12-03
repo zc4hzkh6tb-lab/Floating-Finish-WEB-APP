@@ -157,7 +157,7 @@ async function seedV3() {
   await ifEmpty(() => prisma.article.count(), async () => {
     const cats = ["Kameras", "Stative & Halterungen", "Regie & Bildmischer", "Audio", "Netzwerk & Streaming", "Kabel", "Strom", "LED-Wand", "Transport"];
     const catId: Record<string, string> = {};
-    for (const [i, name] of cats.entries()) catId[name] = (await prisma.articleCategory.upsert({ where: { name }, update: {}, create: { name, sortOrder: i } })).id;
+    for (const [i, name] of cats.entries()) catId[name] = ((await prisma.articleCategory.findFirst({ where: { name, parentId: null } })) ?? (await prisma.articleCategory.create({ data: { name, sortOrder: i } }))).id;
     // [Name, Kategorie, Art, Bestand, Kunde sieht, Lagerort]
     const arts: [string, string, "GERAET" | "ZUBEHOER" | "KABEL" | "VERBRAUCH", number, boolean, string][] = [
       ["PTZ-Kamera (Beispiel)", "Kameras", "GERAET", 6, true, "Regal A1"],
@@ -318,6 +318,73 @@ async function seedV3() {
       const small = new Set(["Kamera bemannt", "Kamera fest", "Regie", "Bildmischer", "Streaming / Encoder", "Sprecher / Headset", "Internet / Router", "Strom Schuko", "SDI-Kabel", "HDMI-Kabel", "Netzwerkkabel", "XLR-Kabel", "Laserwagen", "Erdwall", "Bremswagen"]);
       await prisma.planSymbolSet.create({ data: { name: "Große Anlage", sortOrder: 0, teamId: teams[0]?.id ?? null, symbols: { connect: all.map((x) => ({ id: x.id })) } } });
       await prisma.planSymbolSet.create({ data: { name: "Kleine Anlage", sortOrder: 1, teamId: teams[1]?.id ?? null, symbols: { connect: all.filter((x) => small.has(x.name)).map((x) => ({ id: x.id })) } } });
+    }
+  });
+
+  await once("seed_v6_artikel", async () => {
+    // Kategoriebaum mit Nummernkreisen. Bestehende Kategorien werden ergänzt, nichts gelöscht.
+    type Node = [string, number, number, Node[]?];
+    const tree: Node[] = [
+      ["Kameras", 1000, 1499],
+      ["Stative & Halterungen", 1500, 1999],
+      ["Regie & Bildmischer", 2000, 2999],
+      ["Audio", 3000, 3999],
+      ["Kabel", 4000, 4999, [
+        ["Videokabel", 4100, 4399, [["SDI", 4100, 4199], ["HDMI", 4200, 4299], ["Glasfaser", 4300, 4399]]],
+        ["Netzwerkkabel", 4400, 4499],
+        ["Audiokabel", 4500, 4599, [["XLR", 4500, 4599]]],
+        ["Adapter & Kleinteile", 4900, 4999],
+      ]],
+      ["Strom", 5000, 5999, [["Schuko", 5100, 5199], ["CEE 16 A", 5200, 5299], ["CEE 32 A", 5300, 5399], ["Verteiler", 5500, 5599]]],
+      ["Netzwerk & Streaming", 6000, 6999],
+      ["LED-Wand", 7000, 7999],
+      ["Transport", 8000, 8999],
+    ];
+    const ids: Record<string, string> = {};
+    const walk = async (nodes: Node[], parentId: string | null) => {
+      for (const [i, [name, from, to, kids]] of nodes.entries()) {
+        const ex = await prisma.articleCategory.findFirst({ where: { name, parentId } });
+        const c = ex
+          ? await prisma.articleCategory.update({ where: { id: ex.id }, data: { numberFrom: ex.numberFrom ?? from, numberTo: ex.numberTo ?? to } })
+          : await prisma.articleCategory.create({ data: { name, parentId, numberFrom: from, numberTo: to, sortOrder: i } });
+        ids[name] = c.id;
+        if (kids) await walk(kids, c.id);
+      }
+    };
+    await walk(tree, null);
+    // vorhandene Beispielkabel einsortieren
+    const move: [string, string][] = [["SDI-Kabel 50 m", "SDI"], ["SDI-Kabel 100 m", "SDI"], ["Netzwerkkabel 100 m", "Netzwerkkabel"], ["BNC-Adapter-Set", "Adapter & Kleinteile"], ["Stromkabel 25 m", "Schuko"], ["Stromverteiler", "Verteiler"]];
+    for (const [a, c] of move) await prisma.article.updateMany({ where: { name: a }, data: { categoryId: ids[c] } });
+    // Beispielkabel ergänzen: [Name, Kategorie, Bestand, Mietpreis/Tag]
+    const cables: [string, string, number, number][] = [
+      ["SDI-Kabel 2 m", "SDI", 30, 2], ["SDI-Kabel 5 m", "SDI", 20, 3], ["SDI-Kabel 10 m", "SDI", 15, 4], ["SDI-Kabel 25 m", "SDI", 10, 6],
+      ["HDMI-Kabel 2 m", "HDMI", 20, 2], ["HDMI-Kabel 5 m", "HDMI", 10, 3], ["HDMI-Kabel 10 m", "HDMI", 6, 5],
+      ["Glasfaser-Trommel 100 m", "Glasfaser", 4, 25], ["Glasfaser-Trommel 300 m", "Glasfaser", 2, 45],
+      ["Netzwerkkabel Cat6 10 m", "Netzwerkkabel", 15, 2], ["Netzwerkkabel Cat6 25 m", "Netzwerkkabel", 10, 3], ["Netzwerkkabel Cat6 50 m", "Netzwerkkabel", 6, 5],
+      ["XLR-Kabel 5 m", "XLR", 20, 2], ["XLR-Kabel 10 m", "XLR", 15, 2], ["XLR-Kabel 20 m", "XLR", 10, 3],
+      ["Schuko-Verlängerung 5 m", "Schuko", 20, 1], ["Schuko-Verlängerung 10 m", "Schuko", 15, 2],
+      ["CEE 16 A Verlängerung 10 m", "CEE 16 A", 10, 4], ["CEE 16 A Verlängerung 25 m", "CEE 16 A", 8, 6],
+      ["CEE 32 A Verlängerung 25 m", "CEE 32 A", 6, 10], ["CEE 32 A Verlängerung 50 m", "CEE 32 A", 4, 15],
+    ];
+    for (const [name, cat, quantity, rentalPrice] of cables) {
+      if (!(await prisma.article.findFirst({ where: { name } }))) await prisma.article.create({ data: { name, categoryId: ids[cat], kind: "KABEL", quantity, rentalPrice, storage: "Kabelwand" } });
+    }
+    // Artikelnummern aus dem Nummernkreis der Kategorie vergeben
+    const cats = await prisma.articleCategory.findMany();
+    const byId = new Map(cats.map((c) => [c.id, c]));
+    const range = (id: string | null): [number, number] | null => {
+      for (let c = id ? byId.get(id) : undefined; c; c = c.parentId ? byId.get(c.parentId) : undefined) if (c.numberFrom != null) return [c.numberFrom, c.numberTo ?? c.numberFrom + 999];
+      return null;
+    };
+    const arts = await prisma.article.findMany({ orderBy: { createdAt: "asc" } });
+    const used = new Set(arts.map((a) => Number(a.number)).filter((n) => Number.isFinite(n)));
+    for (const a of arts) {
+      if (a.number) continue;
+      const r = range(a.categoryId) ?? [9000, 9998];
+      let n = r[0];
+      while (used.has(n) && n < r[1]) n++;
+      used.add(n);
+      await prisma.article.update({ where: { id: a.id }, data: { number: String(n) } });
     }
   });
 

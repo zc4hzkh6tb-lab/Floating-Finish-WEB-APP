@@ -1,6 +1,7 @@
 "use server";
 
 import { gate } from "@/lib/gate";
+import { nextArticleNumber } from "@/lib/articles";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -38,11 +39,13 @@ export async function saveArticle(f: FormData) {
     weightKg: num(f, "weightKg"),
     purchasePrice: num(f, "purchasePrice"),
     rentalPrice: num(f, "rentalPrice"),
+    salePrice: num(f, "salePrice"),
     customerVisible: f.get("customerVisible") === "on",
     notes: opt(f, "notes"),
     active: id ? f.get("active") === "on" : true,
   };
   if (!data.name) return;
+  if (!data.number) data.number = await nextArticleNumber(data.categoryId);
   if (id) await prisma.article.update({ where: { id }, data });
   else {
     const a = await prisma.article.create({ data });
@@ -135,4 +138,36 @@ export async function deleteComponent(f: FormData) {
   else await prisma.addonArticle.delete({ where: { id: str(f, "id") } });
   revalidatePath(owner === "rig" ? `/backoffice/anlagen/${ownerId}` : `/backoffice/anlagen/addon/${ownerId}`);
   revalidatePath("/buchen");
+}
+
+export async function saveArticleCategory(f: FormData) {
+  await gate("material", "lager.saveArticleCategory", "Artikelkategorie speichern", f);
+  await requireBackoffice();
+  const id = str(f, "id");
+  const parentId = opt(f, "parentId");
+  const from = parseInt(str(f, "numberFrom"), 10);
+  const to = parseInt(str(f, "numberTo"), 10);
+  const data = {
+    name: str(f, "name"),
+    parentId: parentId && parentId !== id ? parentId : null,
+    numberFrom: Number.isFinite(from) ? from : null,
+    numberTo: Number.isFinite(to) ? to : null,
+    sortOrder: int(f, "sortOrder", 0),
+  };
+  if (!data.name) return;
+  if (id) await prisma.articleCategory.update({ where: { id }, data });
+  else await prisma.articleCategory.create({ data });
+  revalidatePath("/backoffice/inventar/kategorien");
+}
+export async function deleteArticleCategory(f: FormData) {
+  await gate("material", "lager.deleteArticleCategory", "Artikelkategorie löschen", f);
+  await requireBackoffice();
+  const id = str(f, "id");
+  const c = await prisma.articleCategory.findUnique({ where: { id } });
+  if (!c) return;
+  // Unterkategorien und Artikel rutschen eine Ebene nach oben
+  await prisma.articleCategory.updateMany({ where: { parentId: id }, data: { parentId: c.parentId } });
+  await prisma.article.updateMany({ where: { categoryId: id }, data: { categoryId: c.parentId } });
+  await prisma.articleCategory.delete({ where: { id } });
+  revalidatePath("/backoffice/inventar/kategorien");
 }
