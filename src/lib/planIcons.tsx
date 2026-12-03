@@ -133,6 +133,21 @@ export const PLAN_ICONS: Record<string, IconDef> = {
       </>
     ),
   },
+  VIDEO_BOX: {
+    label: "Videobahnkiste / Video-Stagebox",
+    group: "Regie",
+    body: (
+      <>
+        <rect x="2" y="6" width="20" height="14" rx="1.5" />
+        <path d="M2 10h20" />
+        <path d="M8 6V3.5h8V6" />
+        <rect x="5" y="12.5" width="6" height="4.5" rx="0.6" />
+        <path d="M11 13.6 13.5 12v6L11 16.4z" />
+        <circle cx="17" cy="14" r="1" />
+        <circle cx="17" cy="17.5" r="1" />
+      </>
+    ),
+  },
   MONITOR: {
     label: "Monitor",
     group: "Regie",
@@ -310,6 +325,31 @@ export const PLAN_ICONS: Record<string, IconDef> = {
         <path d="M16 12h5M19 10v4" />
         <circle cx="6.5" cy="18.5" r="2" />
         <circle cx="12.5" cy="18.5" r="2" />
+      </>
+    ),
+  },
+  LASER: {
+    label: "Laserwagen / Messung",
+    group: "Strecke",
+    body: (
+      <>
+        <rect x="2" y="11" width="13" height="6" rx="1" />
+        <circle cx="5.5" cy="19.5" r="2" />
+        <circle cx="11.5" cy="19.5" r="2" />
+        <path d="M8.5 11V7.5h3V11" />
+        <path d="M11.5 9h4M17 9h1.5M20 9h2" />
+        <path d="M18 4.5l1.5 1.5M18 13.5l1.5-1.5" />
+      </>
+    ),
+  },
+  EARTH_WALL: {
+    label: "Erdwall",
+    group: "Strecke",
+    body: (
+      <>
+        <path d="M1.5 19.5h21" />
+        <path d="M3 19.5c2-6 5-10 9-10s7 4 9 10" />
+        <path d="M8 15.5h.01M12 13h.01M16 15.5h.01M10 17.5h.01M14 17.5h.01" />
       </>
     ),
   },

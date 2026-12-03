@@ -628,8 +628,20 @@ model PlanSymbol {
   prefix    String? // Kürzel für die Nummerierung, z. B. K → K1, K2 …
   color     String  @default("#f59e0b")
   kind      String  @default("POINT") // POINT | LINE
+  lineStyle String  @default("solid") // nur Linien: solid | dashed | dotted | dashdot
   sortOrder Int     @default(0)
   active    Boolean @default(true)
+  sets      PlanSymbolSet[]
+}
+
+/// Symbol-Set (Favoriten) z. B. je Kamerateam: Im Plan-Editor als eigener Tab wählbar.
+model PlanSymbolSet {
+  id        String       @id @default(cuid())
+  name      String       @unique
+  teamId    String?
+  team      CrewTeam?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  sortOrder Int          @default(0)
+  symbols   PlanSymbol[]
 }
 
 model Plan {
@@ -704,6 +716,7 @@ model CrewTeam {
   active    Boolean          @default(true)
   members   User[]
   bookings  BookingRequest[]
+  symbolSets PlanSymbolSet[]
 }
 
 // ---------- Erstellte Dokumente eines Jobs ----------

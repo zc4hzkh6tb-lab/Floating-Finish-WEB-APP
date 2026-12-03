@@ -25,7 +25,7 @@ const groups: [string, Item[]][] = [
     ],
   ],
   ["Auswertung", [["/backoffice/auswertungen", "Auswertungen"]]],
-  ["System", [["/backoffice/einstellungen", "Einstellungen"], ["/backoffice/daten/plan-symbole", "Plan-Symbole"]]],
+  ["System", [["/backoffice/einstellungen", "Einstellungen"], ["/backoffice/daten/plan-symbole", "Plan-Symbole"], ["/backoffice/plaene/sets", "Symbol-Sets"]]],
 ];
 
 function Nav({ admin, perms, pending }: { admin: boolean; perms: Perms; pending: number }) {

@@ -168,7 +168,7 @@ export const ENTITIES: Entity[] = [
     title: "Plan-Symbole",
     singular: "Symbol",
     intro:
-      "Symbole für den Plan-Editor. Symbole mit gleichem Kürzel werden gemeinsam durchnummeriert: Alle Kameras mit „K“ ergeben K1, K2, K3 … egal ob bemannt, fest oder PTZ. „Linie“ zeichnet Kabelwege.",
+      "Symbole für den Plan-Editor. Symbole mit gleichem Kürzel werden gemeinsam durchnummeriert: Alle Kameras mit „K“ ergeben K1, K2, K3 … egal ob bemannt, fest oder PTZ. „Linie“ zeichnet Kabelwege, jede Kabelart mit eigener Farbe und Linienart. Welche Symbole ein Team im Editor sieht, legst du unter Plan-Vorlagen → Symbol-Sets fest.",
     titleField: "name",
     orderBy: [{ sortOrder: "asc" }],
     hasActive: true,
@@ -177,6 +177,7 @@ export const ENTITIES: Entity[] = [
       { name: "prefix", label: "Kürzel für Nummer (z. B. K → K1, K2 …)", type: "text" },
       { name: "color", label: "Farbe", type: "color" },
       { name: "kind", label: "Art", type: "select", options: [["POINT", "Symbol"], ["LINE", "Linie (Kabelweg)"]] },
+      { name: "lineStyle", label: "Linienart (nur bei Linie)", type: "select", options: [["solid", "durchgezogen"], ["dashed", "gestrichelt"], ["dotted", "gepunktet"], ["dashdot", "Strich-Punkt"]] },
       sort,
       { name: "shape", label: "Zeichnung (nur bei Art Symbol)", type: "icon", wide: true },
     ],

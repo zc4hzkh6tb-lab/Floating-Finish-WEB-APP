@@ -275,6 +275,52 @@ async function seedV3() {
     await prisma.chatChannel.create({ data: { name: "Allgemein" } });
   });
 
+  await ifEmpty(() => prisma.crewTeam.count(), async () => {
+    await prisma.crewTeam.createMany({
+      data: [
+        { name: "Team Süd (große Anlage)", color: "#f59e0b", base: "Beispielstandort Süd", sortOrder: 0, notes: "Beispiel – bitte anpassen. Intern, Kunden sehen Teams nie." },
+        { name: "Team Nord", color: "#0ea5e9", base: "Beispielstandort Nord", sortOrder: 1, notes: "Beispiel – bitte anpassen." },
+      ],
+    });
+  });
+
+  await once("seed_v5_plan", async () => {
+    // Neue Symbole und Kabelarten; vorhandene gleichnamige werden nur ergänzt
+    const rename: [string, string][] = [["Stromkabel", "Strom Schuko"], ["Audiokabel", "XLR-Kabel"]];
+    for (const [a, b] of rename) {
+      const old = await prisma.planSymbol.findFirst({ where: { name: a } });
+      if (old && !(await prisma.planSymbol.findFirst({ where: { name: b } }))) await prisma.planSymbol.update({ where: { id: old.id }, data: { name: b } });
+    }
+    const max = (await prisma.planSymbol.aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? 0;
+    // [Name, Zeichnung, Kürzel, Farbe, Art, Linienart]
+    const syms: [string, string, string | null, string, string, string][] = [
+      ["Videobahnkiste / Video-Stagebox", "VIDEO_BOX", "VB", "#1d4ed8", "POINT", "solid"],
+      ["Laserwagen", "LASER", null, "#be123c", "POINT", "solid"],
+      ["Erdwall", "EARTH_WALL", null, "#57534e", "POINT", "solid"],
+      ["Glasfaser", "GENERIC", null, "#f59e0b", "LINE", "dashdot"],
+      ["HDMI-Kabel", "GENERIC", null, "#111827", "LINE", "solid"],
+      ["SDI-Kabel", "GENERIC", null, "#2563eb", "LINE", "solid"],
+      ["Netzwerkkabel", "GENERIC", null, "#16a34a", "LINE", "dashed"],
+      ["Strom Schuko", "GENERIC", null, "#6b7280", "LINE", "solid"],
+      ["Strom CEE 16 A", "GENERIC", null, "#0ea5e9", "LINE", "dashed"],
+      ["Strom CEE 32 A", "GENERIC", null, "#dc2626", "LINE", "dashed"],
+      ["XLR-Kabel", "GENERIC", null, "#9333ea", "LINE", "dotted"],
+    ];
+    for (const [i, [name, shape, prefix, color, kind, lineStyle]] of syms.entries()) {
+      const ex = await prisma.planSymbol.findFirst({ where: { name } });
+      if (ex) await prisma.planSymbol.update({ where: { id: ex.id }, data: { lineStyle } });
+      else await prisma.planSymbol.create({ data: { name, shape, prefix, color, kind, lineStyle, sortOrder: max + 1 + i } });
+    }
+    // Beispiel-Sets
+    if ((await prisma.planSymbolSet.count()) === 0) {
+      const all = await prisma.planSymbol.findMany({ where: { active: true } });
+      const teams = await prisma.crewTeam.findMany({ orderBy: { sortOrder: "asc" } });
+      const small = new Set(["Kamera bemannt", "Kamera fest", "Regie", "Bildmischer", "Streaming / Encoder", "Sprecher / Headset", "Internet / Router", "Strom Schuko", "SDI-Kabel", "HDMI-Kabel", "Netzwerkkabel", "XLR-Kabel", "Laserwagen", "Erdwall", "Bremswagen"]);
+      await prisma.planSymbolSet.create({ data: { name: "Große Anlage", sortOrder: 0, teamId: teams[0]?.id ?? null, symbols: { connect: all.map((x) => ({ id: x.id })) } } });
+      await prisma.planSymbolSet.create({ data: { name: "Kleine Anlage", sortOrder: 1, teamId: teams[1]?.id ?? null, symbols: { connect: all.filter((x) => small.has(x.name)).map((x) => ({ id: x.id })) } } });
+    }
+  });
+
   await ifEmpty(() => prisma.accessRole.count(), async () => {
     const r = (jobs: string, angebote: string, plaene: string, material: string, kontakte: string, personal: string, buchungstool: string, auswertungen: string, einstellungen: string) =>
       ({ jobs, angebote, plaene, material, kontakte, personal, buchungstool, auswertungen, einstellungen });
@@ -283,15 +329,6 @@ async function seedV3() {
         { name: "Produktionsleiter", sortOrder: 0, description: "Plant Jobs, Material und Pläne. Personal nur ansehen. (Beispiel)", perms: r("EDIT", "EDIT", "EDIT", "EDIT", "EDIT", "VIEW", "VIEW", "VIEW", "NONE") },
         { name: "Lager & Material", sortOrder: 1, description: "Pflegt Inventar und Anlagen, sieht Jobs und Pläne. (Beispiel)", perms: r("VIEW", "NONE", "VIEW", "EDIT", "NONE", "NONE", "NONE", "NONE", "NONE") },
         { name: "Büro", sortOrder: 2, description: "Anfragen, Angebote, Kunden. Buchungstool und Personal nur mit Genehmigung. (Beispiel)", perms: r("EDIT", "EDIT", "VIEW", "VIEW", "EDIT", "REQUEST", "REQUEST", "VIEW", "NONE") },
-      ],
-    });
-  });
-
-  await ifEmpty(() => prisma.crewTeam.count(), async () => {
-    await prisma.crewTeam.createMany({
-      data: [
-        { name: "Team Süd (große Anlage)", color: "#f59e0b", base: "Beispielstandort Süd", sortOrder: 0, notes: "Beispiel – bitte anpassen. Intern, Kunden sehen Teams nie." },
-        { name: "Team Nord", color: "#0ea5e9", base: "Beispielstandort Nord", sortOrder: 1, notes: "Beispiel – bitte anpassen." },
       ],
     });
   });
