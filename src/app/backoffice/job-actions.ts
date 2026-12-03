@@ -197,7 +197,9 @@ export async function createPlan(f: FormData) {
   await requireBackoffice();
   const bookingId = opt(f, "id");
   const b = bookingId ? await prisma.bookingRequest.findUnique({ where: { id: bookingId } }) : null;
-  const p = await prisma.plan.create({ data: { name: str(f, "name") || (b ? `Aufbauplan ${b.eventName}` : "Neuer Plan"), bookingId, data: { items: [], lines: [] } } });
+  const tpl = opt(f, "templateId") ? await prisma.plan.findUnique({ where: { id: str(f, "templateId") } }) : null;
+  const data = (tpl?.data as Prisma.InputJsonValue | undefined) ?? { items: [], lines: [] };
+  const p = await prisma.plan.create({ data: { name: str(f, "name") || (b ? `Aufbauplan ${b.eventName}` : tpl ? tpl.name : "Neuer Plan"), bookingId, data } });
   redirect(`/backoffice/plaene/${p.id}`);
 }
 export async function addChecklist(f: FormData) {

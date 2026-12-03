@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { IconGlyph, IconSvg, PLAN_ICONS } from "@/lib/planIcons";
+import { SECTION_COLORS, cableMeters, lineLen, suggestCable, type PlanArticle, type PlanData, type PlanDevice, type PlanItem, type PlanLine, type PlanSection, type PlanZone } from "@/lib/plan";
 
 export type Symbol = { id: string; name: string; icon: string; shape: string; prefix: string | null; color: string; kind: string; lineStyle?: string };
 export type SymbolSet = { id: string; name: string; teamId: string | null; symbolIds: string[] };
-type Item = { id: string; symbolId: string; name: string; icon?: string; shape?: string; prefix?: string | null; color: string; x: number; y: number; rot: number; label: string; group?: string };
-type Line = { id: string; symbolId: string; name: string; color: string; style?: string; points: [number, number][]; label: string };
+type Item = PlanItem;
+type Line = PlanLine;
 /** Fläche, z. B. Bahn, Sicherheitszone, Erdwall. Bereiche einer Vorlage teilen sich eine group und werden gemeinsam verschoben. */
-type Zone = { id: string; x: number; y: number; w: number; h: number; label: string; fill: string; stroke: string; hatch?: boolean; group?: string };
-export type PlanData = { bg?: string; items: Item[]; lines: Line[]; zones?: Zone[]; scale?: number; showLegend?: boolean; legend?: "off" | "plan" | "below"; hidden?: string[] };
+type Zone = PlanZone;
+export type { PlanData };
 
 /** Nächste freie Nummer für ein Kürzel, z. B. K3, wenn K1 und K2 schon im Plan sind. */
 function nextLabel(items: Item[], prefix: string | null) {
@@ -28,7 +29,17 @@ const groupOf = (s: Symbol) => (s.kind === "LINE" ? "Kabel & Linien" : (PLAN_ICO
 const W = 1000;
 const H = 700;
 const uid = () => Math.random().toString(36).slice(2, 10);
-const lineLen = (pts: [number, number][]) => pts.reduce((n, p, i) => (i ? n + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+/** Symbol in der Nähe eines Punktes (für Kabelanfang/-ende). */
+const nearItem = (items: Item[], p: [number, number]) => {
+  let best: Item | undefined;
+  let d = 40;
+  for (const i of items) {
+    const x = Math.hypot(i.x - p[0], i.y - p[1]);
+    if (x < d) { d = x; best = i; }
+  }
+  return best;
+};
+const itemName = (i: Item) => (i.label ? `${i.label} ${i.name}` : i.name);
 
 /** Bahnmaße in Metern. Vorgaben nach DTTO-Reglement (Farm Pulling 2018): 10 m Sicherheitszone je Seite, mind. 30 m Auslauf. */
 export const TRACK_DEFAULTS = { vorstart: 20, bahn: 100, auslauf: 30, breite: 10, sicherheit: 10, erdwall: 5 };
@@ -69,6 +80,7 @@ export default function PlanEditor({
   initial,
   readOnly,
   onSave,
+  articles = [],
 }: {
   symbols: Symbol[];
   sets?: SymbolSet[];
@@ -76,6 +88,7 @@ export default function PlanEditor({
   initial: PlanData;
   readOnly?: boolean;
   onSave?: (d: PlanData) => Promise<void>;
+  articles?: PlanArticle[];
 }) {
   const [data, setData] = useState<PlanData>({ ...initial, items: initial?.items ?? [], lines: initial?.lines ?? [], zones: initial?.zones ?? [] });
   const [tool, setTool] = useState<string | null>(null); // Symbol-ID oder null = Auswahl
@@ -84,6 +97,9 @@ export default function PlanEditor({
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
   const [setId, setSetId] = useState<string>(defaultSetId ?? "all");
   const [trackForm, setTrackForm] = useState<Track | null>(null);
+  const [activeSection, setActiveSection] = useState<string>(""); // neue Symbole/Kabel landen in diesem Abschnitt
+  const [focus, setFocus] = useState<string>(""); // nur diesen Abschnitt hervorheben
+  const [devQuery, setDevQuery] = useState("");
   const drag = useRef<{ id: string; dx: number; dy: number; group?: string; last?: [number, number] } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
 
@@ -127,14 +143,21 @@ export default function PlanEditor({
     const [x, y] = pt(e);
     if (activeSym.kind === "LINE") setDraft((d) => [...d, [x, y]]);
     else {
-      const it: Item = { id: uid(), symbolId: activeSym.id, name: activeSym.name, shape: activeSym.shape, prefix: activeSym.prefix, color: activeSym.color, x, y, rot: 0, label: nextLabel(data.items, activeSym.prefix) };
+      const it: Item = { id: uid(), symbolId: activeSym.id, name: activeSym.name, shape: activeSym.shape, prefix: activeSym.prefix, color: activeSym.color, x, y, rot: 0, label: nextLabel(data.items, activeSym.prefix), section: activeSection || undefined };
       change((d) => ({ ...d, items: [...d.items, it] }));
       setSel(it.id);
     }
   }
   function finishLine() {
     if (activeSym && draft.length >= 2) {
-      const ln: Line = { id: uid(), symbolId: activeSym.id, name: activeSym.name, color: activeSym.color, style: activeSym.lineStyle ?? "solid", points: draft, label: "" };
+      const cable = !/bahn|absperr/i.test(activeSym.name);
+      const from = cable ? nearItem(data.items, draft[0]) : undefined;
+      const to = cable ? nearItem(data.items, draft[draft.length - 1]) : undefined;
+      const ln: Line = {
+        id: uid(), symbolId: activeSym.id, name: activeSym.name, color: activeSym.color, style: activeSym.lineStyle ?? "solid", points: draft,
+        label: cable ? nextLabel(data.lines as unknown as Item[], activeSym.prefix || "C") : "",
+        section: from?.section || activeSection || undefined, from: from?.id, to: to && to.id !== from?.id ? to.id : undefined,
+      };
       change((d) => ({ ...d, lines: [...d.lines, ln] }));
       setSel(ln.id);
     }
@@ -163,6 +186,22 @@ export default function PlanEditor({
   const selItem = data.items.find((i) => i.id === sel);
   const selLine = data.lines.find((l) => l.id === sel);
   const selZone = zones.find((z) => z.id === sel);
+  const sections = data.sections ?? [];
+  const secOf = (id?: string) => sections.find((x) => x.id === id);
+  const dim = (sec?: string) => (focus && sec !== focus ? 0.2 : 1);
+  const setSel2 = (patch: Partial<Item> & Partial<Line>) =>
+    change((d) => ({ ...d, items: d.items.map((i) => (i.id === sel ? ({ ...i, ...patch } as Item) : i)), lines: d.lines.map((l) => (l.id === sel ? ({ ...l, ...patch } as Line) : l)) }));
+  const addSection = () => {
+    const s: PlanSection = { id: uid(), name: `Abschnitt ${sections.length + 1}`, color: SECTION_COLORS[sections.length % SECTION_COLORS.length] };
+    change((d) => ({ ...d, sections: [...(d.sections ?? []), s] }));
+    setActiveSection(s.id);
+  };
+  const devMatches = devQuery.trim().length > 1 ? articles.filter((a) => `${a.number ?? ""} ${a.name}`.toLowerCase().includes(devQuery.toLowerCase())).slice(0, 8) : [];
+  const addDevice = (a: PlanArticle) => {
+    change((d) => ({ ...d, items: d.items.map((i) => (i.id === sel ? { ...i, devices: [...(i.devices ?? []).filter((x) => x.articleId !== a.id), { articleId: a.id, number: a.number, name: a.name, qty: ((i.devices ?? []).find((x) => x.articleId === a.id)?.qty ?? 0) + 1 }] } : i)) }));
+    setDevQuery("");
+  };
+  const setDevices = (fn: (ds: PlanDevice[]) => PlanDevice[]) => change((d) => ({ ...d, items: d.items.map((i) => (i.id === sel ? { ...i, devices: fn(i.devices ?? []) } : i)) }));
 
   // Legende: was ist im Plan verwendet?
   const used = new Map<string, { name: string; icon?: string; shape?: string; color: string; line: boolean; style?: string; labels: string[]; count: number; length: number }>();
@@ -343,7 +382,7 @@ export default function PlanEditor({
             </g>
           ))}
           {shownLines.map((l) => (
-            <g key={l.id} onClick={(e) => { if (!activeSym) { e.stopPropagation(); setSel(l.id); } }} className={activeSym ? "" : "cursor-pointer"}>
+            <g key={l.id} opacity={dim(l.section)} onClick={(e) => { if (!activeSym) { e.stopPropagation(); setSel(l.id); } }} className={activeSym ? "" : "cursor-pointer"}>
               <polyline points={l.points.map((p) => p.join(",")).join(" ")} fill="none" stroke="transparent" strokeWidth={16} />
               {sel === l.id && !readOnly && <polyline points={l.points.map((p) => p.join(",")).join(" ")} fill="none" stroke="#f59e0b" strokeWidth={11} strokeLinejoin="round" strokeLinecap="round" opacity={0.5} />}
               <polyline points={l.points.map((p) => p.join(",")).join(" ")} fill="none" stroke={l.color} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={DASH[l.style ?? "solid"]} />
@@ -355,6 +394,7 @@ export default function PlanEditor({
             <g
               key={i.id}
               transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`}
+              opacity={dim(i.section)}
               className={readOnly || activeSym ? "" : "cursor-move"}
               onPointerDown={(e) => {
                 if (readOnly || activeSym) return;
@@ -366,6 +406,8 @@ export default function PlanEditor({
               onClick={(e) => !activeSym && e.stopPropagation()}
             >
               <rect x={-21} y={-21} width={42} height={42} rx={9} fill="#fff" stroke={i.color} strokeWidth={sel === i.id && !readOnly ? 5 : 3} />
+              {secOf(i.section) && <circle cx={17} cy={-17} r={6} fill={secOf(i.section)!.color} stroke="#fff" strokeWidth={2} />}
+              {(i.devices?.length ?? 0) > 0 && <text x={-17} y={-13} fontSize={10} fontWeight={700} fill={i.color}>{i.devices!.reduce((n, x) => n + x.qty, 0)}</text>}
               {i.shape ? <IconGlyph shape={i.shape} color={i.color} size={30} /> : <text textAnchor="middle" dominantBaseline="central" fontSize={22}>{i.icon}</text>}
               {i.label && (
                 <g transform={`rotate(${-i.rot}) translate(0 34)`}>
@@ -450,6 +492,62 @@ export default function PlanEditor({
                   <input type="range" min={-180} max={180} step={15} value={selItem.rot} className="w-full" onChange={(e) => change((d) => ({ ...d, items: d.items.map((i) => (i.id === sel ? { ...i, rot: Number(e.target.value) } : i)) }))} />
                 </label>
               )}
+              {(selItem || selLine) && sections.length > 0 && (
+                <label className="block"><span className="text-xs text-neutral-400">Abschnitt</span>
+                  <select className="input !py-1" value={(selItem ?? selLine)!.section ?? ""} onChange={(e) => setSel2({ section: e.target.value || undefined })}>
+                    <option value="">– keiner –</option>
+                    {sections.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                </label>
+              )}
+              {selItem && (
+                <div className="space-y-1 border-t border-neutral-800 pt-2">
+                  <div className="text-xs text-neutral-400">Geräte an dieser Position</div>
+                  {(selItem.devices ?? []).map((dv, n) => (
+                    <div key={n} className="flex items-center gap-1 text-xs">
+                      <input type="number" min={1} value={dv.qty} onChange={(e) => setDevices((ds) => ds.map((x, j) => (j === n ? { ...x, qty: Math.max(1, Number(e.target.value) || 1) } : x)))} className="w-12 rounded bg-neutral-800 px-1 text-right" />
+                      <span className="flex-1 truncate" title={dv.name}>{dv.number && <span className="font-mono text-neutral-500">{dv.number} </span>}{dv.name}</span>
+                      <button type="button" className="text-red-400" onClick={() => setDevices((ds) => ds.filter((_, j) => j !== n))}>✕</button>
+                    </div>
+                  ))}
+                  <input value={devQuery} onChange={(e) => setDevQuery(e.target.value)} placeholder="Gerät suchen (Name oder Nr.) …" className="input !py-1 text-xs" />
+                  {devMatches.map((a) => (
+                    <button key={a.id} type="button" onClick={() => addDevice(a)} className="block w-full truncate rounded px-1 py-0.5 text-left text-xs hover:bg-neutral-800">＋ <span className="font-mono text-neutral-500">{a.number}</span> {a.name}</button>
+                  ))}
+                  <input
+                    placeholder="oder frei: Name + Enter"
+                    className="input !py-1 text-xs"
+                    onKeyDown={(e) => { if (e.key === "Enter" && e.currentTarget.value.trim()) { const name = e.currentTarget.value.trim(); setDevices((ds) => [...ds, { name, qty: 1 }]); e.currentTarget.value = ""; } }}
+                  />
+                </div>
+              )}
+              {selLine && !/bahn|absperr/i.test(selLine.name) && (() => {
+                const m = cableMeters(selLine, data.scale);
+                const sug = suggestCable(selLine.name, m, articles);
+                const cands = articles.filter((a) => sug ? a.path === sug.path : true);
+                return (
+                  <div className="space-y-1.5 border-t border-neutral-800 pt-2 text-xs">
+                    <div className="text-neutral-400">Verbindung</div>
+                    {(["from", "to"] as const).map((k) => (
+                      <div key={k} className="flex gap-1">
+                        <select value={selLine[k] ?? ""} onChange={(e) => setSel2({ [k]: e.target.value || undefined })} className="input !py-1 flex-1 text-xs">
+                          <option value="">{k === "from" ? "von …" : "nach …"}</option>
+                          {data.items.map((i) => <option key={i.id} value={i.id}>{itemName(i)}</option>)}
+                        </select>
+                        <input value={selLine[k === "from" ? "fromSlot" : "toSlot"] ?? ""} onChange={(e) => setSel2({ [k === "from" ? "fromSlot" : "toSlot"]: e.target.value || undefined })} placeholder="Steckpl." className="input !w-20 !py-1 text-xs" />
+                      </div>
+                    ))}
+                    <label className="flex items-center gap-1">Länge
+                      <input type="number" min={0} value={selLine.lengthM ?? ""} placeholder={m != null ? String(m) : "m"} onChange={(e) => setSel2({ lengthM: Number(e.target.value) || undefined })} className="input !w-16 !py-1 text-xs" /> m
+                      <span className="text-neutral-500">{selLine.lengthM ? "(fest)" : m != null ? "(gemessen)" : "(Maßstab fehlt)"}</span>
+                    </label>
+                    <select value={selLine.articleId ?? ""} onChange={(e) => setSel2({ articleId: e.target.value || undefined })} className="input !py-1 text-xs">
+                      <option value="">{sug ? `automatisch: ${sug.name}` : "Kabel aus Inventar …"}</option>
+                      {cands.map((a) => <option key={a.id} value={a.id}>{a.number} {a.name}</option>)}
+                    </select>
+                  </div>
+                );
+              })()}
               <div className="flex flex-wrap gap-3">
                 <button type="button" className="text-red-400" onClick={() => { change((d) => ({ ...d, items: d.items.filter((i) => i.id !== sel), lines: d.lines.filter((l) => l.id !== sel), zones: (d.zones ?? []).filter((z) => z.id !== sel) })); setSel(null); }}>Entfernen</button>
                 {selZone?.group && (
@@ -457,6 +555,23 @@ export default function PlanEditor({
                 )}
               </div>
               {selZone?.group && <p className="text-xs text-neutral-500">Ziehen verschiebt die ganze Bahn mit Sicherheitszonen.</p>}
+            </div>
+          )}
+          {(!readOnly || sections.length > 0) && (
+            <div className="space-y-1.5 rounded-xl border border-neutral-700 p-3 text-sm print:hidden">
+              <div className="flex items-center justify-between font-semibold">Abschnitte {!readOnly && <button type="button" onClick={addSection} className="text-xs text-amber-400">＋ neu</button>}</div>
+              {sections.length === 0 && <p className="text-xs text-neutral-500">z. B. Start, Ziel, Regie. Symbole und Kabel lassen sich einem Abschnitt zuordnen; daraus entstehen Packlisten je Abschnitt.</p>}
+              {sections.map((x) => (
+                <div key={x.id} className={`flex items-center gap-1.5 rounded px-1 ${activeSection === x.id ? "bg-neutral-800" : ""}`}>
+                  {readOnly ? <span className="size-3 rounded-full" style={{ background: x.color }} /> : <input type="color" value={x.color} onChange={(e) => change((d) => ({ ...d, sections: (d.sections ?? []).map((y) => (y.id === x.id ? { ...y, color: e.target.value } : y)) }))} className="size-4 cursor-pointer rounded border-0 bg-transparent p-0" />}
+                  {readOnly ? <span className="flex-1 text-xs">{x.name}</span> : <input value={x.name} onChange={(e) => change((d) => ({ ...d, sections: (d.sections ?? []).map((y) => (y.id === x.id ? { ...y, name: e.target.value } : y)) }))} className="min-w-0 flex-1 bg-transparent text-xs" />}
+                  <span className="text-[10px] text-neutral-500">{data.items.filter((i) => i.section === x.id).length + data.lines.filter((l) => l.section === x.id).length}</span>
+                  {!readOnly && <button type="button" title="Neue Symbole in diesen Abschnitt" onClick={() => setActiveSection(activeSection === x.id ? "" : x.id)} className={`text-xs ${activeSection === x.id ? "text-amber-400" : "text-neutral-500"}`}>✎</button>}
+                  <button type="button" title="Nur diesen Abschnitt hervorheben" onClick={() => setFocus(focus === x.id ? "" : x.id)} className={`text-xs ${focus === x.id ? "text-amber-400" : "text-neutral-500"}`}>◉</button>
+                  {!readOnly && <button type="button" title="Abschnitt löschen" onClick={() => change((d) => ({ ...d, sections: (d.sections ?? []).filter((y) => y.id !== x.id), items: d.items.map((i) => (i.section === x.id ? { ...i, section: undefined } : i)), lines: d.lines.map((l) => (l.section === x.id ? { ...l, section: undefined } : l)) }))} className="text-xs text-red-400">✕</button>}
+                </div>
+              ))}
+              {!readOnly && activeSection && <p className="text-[11px] text-amber-300">Neue Symbole landen in „{secOf(activeSection)?.name}“.</p>}
             </div>
           )}
           <div className="rounded-xl border border-neutral-700 p-3 text-sm print:border-black print:text-black">
