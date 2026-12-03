@@ -274,6 +274,15 @@ async function seedV3() {
   await ifEmpty(() => prisma.chatChannel.count({ where: { bookingId: null } }), async () => {
     await prisma.chatChannel.create({ data: { name: "Allgemein" } });
   });
+
+  await ifEmpty(() => prisma.crewTeam.count(), async () => {
+    await prisma.crewTeam.createMany({
+      data: [
+        { name: "Team Süd (große Anlage)", color: "#f59e0b", base: "Beispielstandort Süd", sortOrder: 0, notes: "Beispiel – bitte anpassen. Intern, Kunden sehen Teams nie." },
+        { name: "Team Nord", color: "#0ea5e9", base: "Beispielstandort Nord", sortOrder: 1, notes: "Beispiel – bitte anpassen." },
+      ],
+    });
+  });
 }
 
 main().finally(() => prisma.$disconnect());

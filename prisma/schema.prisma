@@ -131,6 +131,7 @@ model PackageExcludedAddon {
 // ---------- Buchungsanfragen ----------
 
 enum BookingStatus {
+  SCHNELLANFRAGE
   ANFRAGE
   ANGEBOT
   BESTAETIGT
@@ -180,6 +181,11 @@ model BookingRequest {
   locationId    String?
   locationRef   Location?  @relation(fields: [locationId], references: [id], onDelete: SetNull)
 
+  ownerId    String? // Bearbeiter
+  owner      User?      @relation("BookingOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  teamId     String? // Kamerateam (nur intern)
+  team       CrewTeam?  @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  documents  Document[]
   offers     Offer[]
   materials  MaterialItem[]
   plans      Plan[]
@@ -289,6 +295,8 @@ model User {
   licenses           LicenseClass[]
   positions          Position[]
   chatMessages       ChatMessage[]
+  ownedBookings      BookingRequest[] @relation("BookingOwner")
+  teams              CrewTeam[]
   icalToken          String   @unique @default(cuid())
   createdAt          DateTime @default(now())
   staffRequests      StaffRequest[]
@@ -643,4 +651,32 @@ model ChecklistItem {
   doneBy      String?
   doneAt      DateTime?
   sortOrder   Int       @default(0)
+}
+
+// ---------- Kamerateams (nur intern) ----------
+
+model CrewTeam {
+  id        String           @id @default(cuid())
+  name      String           @unique
+  color     String           @default("#0ea5e9")
+  base      String? // Standort / Heimatbasis
+  notes     String?
+  sortOrder Int              @default(0)
+  active    Boolean          @default(true)
+  members   User[]
+  bookings  BookingRequest[]
+}
+
+// ---------- Erstellte Dokumente eines Jobs ----------
+
+model Document {
+  id        String         @id @default(cuid())
+  number    Int            @unique @default(autoincrement())
+  bookingId String
+  booking   BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  type      String // AUFTRAGSBESTAETIGUNG | LIEFERSCHEIN | PACKLISTE | ZUMIETANFRAGE | KABELLISTE …
+  title     String
+  note      String?
+  createdBy String
+  createdAt DateTime       @default(now())
 }

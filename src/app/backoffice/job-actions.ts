@@ -186,3 +186,67 @@ export async function openChat(f: FormData) {
   const ch = b.chat ?? (await prisma.chatChannel.create({ data: { bookingId: id, name: `#${b.number} ${b.eventName}` } }));
   redirect(`/app/chat/${ch.id}`);
 }
+
+// ---------- Allgemeines ----------
+export async function setOwnerTeam(f: FormData) {
+  const u = await requireBackoffice();
+  const id = str(f, "id");
+  const old = await prisma.bookingRequest.findUniqueOrThrow({ where: { id }, include: { owner: true, team: true } });
+  const ownerId = opt(f, "ownerId");
+  const teamId = opt(f, "teamId");
+  const b = await prisma.bookingRequest.update({ where: { id }, data: { ownerId, teamId }, include: { owner: true, team: true } });
+  if (old.ownerId !== ownerId) await prisma.bookingEvent.create({ data: { bookingId: id, actor: u.name, text: `Bearbeiter: ${b.owner?.name ?? "–"}` } });
+  if (old.teamId !== teamId) await prisma.bookingEvent.create({ data: { bookingId: id, actor: u.name, text: `Team: ${b.team?.name ?? "–"}` } });
+  page(id);
+}
+
+export async function updateBasics(f: FormData) {
+  await requireBackoffice();
+  const id = str(f, "id");
+  const visitors = parseInt(str(f, "expectedVisitors"), 10);
+  await prisma.bookingRequest.update({
+    where: { id },
+    data: {
+      eventName: str(f, "eventName"),
+      organizer: str(f, "organizer"),
+      contactName: str(f, "contactName"),
+      contactEmail: str(f, "contactEmail"),
+      contactPhone: opt(f, "contactPhone"),
+      eventLocation: str(f, "eventLocation"),
+      expectedVisitors: Number.isFinite(visitors) ? visitors : null,
+      classes: str(f, "classes"),
+      otherSeries: opt(f, "otherSeries"),
+      catering: opt(f, "catering"),
+      accommodation: opt(f, "accommodation"),
+      internet: opt(f, "internet"),
+      notes: opt(f, "notes"),
+      perspectives: parseInt(str(f, "perspectives"), 10) || null,
+      speakers: Number.isFinite(parseInt(str(f, "speakers"), 10)) ? parseInt(str(f, "speakers"), 10) : null,
+      series: { deleteMany: {}, create: (await prisma.series.findMany({ where: { code: { in: f.getAll("seriesCodes").map(String) } } })).map((s) => ({ seriesId: s.id })) },
+    },
+  });
+  await log(id, "Allgemeine Angaben bearbeitet");
+  page(id);
+}
+
+export async function saveDay(f: FormData) {
+  await requireBackoffice();
+  const id = str(f, "id");
+  const dayId = str(f, "dayId");
+  const date = str(f, "date");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const data = { date: new Date(date + "T00:00:00Z"), startTime: str(f, "startTime") || "09:00", endTime: str(f, "endTime") || "18:00", note: opt(f, "note") };
+  if (dayId) await prisma.bookingDay.update({ where: { id: dayId }, data });
+  else {
+    await prisma.bookingDay.create({ data: { ...data, bookingId: id } });
+    await log(id, `VA-Tag ${date} hinzugefügt`);
+  }
+  page(id);
+}
+export async function deleteDay(f: FormData) {
+  await requireBackoffice();
+  const id = str(f, "id");
+  const d = await prisma.bookingDay.delete({ where: { id: str(f, "dayId") } });
+  await log(id, `VA-Tag ${d.date.toISOString().slice(0, 10)} entfernt`);
+  page(id);
+}

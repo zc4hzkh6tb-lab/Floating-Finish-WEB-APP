@@ -1,9 +1,10 @@
 import type { BookingStatus } from "@prisma/client";
 
 export const STATUS_LABEL: Record<BookingStatus, string> = {
+  SCHNELLANFRAGE: "Schnellanfrage",
   ANFRAGE: "Anfrage",
   ANGEBOT: "Angebot",
-  BESTAETIGT: "Bestätigt",
+  BESTAETIGT: "Auftrag",
   IN_PLANUNG: "In Planung",
   DURCHGEFUEHRT: "Durchgeführt",
   ABGERECHNET: "Abgerechnet",
@@ -13,6 +14,7 @@ export const STATUS_LABEL: Record<BookingStatus, string> = {
 export const fmtDay = (d: Date) => d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
 
 export const STATUS_STYLE: Record<BookingStatus, string> = {
+  SCHNELLANFRAGE: "bg-cyan-500/15 text-cyan-200 ring-cyan-500/40",
   ANFRAGE: "bg-sky-500/15 text-sky-300 ring-sky-500/40",
   ANGEBOT: "bg-amber-500/15 text-amber-300 ring-amber-500/40",
   BESTAETIGT: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40",
@@ -23,6 +25,7 @@ export const STATUS_STYLE: Record<BookingStatus, string> = {
 };
 
 export const STATUS_BAR: Record<BookingStatus, string> = {
+  SCHNELLANFRAGE: "border-l-cyan-400",
   ANFRAGE: "border-l-sky-500",
   ANGEBOT: "border-l-amber-500",
   BESTAETIGT: "border-l-emerald-500",
@@ -38,3 +41,22 @@ export const UNIT_STATUS = { OK: "einsatzbereit", DEFEKT: "defekt", REPARATUR: "
 export const OFFER_STATUS = { ENTWURF: "Entwurf", VERSENDET: "versendet", ANGENOMMEN: "angenommen", ABGELEHNT: "abgelehnt" } as const;
 export const SOURCE_LABEL: Record<string, string> = { BUCHUNG: "Buchungstool", SCHNELL: "Schnellanfrage", INTERN: "intern erfasst" };
 export const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+
+/** Phasen der Übersicht: Schnellanfrage → Anfrage → Angebot → Auftrag → abgeschlossen */
+export const STAGES = [
+  ["schnell", "Schnellanfragen", ["SCHNELLANFRAGE"]],
+  ["anfragen", "Anfragen", ["ANFRAGE"]],
+  ["angebote", "Angebote", ["ANGEBOT"]],
+  ["auftraege", "Aufträge", ["BESTAETIGT", "IN_PLANUNG"]],
+  ["abgeschlossen", "Abgeschlossen", ["DURCHGEFUEHRT", "ABGERECHNET"]],
+  ["abgesagt", "Abgesagt", ["ABGESAGT"]],
+] as const;
+
+export const DOC_TYPES: Record<string, string> = {
+  AUFTRAGSBESTAETIGUNG: "Auftragsbestätigung",
+  LIEFERSCHEIN: "Lieferschein",
+  PACKLISTE: "Packliste",
+  ZUMIETANFRAGE: "Zumietanfrage",
+  KABELLISTE: "Kabelliste",
+  ABSCHNITTSLISTE: "Abschnitts-Packliste",
+};

@@ -21,7 +21,7 @@ export default async function OfferPrint({ params }: { params: Promise<{ id: str
     <div className="mx-auto min-h-screen max-w-3xl bg-white px-10 py-10 text-[13px] text-black print:p-0">
       <div className="flex justify-between">
         <div className="text-xs text-neutral-600">{s.firma_name} · {s.firma_adresse.replace(/\n/g, " · ")}</div>
-        <PrintButton />
+        <PrintButton back={`/backoffice/angebote/${o.id}`} backLabel={`Angebot A-${o.number} bearbeiten`} />
       </div>
       <div className="mt-8 flex justify-between">
         <div className="whitespace-pre-line">

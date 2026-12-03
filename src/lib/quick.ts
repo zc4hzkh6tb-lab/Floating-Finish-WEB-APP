@@ -18,7 +18,7 @@ export const quickSchema = z.object({
 export type QuickInput = z.infer<typeof quickSchema>;
 
 /** Legt eine Schnellanfrage an (öffentlich oder intern erfasst). */
-export async function createQuickRequest(q: QuickInput, source: "SCHNELL" | "INTERN", actor: string) {
+export async function createQuickRequest(q: QuickInput, source: "SCHNELL" | "INTERN", actor: string, status?: "SCHNELLANFRAGE" | "ANFRAGE") {
   const start = new Date(q.dateFrom + "T00:00:00Z");
   const end = q.dateTo && q.dateTo >= q.dateFrom ? new Date(q.dateTo + "T00:00:00Z") : start;
   const dates: Date[] = [];
@@ -29,6 +29,7 @@ export async function createQuickRequest(q: QuickInput, source: "SCHNELL" | "INT
   return prisma.bookingRequest.create({
     data: {
       source,
+      status: status ?? (source === "SCHNELL" ? "SCHNELLANFRAGE" : "ANFRAGE"),
       organizer: q.organizer,
       contactName: q.contactName,
       contactEmail: q.contactEmail,
@@ -41,7 +42,7 @@ export async function createQuickRequest(q: QuickInput, source: "SCHNELL" | "INT
       ruleHints: rules.messages,
       series: { create: series.map((s) => ({ seriesId: s.id })) },
       days: { create: dates.map((date) => ({ date, startTime: "09:00", endTime: "18:00" })) },
-      events: { create: { actor, text: source === "SCHNELL" ? "Schnellanfrage über die Website eingegangen" : "Anfrage intern erfasst (Schnellanfrage)" } },
+      events: { create: { actor, text: source === "SCHNELL" ? "Schnellanfrage über die Website eingegangen" : "Anfrage intern erfasst" } },
     },
   });
 }

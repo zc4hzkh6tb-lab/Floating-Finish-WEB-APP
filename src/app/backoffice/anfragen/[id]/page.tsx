@@ -1,77 +1,96 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { BookingStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
-import { OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
-import { addChecklist, addMaterial, createOffer, createPlan, deleteChecklist, deleteMaterial, generateMaterial, linkContacts, locationFromBooking, openChat, organizerFromBooking, updateMaterial } from "../../job-actions";
+import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
+import {
+  addChecklist, addMaterial, createOffer, createPlan, deleteChecklist, deleteDay, deleteMaterial, generateMaterial, linkContacts, locationFromBooking,
+  openChat, organizerFromBooking, saveDay, setOwnerTeam, updateBasics, updateMaterial,
+} from "../../job-actions";
 import { StatusBadge } from "../../StatusBadge";
+import { Progress, jobSteps } from "../../Progress";
 import { createStaffRequests, withdrawStaffRequest, addBookingAddon, addHistoryEntry, removeBookingAddon, saveInternalNotes, setBookingPackage, setBookingStatus } from "../../actions";
+import { loadJob, type Job } from "./data";
+import { Card, DayChecks, Hidden, R } from "./ui";
 
 export const dynamic = "force-dynamic";
 
 const STAFF_LABEL = { OFFEN: "offen", ZUGESAGT: "zugesagt", ABGESAGT: "abgesagt", ZURUECKGEZOGEN: "zurückgezogen" } as const;
 const STAFF_BAR = { OFFEN: "border-l-amber-500", ZUGESAGT: "border-l-emerald-500", ABGESAGT: "border-l-red-500", ZURUECKGEZOGEN: "border-l-neutral-600" } as const;
 const STAFF_TEXT = { OFFEN: "text-amber-300", ZUGESAGT: "text-emerald-300", ABGESAGT: "text-red-300", ZURUECKGEZOGEN: "text-neutral-500" } as const;
+const PIPELINE: BookingStatus[] = ["SCHNELLANFRAGE", "ANFRAGE", "ANGEBOT", "BESTAETIGT", "IN_PLANUNG", "DURCHGEFUEHRT", "ABGERECHNET"];
+const TABS = [
+  ["allgemein", "Allgemein"],
+  ["anforderungen", "Anforderungen Kunde"],
+  ["positionen", "Positionen & Angebote"],
+  ["personal", "Personal"],
+  ["team", "Team & Checklisten"],
+  ["plaene", "Pläne & Dokumente"],
+  ["historie", "Historie"],
+] as const;
 
 const fmtTime = (d: Date) => d.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-export default async function AnfragePage({ params }: { params: Promise<{ id: string }> }) {
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const b = await prisma.bookingRequest.findUnique({ where: { id: (await params).id }, select: { number: true, eventName: true } });
+  return { title: b ? `#${b.number} ${b.eventName}` : "Job" };
+}
+
+export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { id } = await params;
-  const [b, packages, categories, team, organizers, locations, articles, templates, positions, playouts] = await Promise.all([
-    prisma.bookingRequest.findUnique({
-      where: { id },
-      include: {
-        days: { orderBy: { date: "asc" } },
-        package: { include: { includedAddons: { include: { addon: true } } } },
-        series: { include: { series: true } },
-        addons: { include: { addon: true, days: { include: { day: true } } }, orderBy: { addon: { sortOrder: "asc" } } },
-        ledWall: true,
-        events: { orderBy: { createdAt: "desc" } },
-        staff: { include: { user: true, days: { include: { day: true } } }, orderBy: { createdAt: "asc" } },
-        offers: { include: { items: true }, orderBy: { createdAt: "desc" } },
-        materials: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { article: { include: { category: true } } } },
-        plans: { orderBy: { updatedAt: "desc" } },
-        checklists: { include: { items: true }, orderBy: { createdAt: "asc" } },
-        chat: { include: { _count: { select: { messages: true } } } },
-      },
-    }),
-    prisma.package.findMany({ orderBy: { sortOrder: "asc" } }),
-    prisma.addonCategory.findMany({ orderBy: { sortOrder: "asc" }, include: { addons: { where: { active: true }, orderBy: { sortOrder: "asc" } } } }),
-    prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.organizer.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.location.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    prisma.article.findMany({ where: { active: true }, orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }], include: { category: true } }),
-    prisma.checklistTemplate.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
-    prisma.position.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
-    prisma.ledPlayoutOption.findMany(),
+  const { tab: tabParam } = await searchParams;
+  const tab = TABS.some(([k]) => k === tabParam) ? tabParam! : "allgemein";
+  const [b, users, teams] = await Promise.all([
+    loadJob(id),
+    prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, orderBy: { name: "asc" } }),
+    prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
   ]);
   if (!b) notFound();
-  const answers = (Array.isArray(b.customAnswers) ? b.customAnswers : []) as { label: string; answer: string }[];
-  const DayChecks = ({ selected }: { selected: Set<string> }) => (
-    <div className="flex flex-wrap gap-x-3 gap-y-1">
-      {b.days.map((d) => (
-        <label key={d.id} className="flex items-center gap-1.5 text-xs">
-          <input type="checkbox" name="dayIds" value={d.id} defaultChecked={selected.has(d.id)} className="size-3.5 accent-amber-500" />
-          {fmtDay(d.date)}
-        </label>
-      ))}
-    </div>
-  );
+  const stageIdx = PIPELINE.indexOf(b.status);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      <Link href="/backoffice" className="text-sm text-neutral-400 hover:text-white">← Alle Anfragen</Link>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-6xl px-4 py-6">
+      <Link href="/backoffice" className="text-sm text-neutral-400 hover:text-white">← Alle Jobs</Link>
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold">#{b.number} {b.eventName} <StatusBadge status={b.status} /></h1>
-          <p className="text-sm text-neutral-400">Eingegangen am {fmtTime(b.createdAt)} · {SOURCE_LABEL[b.source] ?? b.source}</p>
+          <p className="text-sm text-neutral-400">
+            {b.organizer} · {b.days[0] ? fmtDay(b.days[0].date) : "ohne Termin"}{b.days.length > 1 ? ` (+${b.days.length - 1})` : ""} · eingegangen {fmtTime(b.createdAt)} über {SOURCE_LABEL[b.source] ?? b.source}
+          </p>
+          <div className="mt-2"><Progress steps={jobSteps(b)} /></div>
         </div>
-        <form action={setBookingStatus} className="flex items-center gap-2">
-          <input type="hidden" name="id" value={b.id} />
-          <select key={b.status} name="status" defaultValue={b.status} className="input !w-auto">
-            {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <button className="btn-ghost">Status setzen</button>
+        <form action={setOwnerTeam} className="flex flex-wrap items-end gap-2 text-sm">
+          <Hidden id={b.id} />
+          <label><span className="block text-xs text-neutral-500">Bearbeiter</span>
+            <select key={`o${b.ownerId}`} name="ownerId" defaultValue={b.ownerId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+          </label>
+          <label><span className="block text-xs text-neutral-500">Team (intern)</span>
+            <select key={`t${b.teamId}`} name="teamId" defaultValue={b.teamId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          </label>
+          <button className="btn-ghost !py-1.5">Übernehmen</button>
+        </form>
+      </div>
+
+      {/* Ablauf */}
+      <div className="mt-4 flex flex-wrap items-center gap-1">
+        {PIPELINE.map((st, i) => (
+          <form key={st} action={setBookingStatus} className="flex items-center">
+            <Hidden id={b.id} />
+            <input type="hidden" name="status" value={st} />
+            <button
+              title={`Status auf „${STATUS_LABEL[st]}“ setzen`}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${b.status === st ? "bg-amber-500 text-black" : stageIdx > i ? "bg-emerald-700/40 text-emerald-200" : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700"}`}
+            >
+              {stageIdx > i ? "✓ " : ""}{STATUS_LABEL[st]}
+            </button>
+            {i < PIPELINE.length - 1 && <span className="px-0.5 text-neutral-600">›</span>}
+          </form>
+        ))}
+        <form action={setBookingStatus} className="ml-auto">
+          <Hidden id={b.id} />
+          <input type="hidden" name="status" value="ABGESAGT" />
+          <button className={`rounded-full px-3 py-1 text-xs ${b.status === "ABGESAGT" ? "bg-red-600 text-white" : "text-red-400 hover:bg-red-950"}`}>Abgesagt</button>
         </form>
       </div>
 
@@ -81,17 +100,113 @@ export default async function AnfragePage({ params }: { params: Promise<{ id: st
           <ul className="list-disc pl-5">{b.ruleHints.map((h) => <li key={h}>{h}</li>)}</ul>
         </div>
       )}
-      {b.source !== "BUCHUNG" && (
-        <p className="mt-4 rounded-lg border border-neutral-700 p-3 text-sm text-neutral-300">Schnellanfrage: Setup, Klassen und Add-ons fehlen noch. Ergänze sie hier, sobald sie geklärt sind.</p>
+
+      {/* Tabs */}
+      <nav className="sticky top-0 z-10 -mx-4 mt-5 flex gap-1 overflow-x-auto border-b border-neutral-800 bg-neutral-950/95 px-4 backdrop-blur">
+        {TABS.map(([k, l]) => (
+          <Link key={k} href={`/backoffice/anfragen/${b.id}?tab=${k}`} scroll={false} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${tab === k ? "border-amber-500 font-semibold text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>
+            {l}
+          </Link>
+        ))}
+      </nav>
+      <div className="mt-5">
+        {tab === "allgemein" && <TabAllgemein b={b} />}
+        {tab === "anforderungen" && <TabAnforderungen b={b} />}
+        {tab === "positionen" && <TabPositionen b={b} />}
+        {tab === "personal" && <TabPersonal b={b} />}
+        {tab === "team" && <TabTeam b={b} />}
+        {tab === "plaene" && <TabPlaene b={b} />}
+        {tab === "historie" && <TabHistorie b={b} />}
+      </div>
+    </div>
+  );
+}
+
+async function TabAllgemein({ b }: { b: Job }) {
+  const [organizers, locations, series] = await Promise.all([
+    prisma.organizer.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.location.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    prisma.series.findMany({ orderBy: { sortOrder: "asc" } }),
+  ]);
+  const inp = (name: string, label: string, v: string | number | null | undefined, cls = "") => (
+    <label className={`block ${cls}`}><span className="mb-1 block text-xs text-neutral-400">{label}</span><input name={name} defaultValue={v ?? ""} className="input" /></label>
+  );
+  const area = (name: string, label: string, v: string | null) => (
+    <label className="block"><span className="mb-1 block text-xs text-neutral-400">{label}</span><textarea name={name} defaultValue={v ?? ""} rows={2} className="input" /></label>
+  );
+  return (
+    <div className="space-y-4">
+      {b.status === "SCHNELLANFRAGE" && (
+        <p className="rounded-lg border border-cyan-700 bg-cyan-950/30 p-3 text-sm">Schnellanfrage: Ergänze die fehlenden Angaben hier und unter „Anforderungen Kunde“, dann oben auf „Anfrage“ klicken.</p>
       )}
-      <div className="mt-6 grid gap-4 md:grid-cols-2">
-        <Card title="Veranstalter">
-          <R k="Veranstalter" v={b.organizer} />
-          <R k="Ansprechpartner" v={b.contactName} />
-          <R k="E-Mail" v={<a className="text-amber-400" href={`mailto:${b.contactEmail}`}>{b.contactEmail}</a>} />
-          <R k="Telefon" v={b.contactPhone} />
-          <form action={linkContacts} className="mt-3 grid gap-2 border-t border-neutral-800 pt-3">
-            <input type="hidden" name="id" value={b.id} />
+      <form action={updateBasics} key={b.id + b.eventName} className="grid gap-4 lg:grid-cols-2">
+        <Hidden id={b.id} />
+        <Card title="Veranstaltung">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {inp("eventName", "Name der VA", b.eventName, "sm:col-span-2")}
+            {inp("eventLocation", "Ort / Adresse", b.eventLocation, "sm:col-span-2")}
+            {inp("expectedVisitors", "Zuschauer", b.expectedVisitors)}
+            {inp("classes", "Klassen", b.classes)}
+            <div className="sm:col-span-2">
+              <span className="mb-1 block text-xs text-neutral-400">Serien</span>
+              <div className="flex flex-wrap gap-3">
+                {series.map((s) => <label key={s.id} className="flex items-center gap-1.5"><input type="checkbox" name="seriesCodes" value={s.code} defaultChecked={b.series.some((x) => x.seriesId === s.id)} className="size-4 accent-amber-500" />{s.name}</label>)}
+              </div>
+            </div>
+            {inp("otherSeries", "Sonstige Serie / freie Klassen", b.otherSeries, "sm:col-span-2")}
+          </div>
+        </Card>
+        <Card title="Veranstalter & Kontakt">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {inp("organizer", "Veranstalter", b.organizer, "sm:col-span-2")}
+            {inp("contactName", "Ansprechpartner", b.contactName)}
+            {inp("contactPhone", "Telefon", b.contactPhone)}
+            {inp("contactEmail", "E-Mail", b.contactEmail, "sm:col-span-2")}
+          </div>
+        </Card>
+        <Card title="Organisation vor Ort">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {area("catering", "Catering", b.catering)}
+            {area("accommodation", "Übernachtung", b.accommodation)}
+            {area("internet", "Internet", b.internet)}
+            {area("notes", "Sonstiges", b.notes)}
+          </div>
+        </Card>
+        <Card title="Grunddaten Setup">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {inp("perspectives", "Perspektiven", b.perspectives)}
+            {inp("speakers", "Sprecher", b.speakers)}
+          </div>
+          <div className="pt-3"><button className="btn-primary !py-2 text-sm">Allgemeine Angaben speichern</button></div>
+        </Card>
+      </form>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="VA-Tage">
+          {b.days.map((d) => (
+            <div key={d.id} className="flex flex-wrap items-center gap-2">
+              <form action={saveDay} className="flex flex-wrap items-center gap-2">
+                <Hidden id={b.id} />
+                <input type="hidden" name="dayId" value={d.id} />
+                <input name="date" type="date" defaultValue={d.date.toISOString().slice(0, 10)} className="input !w-40 !py-1" />
+                <input name="startTime" type="time" defaultValue={d.startTime} className="input !w-24 !py-1" />
+                <input name="endTime" type="time" defaultValue={d.endTime} className="input !w-24 !py-1" />
+                <button className="text-xs text-amber-400">speichern</button>
+              </form>
+              <form action={deleteDay}><Hidden id={b.id} /><input type="hidden" name="dayId" value={d.id} /><button className="text-xs text-red-400">×</button></form>
+            </div>
+          ))}
+          <form action={saveDay} className="flex flex-wrap items-center gap-2 border-t border-neutral-800 pt-2">
+            <Hidden id={b.id} />
+            <input name="date" type="date" className="input !w-40 !py-1" required />
+            <input name="startTime" type="time" defaultValue="09:00" className="input !w-24 !py-1" />
+            <input name="endTime" type="time" defaultValue="18:00" className="input !w-24 !py-1" />
+            <button className="btn-ghost !py-1">+ Tag</button>
+          </form>
+        </Card>
+        <Card title="Stammdaten-Zuordnung">
+          <form action={linkContacts} className="grid gap-2">
+            <Hidden id={b.id} />
             <select key={`o${b.organizerId}`} name="organizerId" defaultValue={b.organizerId ?? ""} className="input">
               <option value="">Veranstalter aus Stammdaten zuordnen …</option>
               {organizers.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -103,180 +218,111 @@ export default async function AnfragePage({ params }: { params: Promise<{ id: st
             <button className="btn-ghost">Zuordnung speichern</button>
           </form>
           <div className="mt-2 flex flex-wrap gap-3 text-xs">
-            {!b.organizerId && <form action={organizerFromBooking}><input type="hidden" name="id" value={b.id} /><button className="text-amber-400 hover:underline">Veranstalter als neuen Stammdatensatz anlegen</button></form>}
-            {!b.locationId && <form action={locationFromBooking}><input type="hidden" name="id" value={b.id} /><button className="text-amber-400 hover:underline">Ort als neue Location anlegen</button></form>}
+            {!b.organizerId && <form action={organizerFromBooking}><Hidden id={b.id} /><button className="text-amber-400 hover:underline">Veranstalter als neuen Stammdatensatz anlegen</button></form>}
+            {!b.locationId && <form action={locationFromBooking}><Hidden id={b.id} /><button className="text-amber-400 hover:underline">Ort als neue Location anlegen</button></form>}
           </div>
         </Card>
-        <Card title="Veranstaltung">
-          <R k="Ort" v={b.eventLocation} />
-          <R k="Zuschauer" v={b.expectedVisitors} />
-          <R k="Klassen" v={b.classes} />
-          <R k="Serien" v={[...b.series.map((s) => s.series.name), b.otherSeries].filter(Boolean).join(", ")} />
-        </Card>
-        <Card title="Tage">
-          {b.days.map((d) => <R key={d.id} k={fmtDay(d.date)} v={`${d.startTime}–${d.endTime}`} />)}
-        </Card>
-        <Card title="Organisation vor Ort">
-          <R k="Catering" v={b.catering} />
-          <R k="Übernachtung" v={b.accommodation} />
-          <R k="Internet" v={b.internet} />
-          <R k="Sonstiges" v={b.notes} />
-          {answers.map((a) => <R key={a.label} k={a.label} v={a.answer} />)}
-        </Card>
-
-        <Card title="Grundsetup">
-          <R k="Perspektiven" v={b.perspectives} />
-          <R k="Sprecher" v={b.speakers} />
-          <R k="LED-Bespielung" v={b.ledPlayout ? (playouts.find((o) => o.code === b.ledPlayout)?.name ?? b.ledPlayout) : null} />
-          <R k="Im Paket" v={b.package?.includedAddons.map((i) => i.addon.name).join(", ") || "–"} />
-          <form action={setBookingPackage} className="mt-3 flex gap-2">
-            <input type="hidden" name="id" value={b.id} />
-            <select key={b.packageId ?? "none"} name="packageId" defaultValue={b.packageId ?? ""} className="input">
-              <option value="">kein Paket</option>
-              {packages.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.priceCategory}){p.active ? "" : " – inaktiv"}</option>)}
-            </select>
-            <button className="btn-ghost whitespace-nowrap">Paket ändern</button>
-          </form>
-        </Card>
-
-        <Card title="Add-ons">
-          {b.addons.length === 0 && <p className="text-neutral-500">Keine</p>}
-          <div className="space-y-3">
-            {b.addons.map((a) => (
-              <div key={a.id} className="rounded-lg border border-neutral-800 p-2">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-medium">{a.addon.name}</span>
-                  <form action={removeBookingAddon}>
-                    <input type="hidden" name="bookingAddonId" value={a.id} />
-                    <button className="text-xs text-red-400 hover:underline">entfernen</button>
-                  </form>
-                </div>
-                <form action={addBookingAddon} className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <input type="hidden" name="id" value={b.id} />
-                  <input type="hidden" name="addonId" value={a.addonId} />
-                  <DayChecks selected={new Set(a.days.map((d) => d.dayId))} />
-                  <button className="text-xs text-amber-400 hover:underline">Tage speichern</button>
-                </form>
-              </div>
-            ))}
-          </div>
-          <form action={addBookingAddon} className="mt-4 space-y-2 border-t border-neutral-800 pt-3">
-            <input type="hidden" name="id" value={b.id} />
-            <select name="addonId" className="input" defaultValue="">
-              <option value="" disabled>Add-on hinzufügen …</option>
-              {categories.map((c) => (
-                <optgroup key={c.id} label={c.name}>
-                  {c.addons.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </optgroup>
-              ))}
-            </select>
-            <DayChecks selected={new Set(b.days.map((d) => d.id))} />
-            <button className="btn-ghost">Hinzufügen</button>
-          </form>
-        </Card>
-
-        {b.ledWall && (
-          <Card title="LED-Wand">
-            <R k="Anzahl / Größe" v={`${b.ledWall.count} × ${b.ledWall.size}`} />
-            <R k="Platzierung" v={b.ledWall.placements.map((p) => LED_PLACEMENTS[p as LedPlacement] ?? p).join(", ")} />
-            <R k="Vorrichtung" v={b.ledWall.hasMount ? b.ledWall.mountInfo || "Ja" : "Nein"} />
-            <ul className="mt-2 list-disc pl-5 text-neutral-400">
-              {ledOnSiteNeeds(b.ledWall).map((n) => <li key={n}>{n}</li>)}
-            </ul>
-          </Card>
-        )}
-
-        <Card title="Personal">
-          {b.staff.length === 0 && <p className="text-neutral-500">Noch niemand angefragt</p>}
-          <div className="space-y-2">
-            {b.staff.map((r) => (
-              <div key={r.id} className={`rounded-lg border-l-4 bg-neutral-900/50 p-2 ${STAFF_BAR[r.status]}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-medium">{r.user.name} <span className="text-neutral-400">· {r.task}</span></div>
-                    <div className="text-xs text-neutral-500">{r.days.map((d) => d.day).sort((x, y) => +x.date - +y.date).map((d) => fmtDay(d.date)).join(", ")}</div>
-                    {r.responseNote && <div className="mt-1 text-xs text-neutral-300">„{r.responseNote}“</div>}
-                  </div>
-                  <div className="flex flex-col items-end gap-1">
-                    <span className={`text-xs font-semibold ${STAFF_TEXT[r.status]}`}>{STAFF_LABEL[r.status]}</span>
-                    {(r.status === "OFFEN" || r.status === "ZUGESAGT") && (
-                      <form action={withdrawStaffRequest}>
-                        <input type="hidden" name="staffRequestId" value={r.id} />
-                        <button className="text-xs text-red-400 hover:underline">zurückziehen</button>
-                      </form>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <form action={createStaffRequests} className="mt-4 space-y-2 border-t border-neutral-800 pt-3">
-            <input type="hidden" name="id" value={b.id} />
-            <input name="task" list="positions" className="input" placeholder="Aufgabe / Position, z. B. Kamera Erdwall" required />
-            <datalist id="positions">{positions.map((p) => <option key={p.id} value={p.name} />)}</datalist>
-            <div className="flex flex-wrap gap-x-3 gap-y-1">
-              {team.map((u) => (
-                <label key={u.id} className="flex items-center gap-1.5 text-xs">
-                  <input type="checkbox" name="userIds" value={u.id} className="size-3.5 accent-amber-500" />
-                  {u.name}{u.position ? <span className="text-neutral-500">({u.position})</span> : null}
-                </label>
-              ))}
-              {team.length === 0 && <span className="text-xs text-neutral-500">Noch keine Nutzer angelegt</span>}
-            </div>
-            <DayChecks selected={new Set(b.days.map((d) => d.id))} />
-            <input name="message" className="input" placeholder="Nachricht (optional)" />
-            <button className="btn-ghost">Anfrage an Team senden</button>
-          </form>
-        </Card>
-
         <Card title="Interne Notizen">
           <form action={saveInternalNotes} className="space-y-2">
-            <input type="hidden" name="id" value={b.id} />
-            <textarea key={b.internalNotes ?? ""} name="internalNotes" rows={4} defaultValue={b.internalNotes ?? ""} className="input" placeholder="Nur fürs Team sichtbar" />
+            <Hidden id={b.id} />
+            <textarea key={b.internalNotes ?? ""} name="internalNotes" rows={4} defaultValue={b.internalNotes ?? ""} className="input" placeholder="Nur intern sichtbar" />
             <button className="btn-ghost">Notizen speichern</button>
           </form>
         </Card>
       </div>
+    </div>
+  );
+}
 
-      <h2 className="mt-8 text-xl font-bold">Job-Planung</h2>
-      <div className="mt-3 grid gap-4 md:grid-cols-2">
-        <Card title="Angebote">
-          {b.offers.length === 0 && <p className="text-neutral-500">Noch kein Angebot</p>}
-          {b.offers.map((o) => {
-            const net = o.items.reduce((n, i) => n + i.quantity * i.unitPrice, 0);
-            return <R key={o.id} k={`A-${o.number}`} v={<Link href={`/backoffice/angebote/${o.id}`} className="text-amber-400">{eur(net)} netto · {OFFER_STATUS[o.status]}</Link>} />;
-          })}
-          <form action={createOffer} className="mt-3"><input type="hidden" name="id" value={b.id} /><button className="btn-ghost">Angebot aus Anfrage erstellen</button></form>
-        </Card>
-        <Card title="Pläne & Team">
-          {b.plans.map((p) => <R key={p.id} k="Plan" v={<Link href={`/backoffice/plaene/${p.id}`} className="text-amber-400">{p.name}</Link>} />)}
-          <div className="mt-2 flex flex-wrap gap-2">
-            <form action={createPlan}><input type="hidden" name="id" value={b.id} /><button className="btn-ghost">Neuer Aufbauplan</button></form>
-            <form action={openChat}><input type="hidden" name="id" value={b.id} /><button className="btn-ghost">Team-Chat {b.chat ? `(${b.chat._count.messages})` : "eröffnen"}</button></form>
-          </div>
-        </Card>
-        <Card title="Checklisten">
-          {b.checklists.map((c) => (
-            <div key={c.id} className="flex items-center justify-between gap-2">
-              <span>{c.name} <span className="text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length} erledigt</span></span>
-              <form action={deleteChecklist}><input type="hidden" name="id" value={b.id} /><input type="hidden" name="checklistId" value={c.id} /><button className="text-xs text-red-400">entfernen</button></form>
+async function TabAnforderungen({ b }: { b: Job }) {
+  const [packages, categories, playouts] = await Promise.all([
+    prisma.package.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.addonCategory.findMany({ orderBy: { sortOrder: "asc" }, include: { addons: { where: { active: true }, orderBy: { sortOrder: "asc" } } } }),
+    prisma.ledPlayoutOption.findMany(),
+  ]);
+  const answers = (Array.isArray(b.customAnswers) ? b.customAnswers : []) as { label: string; answer: string }[];
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title="Grundsetup & Paket">
+        <R k="Perspektiven" v={b.perspectives} />
+        <R k="Sprecher" v={b.speakers} />
+        <R k="LED-Bespielung" v={b.ledPlayout ? (playouts.find((o) => o.code === b.ledPlayout)?.name ?? b.ledPlayout) : null} />
+        <R k="Im Paket" v={b.package?.includedAddons.map((i) => i.addon.name).join(", ") || "–"} />
+        <form action={setBookingPackage} className="mt-3 flex gap-2">
+          <Hidden id={b.id} />
+          <select key={b.packageId ?? "none"} name="packageId" defaultValue={b.packageId ?? ""} className="input">
+            <option value="">kein Paket / individuell</option>
+            {packages.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.priceCategory}){p.active ? "" : " – inaktiv"}</option>)}
+          </select>
+          <button className="btn-ghost whitespace-nowrap">Paket ändern</button>
+        </form>
+      </Card>
+      <Card title="Antworten aus der Anfrage">
+        {answers.length === 0 && <p className="text-neutral-500">Keine eigenen Fragen beantwortet.</p>}
+        {answers.map((a) => <R key={a.label} k={a.label} v={a.answer} />)}
+      </Card>
+      <Card title="Gebuchte Add-ons (je Tag)">
+        {b.addons.length === 0 && <p className="text-neutral-500">Keine</p>}
+        <div className="space-y-3">
+          {b.addons.map((a) => (
+            <div key={a.id} className="rounded-lg border border-neutral-800 p-2">
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-medium">{a.addon.name} <span className="text-xs font-normal text-neutral-500">{a.addon.category.name}</span></span>
+                <form action={removeBookingAddon}><input type="hidden" name="bookingAddonId" value={a.id} /><button className="text-xs text-red-400 hover:underline">entfernen</button></form>
+              </div>
+              <form action={addBookingAddon} className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <Hidden id={b.id} />
+                <input type="hidden" name="addonId" value={a.addonId} />
+                <DayChecks b={b} selected={new Set(a.days.map((d) => d.dayId))} />
+                <button className="text-xs text-amber-400 hover:underline">Tage speichern</button>
+              </form>
             </div>
           ))}
-          {b.checklists.length === 0 && <p className="text-neutral-500">Noch keine. Das Team hakt sie in der App ab.</p>}
-          <form action={addChecklist} className="mt-3 flex gap-2">
-            <input type="hidden" name="id" value={b.id} />
-            <select name="templateId" className="input">{templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.items.length})</option>)}</select>
-            <button className="btn-ghost whitespace-nowrap" disabled={!templates.length}>Hinzufügen</button>
-          </form>
+        </div>
+        <form action={addBookingAddon} className="mt-4 space-y-2 border-t border-neutral-800 pt-3">
+          <Hidden id={b.id} />
+          <select name="addonId" className="input" defaultValue="">
+            <option value="" disabled>Add-on hinzufügen …</option>
+            {categories.map((c) => <optgroup key={c.id} label={c.name}>{c.addons.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>)}
+          </select>
+          <DayChecks b={b} selected={new Set(b.days.map((d) => d.id))} />
+          <button className="btn-ghost">Hinzufügen</button>
+        </form>
+      </Card>
+      {b.ledWall && (
+        <Card title="LED-Wand (von uns geliefert)">
+          <R k="Anzahl / Größe" v={`${b.ledWall.count} × ${b.ledWall.size}`} />
+          <R k="Platzierung" v={b.ledWall.placements.map((p) => LED_PLACEMENTS[p as LedPlacement] ?? p).join(", ")} />
+          <R k="Vorrichtung" v={b.ledWall.hasMount ? b.ledWall.mountInfo || "Ja" : "Nein"} />
+          <ul className="mt-2 list-disc pl-5 text-neutral-400">{ledOnSiteNeeds(b.ledWall).map((n) => <li key={n}>{n}</li>)}</ul>
         </Card>
-      </div>
+      )}
+    </div>
+  );
+}
 
-      <section className="mt-4 rounded-xl border border-neutral-800 p-4">
+async function TabPositionen({ b }: { b: Job }) {
+  const articles = await prisma.article.findMany({ where: { active: true }, orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }], include: { category: true } });
+  return (
+    <div className="space-y-4">
+      <Card title="Angebote" actions={<form action={createOffer}><Hidden id={b.id} /><button className="btn-ghost !py-1">+ Angebot aus Anfrage erstellen</button></form>}>
+        {b.offers.length === 0 && <p className="text-neutral-500">Noch kein Angebot.</p>}
+        {b.offers.map((o) => {
+          const net = o.items.reduce((n, i) => n + i.quantity * i.unitPrice, 0);
+          return (
+            <Link key={o.id} href={`/backoffice/angebote/${o.id}`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
+              <span>A-{o.number} · {o.title}</span>
+              <span className="text-neutral-400">{eur(net)} netto · {OFFER_STATUS[o.status]}</span>
+            </Link>
+          );
+        })}
+      </Card>
+      <section className="rounded-xl border border-neutral-800 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Materialliste <span className="text-sm font-normal text-neutral-500">{b.materials.filter((m) => m.packed).length}/{b.materials.length} gepackt</span></h2>
           <div className="flex gap-2">
-            <form action={generateMaterial}><input type="hidden" name="id" value={b.id} /><button className="btn-ghost">{b.materials.length ? "Aus Paket & Add-ons neu erzeugen" : "Aus Paket & Add-ons erzeugen"}</button></form>
-            {b.materials.length > 0 && <Link href={`/backoffice/anfragen/${b.id}/material`} className="btn-ghost">Drucken</Link>}
+            <form action={generateMaterial}><Hidden id={b.id} /><button className="btn-ghost">{b.materials.length ? "Aus Paket & Add-ons neu erzeugen" : "Aus Paket & Add-ons erzeugen"}</button></form>
+            {b.materials.length > 0 && <Link href={`/backoffice/anfragen/${b.id}/material`} className="btn-ghost">Packliste drucken</Link>}
           </div>
         </div>
         <p className="mb-3 text-xs text-neutral-500">Neu erzeugen ersetzt nur die automatischen Positionen. Was du von Hand ergänzt, bleibt.</p>
@@ -286,9 +332,9 @@ export default async function AnfragePage({ params }: { params: Promise<{ id: st
               {b.materials.map((m) => (
                 <tr key={m.id} className="border-t border-neutral-900">
                   <td className="py-1.5 pr-2">{m.name}<div className="text-xs text-neutral-500">{m.article?.category?.name ?? "frei"} · {m.source === "PAKET" ? "Paket" : m.source === "ADDON" ? "Add-on" : "manuell"}</div></td>
-                  <td className="py-1.5" colSpan={2}>
+                  <td className="py-1.5">
                     <form action={updateMaterial} className="flex flex-wrap items-center gap-2">
-                      <input type="hidden" name="id" value={b.id} />
+                      <Hidden id={b.id} />
                       <input type="hidden" name="itemId" value={m.id} />
                       <input name="quantity" type="number" min={1} defaultValue={m.quantity} className="input !w-20 !py-1" />
                       <input name="note" defaultValue={m.note ?? ""} placeholder="Notiz" className="input !w-40 !py-1" />
@@ -296,14 +342,14 @@ export default async function AnfragePage({ params }: { params: Promise<{ id: st
                       <button className="text-xs text-amber-400">speichern</button>
                     </form>
                   </td>
-                  <td className="py-1.5 text-right"><form action={deleteMaterial}><input type="hidden" name="id" value={b.id} /><input type="hidden" name="itemId" value={m.id} /><button className="text-xs text-red-400">×</button></form></td>
+                  <td className="py-1.5 text-right"><form action={deleteMaterial}><Hidden id={b.id} /><input type="hidden" name="itemId" value={m.id} /><button className="text-xs text-red-400">×</button></form></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <form action={addMaterial} className="mt-3 flex flex-wrap gap-2 border-t border-neutral-800 pt-3">
-          <input type="hidden" name="id" value={b.id} />
+          <Hidden id={b.id} />
           <select name="articleId" className="input !w-auto min-w-56 flex-1">
             <option value="">Artikel aus Inventar … (oder Freitext rechts)</option>
             {articles.map((a) => <option key={a.id} value={a.id}>{a.category ? `${a.category.name}: ` : ""}{a.name}</option>)}
@@ -313,43 +359,156 @@ export default async function AnfragePage({ params }: { params: Promise<{ id: st
           <button className="btn-ghost">Hinzufügen</button>
         </form>
       </section>
-
-      <section className="mt-6 rounded-xl border border-neutral-800 p-4">
-        <h2 className="mb-3 font-semibold">Historie</h2>
-        <form action={addHistoryEntry} className="mb-4 flex gap-2">
-          <input type="hidden" name="id" value={b.id} />
-          <input key={b.events.length} name="text" className="input" placeholder="Eintrag hinzufügen, z. B. „Telefonat mit Veranstalter: Strom vor Ort geklärt“" />
-          <button className="btn-ghost whitespace-nowrap">Eintragen</button>
-        </form>
-        <ol className="space-y-2 text-sm">
-          {b.events.map((e) => (
-            <li key={e.id} className="grid grid-cols-[130px_110px_1fr] gap-2 border-t border-neutral-900 pt-2">
-              <span className="text-neutral-500">{fmtTime(e.createdAt)}</span>
-              <span className="text-neutral-400">{e.actor}</span>
-              <span>{e.text}</span>
-            </li>
-          ))}
-          {b.events.length === 0 && <li className="text-neutral-500">Noch keine Einträge</li>}
-        </ol>
-      </section>
     </div>
   );
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+async function TabPersonal({ b }: { b: Job }) {
+  const [people, positions] = await Promise.all([
+    prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, include: { positions: true } }),
+    prisma.position.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
+  ]);
+  const teamIds = new Set(b.team?.members.map((m) => m.id) ?? []);
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title="Angefragtes Personal">
+        {b.staff.length === 0 && <p className="text-neutral-500">Noch niemand angefragt.</p>}
+        <div className="space-y-2">
+          {b.staff.map((r) => (
+            <div key={r.id} className={`rounded-lg border-l-4 bg-neutral-900/50 p-2 ${STAFF_BAR[r.status]}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-medium">{r.user.name} <span className="text-neutral-400">· {r.task}</span></div>
+                  <div className="text-xs text-neutral-500">{r.days.map((d) => d.day).sort((x, y) => +x.date - +y.date).map((d) => fmtDay(d.date)).join(", ")}</div>
+                  {r.responseNote && <div className="mt-1 text-xs text-neutral-300">„{r.responseNote}“</div>}
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <span className={`text-xs font-semibold ${STAFF_TEXT[r.status]}`}>{STAFF_LABEL[r.status]}</span>
+                  {(r.status === "OFFEN" || r.status === "ZUGESAGT") && (
+                    <form action={withdrawStaffRequest}><input type="hidden" name="staffRequestId" value={r.id} /><button className="text-xs text-red-400 hover:underline">zurückziehen</button></form>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card title="Personal anfragen">
+        <form action={createStaffRequests} className="space-y-2">
+          <Hidden id={b.id} />
+          <input name="task" list="positions" className="input" placeholder="Aufgabe / Position, z. B. Kamera K1" required />
+          <datalist id="positions">{positions.map((p) => <option key={p.id} value={p.name} />)}</datalist>
+          {b.team && <p className="text-xs text-neutral-400">Mitglieder von {b.team.name} sind markiert.</p>}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {people.map((u) => (
+              <label key={u.id} className={`flex items-center gap-1.5 text-xs ${teamIds.has(u.id) ? "text-sky-200" : ""}`}>
+                <input type="checkbox" name="userIds" value={u.id} className="size-3.5 accent-amber-500" />
+                {u.name}{u.positions.length > 0 && <span className="text-neutral-500">({u.positions.map((p) => p.name).join(", ")})</span>}{teamIds.has(u.id) && " ★"}
+              </label>
+            ))}
+          </div>
+          <DayChecks b={b} selected={new Set(b.days.map((d) => d.id))} />
+          <input name="message" className="input" placeholder="Nachricht (optional)" />
+          <button className="btn-ghost">Anfrage an Team senden</button>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+async function TabTeam({ b }: { b: Job }) {
+  const templates = await prisma.checklistTemplate.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } });
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title="Kamerateam (intern)">
+        {b.team ? (
+          <>
+            <R k="Team" v={<span className="flex items-center gap-2"><span className="inline-block size-3 rounded-full" style={{ background: b.team.color }} />{b.team.name}</span>} />
+            <R k="Standort" v={b.team.base} />
+            <R k="Mitglieder" v={b.team.members.map((m) => m.name).join(", ")} />
+          </>
+        ) : <p className="text-neutral-500">Noch kein Team zugeordnet. Oben rechts auswählen.</p>}
+        <form action={openChat} className="pt-3"><Hidden id={b.id} /><button className="btn-ghost">Team-Chat {b.chat ? `öffnen (${b.chat._count.messages})` : "eröffnen"}</button></form>
+      </Card>
+      <Card title="Checklisten dieses Jobs">
+        {b.checklists.map((c) => (
+          <details key={c.id} className="rounded-lg border border-neutral-800 p-2">
+            <summary className="flex cursor-pointer items-center justify-between gap-2">
+              <span>{c.name} <span className="text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length} erledigt</span></span>
+            </summary>
+            <ul className="mt-2 space-y-0.5 text-xs">{c.items.map((i) => <li key={i.id} className={i.done ? "text-neutral-500 line-through" : ""}>{i.done ? "✓" : "○"} {i.text}{i.doneBy ? ` (${i.doneBy})` : ""}</li>)}</ul>
+            <form action={deleteChecklist} className="mt-2"><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><button className="text-xs text-red-400">Checkliste entfernen</button></form>
+          </details>
+        ))}
+        {b.checklists.length === 0 && <p className="text-neutral-500">Noch keine. Das Team hakt sie in der App ab.</p>}
+        <form action={addChecklist} className="mt-3 flex gap-2">
+          <Hidden id={b.id} />
+          <select name="templateId" className="input">{templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.items.length})</option>)}</select>
+          <button className="btn-ghost whitespace-nowrap" disabled={!templates.length}>Vorlage hinzufügen</button>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+async function TabPlaene({ b }: { b: Job }) {
+  const templates = await prisma.plan.findMany({ where: { bookingId: null }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card title={`Pläne für ${b.eventName}`}>
+        {b.plans.length === 0 && <p className="text-neutral-500">Noch kein Plan.</p>}
+        {b.plans.map((p) => (
+          <Link key={p.id} href={`/backoffice/plaene/${p.id}`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
+            <span>🗺️ {p.name}</span><span className="text-xs text-neutral-500">geändert {p.updatedAt.toLocaleDateString("de-DE")}</span>
+          </Link>
+        ))}
+        <form action={createPlan} className="mt-3 flex flex-wrap gap-2">
+          <Hidden id={b.id} />
+          <select name="templateId" className="input !w-auto flex-1">
+            <option value="">Leerer Plan</option>
+            {templates.map((t) => <option key={t.id} value={t.id}>Vorlage: {t.name}</option>)}
+          </select>
+          <button className="btn-ghost">+ Plan anlegen</button>
+        </form>
+      </Card>
+      <Card title="Dokumente">
+        {b.offers.map((o) => (
+          <Link key={o.id} href={`/backoffice/angebote/${o.id}/druck`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
+            <span>📄 Angebot A-{o.number}</span><span className="text-xs text-neutral-500">{OFFER_STATUS[o.status]}</span>
+          </Link>
+        ))}
+        {b.documents.map((d) => (
+          <Link key={d.id} href={`/backoffice/dokumente/${d.id}`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
+            <span>📄 {DOC_TYPES[d.type] ?? d.type} D-{d.number}</span><span className="text-xs text-neutral-500">{d.createdAt.toLocaleDateString("de-DE")} · {d.createdBy}</span>
+          </Link>
+        ))}
+        {b.materials.length > 0 && (
+          <Link href={`/backoffice/anfragen/${b.id}/material`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500"><span>📦 Packliste (aktuell)</span></Link>
+        )}
+        {b.offers.length + b.documents.length === 0 && b.materials.length === 0 && <p className="text-neutral-500">Noch keine Dokumente.</p>}
+      </Card>
+    </div>
+  );
+}
+
+function TabHistorie({ b }: { b: Job }) {
   return (
     <section className="rounded-xl border border-neutral-800 p-4">
-      <h2 className="mb-2 font-semibold">{title}</h2>
-      <div className="space-y-1 text-sm">{children}</div>
+      <form action={addHistoryEntry} className="mb-4 flex gap-2">
+        <Hidden id={b.id} />
+        <input key={b.events.length} name="text" className="input" placeholder="Eintrag hinzufügen, z. B. „Telefonat mit Veranstalter: Strom vor Ort geklärt“" />
+        <button className="btn-ghost whitespace-nowrap">Eintragen</button>
+      </form>
+      <ol className="space-y-2 text-sm">
+        {b.events.map((e) => (
+          <li key={e.id} className="grid grid-cols-[130px_120px_1fr] gap-2 border-t border-neutral-900 pt-2">
+            <span className="text-neutral-500">{fmtTime(e.createdAt)}</span>
+            <span className="text-neutral-400">{e.actor}</span>
+            <span>{e.text}</span>
+          </li>
+        ))}
+        {b.events.length === 0 && <li className="text-neutral-500">Noch keine Einträge</li>}
+      </ol>
     </section>
-  );
-}
-
-function R({ k, v }: { k: string; v: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[130px_1fr] gap-2">
-      <span className="text-neutral-500">{k}</span>
-      <span>{v === null || v === undefined || v === "" ? "–" : v}</span>
-    </div>
   );
 }

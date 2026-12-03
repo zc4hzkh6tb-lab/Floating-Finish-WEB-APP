@@ -22,7 +22,7 @@ export default async function MaterialPrint({ params }: { params: Promise<{ id: 
           <p>{b.eventName} · {b.eventLocation}</p>
           <p className="text-sm">{b.days.map((d) => fmtDay(d.date)).join(", ")}</p>
         </div>
-        <PrintButton />
+        <PrintButton back={`/backoffice/anfragen/${b.id}?tab=positionen`} backLabel={`Zurück zu Job #${b.number}`} />
       </div>
       {[...groups].map(([cat, items]) => (
         <div key={cat} className="mt-6">
