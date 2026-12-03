@@ -9,7 +9,7 @@ type Item = { id: string; symbolId: string; name: string; icon?: string; shape?:
 type Line = { id: string; symbolId: string; name: string; color: string; style?: string; points: [number, number][]; label: string };
 /** Fläche, z. B. Bahn, Sicherheitszone, Erdwall. Bereiche einer Vorlage teilen sich eine group und werden gemeinsam verschoben. */
 type Zone = { id: string; x: number; y: number; w: number; h: number; label: string; fill: string; stroke: string; hatch?: boolean; group?: string };
-export type PlanData = { bg?: string; items: Item[]; lines: Line[]; zones?: Zone[]; scale?: number; showLegend?: boolean };
+export type PlanData = { bg?: string; items: Item[]; lines: Line[]; zones?: Zone[]; scale?: number; showLegend?: boolean; legend?: "off" | "plan" | "below"; hidden?: string[] };
 
 /** Nächste freie Nummer für ein Kürzel, z. B. K3, wenn K1 und K2 schon im Plan sind. */
 function nextLabel(items: Item[], prefix: string | null) {
@@ -22,6 +22,8 @@ function nextLabel(items: Item[], prefix: string | null) {
 }
 
 export const DASH: Record<string, string | undefined> = { solid: undefined, dashed: "16 8", dotted: "2 8", dashdot: "16 6 2 6" };
+const LINE_LAYER = "Kabel & Linien";
+const itemLayer = (i: { shape?: string }) => (i.shape ? (PLAN_ICONS[i.shape]?.group ?? "Sonstiges") : "Sonstiges");
 const groupOf = (s: Symbol) => (s.kind === "LINE" ? "Kabel & Linien" : (PLAN_ICONS[s.shape]?.group ?? "Sonstiges"));
 const W = 1000;
 const H = 700;
@@ -102,7 +104,13 @@ export default function PlanEditor({
   const activeSym = symbols.find((s) => s.id === tool);
   const activeSet = sets.find((s) => s.id === setId);
   const palette = activeSet ? symbols.filter((s) => activeSet.symbolIds.includes(s.id)) : symbols;
-  const zones = data.zones ?? [];
+  const hidden = new Set(data.hidden ?? []);
+  const legendMode = data.legend ?? (data.showLegend ? "plan" : "off");
+  const layers = [...new Set([...data.items.map(itemLayer), ...(data.lines.length ? [LINE_LAYER] : []), ...((data.zones ?? []).length ? ["Strecke"] : [])])];
+  const toggleLayer = (l: string) => change((d) => { const h = new Set(d.hidden ?? []); if (h.has(l)) h.delete(l); else h.add(l); return { ...d, hidden: [...h] }; });
+  const zones = hidden.has("Strecke") ? [] : (data.zones ?? []);
+  const shownItems = data.items.filter((i) => !hidden.has(itemLayer(i)));
+  const shownLines = hidden.has(LINE_LAYER) ? [] : data.lines;
   const meters = (px: number) => (data.scale ? Math.round(px / data.scale) : null);
 
   const pt = (e: React.PointerEvent | React.MouseEvent): [number, number] => {
@@ -158,13 +166,13 @@ export default function PlanEditor({
 
   // Legende: was ist im Plan verwendet?
   const used = new Map<string, { name: string; icon?: string; shape?: string; color: string; line: boolean; style?: string; labels: string[]; count: number; length: number }>();
-  data.items.forEach((i) => {
+  shownItems.forEach((i) => {
     const u = used.get(i.symbolId) ?? { name: i.name, icon: i.icon, shape: i.shape, color: i.color, line: false, labels: [], count: 0, length: 0 };
     if (i.label) u.labels.push(i.label);
     u.count++;
     used.set(i.symbolId, u);
   });
-  data.lines.forEach((l) => {
+  shownLines.forEach((l) => {
     const u = used.get(l.symbolId) ?? { name: l.name, color: l.color, line: true, style: l.style, labels: [], count: 0, length: 0 };
     u.count++;
     u.length += lineLen(l.points);
@@ -172,7 +180,10 @@ export default function PlanEditor({
   });
   const byNum = (a: string, b: string) => a.localeCompare(b, "de", { numeric: true });
   const legend = [...used.values()].sort((a, b) => Number(a.line) - Number(b.line));
-  const legendH = 34 + legend.length * 24;
+  const cols = legend.length > 10 ? 2 : 1;
+  const perCol = Math.ceil(legend.length / cols);
+  const legendW = cols * 290;
+  const legendH = 34 + perCol * 24;
 
   return (
     <div className="space-y-3">
@@ -181,7 +192,12 @@ export default function PlanEditor({
           <button type="button" onClick={() => { setTool(null); setDraft([]); }} className={`rounded-md px-3 py-1.5 text-sm ${tool === null ? "bg-amber-500 text-black" : "bg-neutral-800"}`}>↖ Auswählen</button>
           <button type="button" onClick={() => setTrackForm(trackForm ? null : { ...TRACK_DEFAULTS })} className="rounded-md bg-neutral-800 px-3 py-1.5 text-sm">＋ Bahn-Vorlage</button>
           <label className="flex items-center gap-1.5 rounded-md bg-neutral-800 px-3 py-1.5 text-sm">
-            <input type="checkbox" checked={!!data.showLegend} onChange={(e) => change((d) => ({ ...d, showLegend: e.target.checked }))} className="accent-amber-500" />Legende im Plan
+            Legende
+            <select value={legendMode} onChange={(e) => change((d) => ({ ...d, legend: e.target.value as PlanData["legend"], showLegend: undefined }))} className="rounded bg-neutral-900 px-1">
+              <option value="off">nur rechts</option>
+              <option value="plan">im Plan</option>
+              <option value="below">unter dem Plan (Druck)</option>
+            </select>
           </label>
           <label className="flex items-center gap-1.5 rounded-md bg-neutral-800 px-3 py-1.5 text-sm" title="Wie viele Pixel im Plan sind 1 Meter? Wird von der Bahn-Vorlage automatisch gesetzt.">
             Maßstab
@@ -196,6 +212,17 @@ export default function PlanEditor({
               {saving === "saving" ? "Speichert …" : saving === "saved" ? "Gespeichert ✓" : "Speichern"}
             </button>
           )}
+        </div>
+      )}
+      {layers.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs print:hidden">
+          <span className="text-neutral-500">Ebenen:</span>
+          {layers.map((l) => (
+            <button key={l} type="button" onClick={() => toggleLayer(l)} className={`rounded-full border px-2.5 py-1 ${hidden.has(l) ? "border-neutral-700 text-neutral-500 line-through" : "border-amber-600 bg-amber-500/10 text-amber-200"}`}>
+              {hidden.has(l) ? "○" : "●"} {l}
+            </button>
+          ))}
+          <span className="text-neutral-600">Ausgeblendete Ebenen fehlen auch in Legende und Druck.</span>
         </div>
       )}
       {trackForm && (
@@ -262,10 +289,11 @@ export default function PlanEditor({
             </div>
           </div>
         )}
+        <div className="min-w-0 flex-1 space-y-3 self-start">
         <svg
           ref={svg}
           viewBox={`0 0 ${W} ${H}`}
-          className={`h-auto w-full flex-1 self-start touch-none rounded-xl border border-neutral-700 bg-neutral-100 print:border-black ${activeSym ? "cursor-crosshair" : ""}`}
+          className={`block h-auto w-full touch-none rounded-xl border border-neutral-700 bg-neutral-100 print:border-black ${activeSym ? "cursor-crosshair" : ""}`}
           onClick={onCanvasClick}
           onDoubleClick={() => activeSym?.kind === "LINE" && finishLine()}
           onPointerMove={(e) => {
@@ -314,7 +342,7 @@ export default function PlanEditor({
               {z.label && z.w <= 30 && <text x={z.x + z.w / 2} y={z.y - 4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#111" pointerEvents="none">{z.label}</text>}
             </g>
           ))}
-          {data.lines.map((l) => (
+          {shownLines.map((l) => (
             <g key={l.id} onClick={(e) => { if (!activeSym) { e.stopPropagation(); setSel(l.id); } }} className={activeSym ? "" : "cursor-pointer"}>
               <polyline points={l.points.map((p) => p.join(",")).join(" ")} fill="none" stroke="transparent" strokeWidth={16} />
               {sel === l.id && !readOnly && <polyline points={l.points.map((p) => p.join(",")).join(" ")} fill="none" stroke="#f59e0b" strokeWidth={11} strokeLinejoin="round" strokeLinecap="round" opacity={0.5} />}
@@ -323,7 +351,7 @@ export default function PlanEditor({
             </g>
           ))}
           {draft.length > 0 && activeSym && <polyline points={draft.map((p) => p.join(",")).join(" ")} fill="none" stroke={activeSym.color} strokeWidth={5} strokeDasharray="8 6" />}
-          {data.items.map((i) => (
+          {shownItems.map((i) => (
             <g
               key={i.id}
               transform={`translate(${i.x} ${i.y}) rotate(${i.rot})`}
@@ -356,12 +384,12 @@ export default function PlanEditor({
               <text x={data.scale * 10 + 8} y={0} dominantBaseline="central" fontSize={12} fill="#111">10 m</text>
             </g>
           )}
-          {data.showLegend && legend.length > 0 && (
-            <g transform={`translate(${W - 302} ${H - legendH - 12})`} pointerEvents="none">
-              <rect width={290} height={legendH} rx={8} fill="#fff" stroke="#9ca3af" opacity={0.95} />
+          {legendMode === "plan" && legend.length > 0 && (
+            <g transform={`translate(${W - legendW - 12} ${H - legendH - 12})`} pointerEvents="none">
+              <rect width={legendW} height={legendH} rx={8} fill="#fff" stroke="#9ca3af" opacity={0.95} />
               <text x={12} y={20} fontSize={13} fontWeight={700} fill="#111">Legende</text>
               {legend.map((u, n) => (
-                <g key={n} transform={`translate(12 ${38 + n * 24})`}>
+                <g key={n} transform={`translate(${12 + Math.floor(n / perCol) * 290} ${38 + (n % perCol) * 24})`}>
                   {u.line ? (
                     <line x1={0} y1={0} x2={26} y2={0} stroke={u.color} strokeWidth={4} strokeDasharray={u.style === "dotted" ? "1 5" : u.style === "dashed" ? "8 4" : u.style === "dashdot" ? "8 3 1 3" : undefined} strokeLinecap="round" />
                   ) : (
@@ -376,7 +404,28 @@ export default function PlanEditor({
             </g>
           )}
         </svg>
-        <div className="w-full space-y-3 lg:w-64">
+        {legendMode === "below" && legend.length > 0 && (
+          <div className="rounded-xl border border-neutral-700 bg-white p-3 text-sm text-black">
+            <div className="mb-2 font-semibold">Legende</div>
+            <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+              {legend.map((u, n) => (
+                <li key={n} className="flex items-center gap-2">
+                  {u.line ? (
+                    <svg width="26" height="8" className="shrink-0"><line x1="1" y1="4" x2="25" y2="4" stroke={u.color} strokeWidth="3" strokeDasharray={u.style === "dotted" ? "1 3" : u.style === "dashed" ? "6 3" : u.style === "dashdot" ? "6 2 1 2" : undefined} strokeLinecap="round" /></svg>
+                  ) : (
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md border-2 bg-white" style={{ borderColor: u.color }}>{u.shape ? <IconSvg shape={u.shape} color={u.color} size={18} /> : u.icon}</span>
+                  )}
+                  <span>
+                    {u.name} <span className="text-neutral-500">× {u.count}{u.line && data.scale ? ` · ≈ ${meters(u.length)} m` : ""}</span>
+                    {u.labels.length > 0 && <span className="block text-xs text-neutral-500">{u.labels.sort(byNum).join(", ")}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        </div>
+        <div className={`w-full space-y-3 lg:w-64 ${legendMode === "off" ? "" : "print:hidden"}`}>
           {!readOnly && (selItem || selLine || selZone) && (
             <div className="space-y-2 rounded-xl border border-neutral-700 p-3 text-sm print:hidden">
               <div className="font-semibold">{selZone ? "Fläche" : (selItem ?? selLine)!.name}</div>
