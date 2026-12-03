@@ -411,6 +411,29 @@ async function seedV3() {
     const first = await prisma.checklistTemplate.findFirst({ orderBy: { sortOrder: "asc" } });
     if (first) await prisma.checklistTemplate.update({ where: { id: first.id }, data: { favorite: true } });
   });
+  await once("seed_v8_karte", async () => {
+    // Beispiel-Koordinaten für die Beispieldaten (fiktive Orte), damit die Karte nicht leer ist.
+    const geo: [string, number, number][] = [
+      ["musterdorf", 52.05, 8.0],
+      ["am festplatz 1, 12345 musterdorf, deutschland", 52.05, 8.0],
+      ["beispielstandort süd", 48.4, 10.0],
+      ["beispielstandort nord", 53.4, 9.8],
+      ["beispielort a (beispiel)", 51.0, 7.0],
+      ["beispielort b (beispiel)", 50.0, 9.5],
+      ["beispielort c (beispiel)", 52.5, 11.5],
+    ];
+    for (const [query, lat, lng] of geo) await prisma.geoCache.upsert({ where: { query }, create: { query, lat, lng }, update: {} });
+    const dtto = await prisma.series.findUnique({ where: { code: "DTTO" } });
+    const nttm = await prisma.series.findUnique({ where: { code: "NTTM" } });
+    const y = new Date().getFullYear() + 1;
+    const d = (m: number, day: number) => new Date(Date.UTC(y, m - 1, day));
+    if (dtto) await prisma.seriesEvent.createMany({ data: [
+      { seriesId: dtto.id, name: "DTTO Lauf 1 (Beispiel)", date: d(5, 15), endDate: d(5, 16), place: "Beispielort A (Beispiel)" },
+      { seriesId: dtto.id, name: "DTTO Lauf 2 (Beispiel)", date: d(6, 12), place: "Musterdorf" },
+      { seriesId: dtto.id, name: "DTTO Lauf 3 (Beispiel)", date: d(7, 3), endDate: d(7, 4), place: "Beispielort B (Beispiel)" },
+    ] });
+    if (nttm) await prisma.seriesEvent.createMany({ data: [{ seriesId: nttm.id, name: "NTTM Lauf (Beispiel)", date: d(8, 21), place: "Beispielort C (Beispiel)" }] });
+  });
 }
 
 main().finally(() => prisma.$disconnect());

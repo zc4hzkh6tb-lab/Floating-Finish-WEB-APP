@@ -19,6 +19,8 @@ const groups: [string, Item[]][] = [
       ["/backoffice?phase=controlling", "Controlling"],
       ["/backoffice/schnellanfrage", "+ Neue Anfrage"],
       ["/backoffice/plaene", "Plan-Vorlagen"],
+      ["/backoffice/karte", "Karte"],
+      ["/backoffice/termine", "Serientermine"],
     ],
   ],
   ["Kontakte", [["/backoffice/veranstalter", "Veranstalter"], ["/backoffice/daten/locations", "Locations"], ["/backoffice/daten/lieferanten", "Lieferanten"]]],

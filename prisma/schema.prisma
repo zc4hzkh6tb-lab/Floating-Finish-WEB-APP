@@ -18,6 +18,30 @@ model Series {
   sortOrder Int      @default(0)
   active    Boolean  @default(true)
   bookings  BookingSeries[]
+  events    SeriesEvent[]
+}
+
+/// Termin aus dem Serienkalender (DTTO, NTTM …), unabhängig davon, ob wir dort einen Auftrag haben.
+model SeriesEvent {
+  id        String          @id @default(cuid())
+  seriesId  String
+  series    Series          @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  name      String
+  date      DateTime        @db.Date
+  endDate   DateTime?       @db.Date
+  place     String // Ort, wie im Kalender angegeben
+  bookingId String?
+  booking   BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  notes     String?
+  createdAt DateTime        @default(now())
+}
+
+/// Zwischenspeicher für Ortssuchen (Adresse → Koordinaten), damit jede Adresse nur einmal nachgeschlagen wird.
+model GeoCache {
+  query     String   @id
+  lat       Float?
+  lng       Float?
+  createdAt DateTime @default(now())
 }
 
 model Package {
@@ -188,6 +212,7 @@ model BookingRequest {
   team       CrewTeam?  @relation(fields: [teamId], references: [id], onDelete: SetNull)
   documents  Document[]
   positions  JobPosition[]
+  seriesEvents SeriesEvent[]
   offers     Offer[]
   materials  MaterialItem[]
   plans      Plan[]
