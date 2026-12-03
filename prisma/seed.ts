@@ -402,6 +402,15 @@ async function seedV3() {
   await ifEmpty(() => prisma.supplier.count(), async () => {
     await prisma.supplier.create({ data: { name: "Beispiel Verleih GmbH", contactName: "Max Muster", email: "verleih@example.com", phone: "+49 000 111111", street: "Hallenweg 5", zip: "12345", city: "Musterstadt", country: "Deutschland", services: "Kameras, Objektive, Kabel, LED (Beispiel)" } });
   });
+  await once("seed_v7_wartung", async () => {
+    const day = (n: number) => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
+    const drone = await prisma.article.findFirst({ where: { name: { contains: "Drohne" } } });
+    if (drone) await prisma.maintenanceTask.create({ data: { articleId: drone.id, name: "Akkus laden und Zellen prüfen (Beispiel)", intervalDays: 90, nextDue: day(-2) } });
+    const dist = await prisma.article.findFirst({ where: { name: { contains: "Stromverteiler" } } });
+    if (dist) await prisma.maintenanceTask.create({ data: { articleId: dist.id, name: "Elektroprüfung DGUV V3 (Beispiel)", intervalDays: 365, nextDue: day(40) } });
+    const first = await prisma.checklistTemplate.findFirst({ orderBy: { sortOrder: "asc" } });
+    if (first) await prisma.checklistTemplate.update({ where: { id: first.id }, data: { favorite: true } });
+  });
 }
 
 main().finally(() => prisma.$disconnect());

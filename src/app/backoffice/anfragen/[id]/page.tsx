@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
 import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
 import {
-  addChecklist, createDocument, createOffer, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
+  addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, setOwnerTeam, updateBasics,
 } from "../../job-actions";
 import { StatusBadge } from "../../StatusBadge";
@@ -428,7 +428,7 @@ async function TabPersonal({ b }: { b: Job }) {
 }
 
 async function TabTeam({ b }: { b: Job }) {
-  const templates = await prisma.checklistTemplate.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } });
+  const templates = await prisma.checklistTemplate.findMany({ where: { active: true }, orderBy: [{ favorite: "desc" }, { sortOrder: "asc" }, { name: "asc" }] });
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Kamerateam (intern)">
@@ -447,16 +447,37 @@ async function TabTeam({ b }: { b: Job }) {
             <summary className="flex cursor-pointer items-center justify-between gap-2">
               <span>{c.name} <span className="text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length} erledigt</span></span>
             </summary>
-            <ul className="mt-2 space-y-0.5 text-xs">{c.items.map((i) => <li key={i.id} className={i.done ? "text-neutral-500 line-through" : ""}>{i.done ? "✓" : "○"} {i.text}{i.doneBy ? ` (${i.doneBy})` : ""}</li>)}</ul>
-            <form action={deleteChecklist} className="mt-2"><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><button className="text-xs text-red-400">Checkliste entfernen</button></form>
+            <ul className="mt-2 space-y-0.5 text-sm">
+              {c.items.map((i) => (
+                <li key={i.id} className="group flex items-center gap-2">
+                  <form action={toggleJobChecklistItem}><Hidden id={b.id} /><input type="hidden" name="itemId" value={i.id} /><button className={`flex size-5 items-center justify-center rounded border text-xs ${i.done ? "border-emerald-600 bg-emerald-600/30 text-emerald-200" : "border-neutral-600"}`} title={i.done ? "wieder öffnen" : "abhaken"}>{i.done ? "✓" : ""}</button></form>
+                  <span className={`flex-1 ${i.done ? "text-neutral-500 line-through" : ""}`}>{i.text}{i.doneBy && <span className="ml-1 text-xs text-neutral-500">({i.doneBy})</span>}</span>
+                  <form action={deleteChecklistItem} className="opacity-0 group-hover:opacity-100"><Hidden id={b.id} /><input type="hidden" name="itemId" value={i.id} /><button className="text-xs text-red-400" title="Punkt entfernen">✕</button></form>
+                </li>
+              ))}
+            </ul>
+            <form action={addChecklistItem} className="mt-2 flex gap-2"><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><input name="text" placeholder="Punkt hinzufügen (nur für diesen Job)" className="input !py-1 text-sm" /><button className="btn-ghost !py-1 text-sm">＋</button></form>
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+              <form action={checklistToTemplate} className="flex items-center gap-2"><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><label className="flex items-center gap-1"><input type="checkbox" name="favorite" className="size-3.5 accent-amber-500" />★</label><button className="text-amber-400">Als globale Vorlage speichern</button></form>
+              <form action={deleteChecklist}><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><button className="text-red-400">Checkliste entfernen</button></form>
+            </div>
           </details>
         ))}
         {b.checklists.length === 0 && <p className="text-neutral-500">Noch keine. Das Team hakt sie in der App ab.</p>}
         <form action={addChecklist} className="mt-3 flex gap-2">
           <Hidden id={b.id} />
-          <select name="templateId" className="input">{templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.items.length})</option>)}</select>
+          <select name="templateId" className="input">{templates.map((t) => <option key={t.id} value={t.id}>{t.favorite ? "★ " : ""}{t.name} ({t.items.length})</option>)}</select>
           <button className="btn-ghost whitespace-nowrap" disabled={!templates.length}>Vorlage hinzufügen</button>
         </form>
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm text-amber-400">＋ Eigene Checkliste nur für diesen Job</summary>
+          <form action={createChecklist} className="mt-2 space-y-2">
+            <Hidden id={b.id} />
+            <input name="name" placeholder="Name, z. B. Sonderaufbau Tribüne" className="input" required />
+            <textarea name="items" rows={4} placeholder={"Punkte, einer pro Zeile"} className="input" />
+            <button className="btn-ghost">Anlegen</button>
+          </form>
+        </details>
       </Card>
     </div>
   );

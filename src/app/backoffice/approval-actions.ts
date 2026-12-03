@@ -8,6 +8,7 @@ import { deserialize, runApproved } from "@/lib/gate";
 import * as actions from "./actions";
 import * as entity from "./entity-actions";
 import * as job from "./job-actions";
+import * as veranstalter from "./veranstalter/actions";
 import * as lager from "./lager-actions";
 import * as personal from "./personal/actions";
 import * as plaene from "./plaene/actions";
@@ -15,7 +16,7 @@ import * as system from "./system-actions";
 import * as position from "./position-actions";
 
 type Fn = (...a: unknown[]) => Promise<unknown>;
-const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position };
+const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position, veranstalter };
 
 export async function approveChange(f: FormData) {
   const admin = await requireAdmin();

@@ -211,6 +211,47 @@ export async function addChecklist(f: FormData) {
   await prisma.checklist.create({ data: { bookingId: id, name: t.name, items: { create: t.items.map((text, i) => ({ text, sortOrder: i })) } } });
   page(id);
 }
+/** Jobindividuelle Checkliste ohne Vorlage. */
+export async function createChecklist(f: FormData) {
+  await gate("jobs", "job.createChecklist", "Eigene Checkliste anlegen", f);
+  await requireBackoffice();
+  const id = str(f, "id");
+  const items = str(f, "items").split("\n").map((x) => x.trim()).filter(Boolean);
+  await prisma.checklist.create({ data: { bookingId: id, name: str(f, "name") || "Checkliste", items: { create: items.map((text, i) => ({ text, sortOrder: i })) } } });
+  page(id);
+}
+export async function addChecklistItem(f: FormData) {
+  await gate("jobs", "job.addChecklistItem", "Checklistenpunkt hinzufügen", f);
+  await requireBackoffice();
+  const checklistId = str(f, "checklistId");
+  const text = str(f, "text");
+  if (text) {
+    const max = await prisma.checklistItem.aggregate({ where: { checklistId }, _max: { sortOrder: true } });
+    await prisma.checklistItem.create({ data: { checklistId, text, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+  }
+  page(str(f, "id"));
+}
+export async function deleteChecklistItem(f: FormData) {
+  await gate("jobs", "job.deleteChecklistItem", "Checklistenpunkt entfernen", f);
+  await requireBackoffice();
+  await prisma.checklistItem.delete({ where: { id: str(f, "itemId") } });
+  page(str(f, "id"));
+}
+export async function toggleJobChecklistItem(f: FormData) {
+  await gate("jobs", "job.toggleJobChecklistItem", "Checklistenpunkt abhaken", f);
+  const user = await requireBackoffice();
+  const it = await prisma.checklistItem.findUniqueOrThrow({ where: { id: str(f, "itemId") } });
+  await prisma.checklistItem.update({ where: { id: it.id }, data: it.done ? { done: false, doneBy: null, doneAt: null } : { done: true, doneBy: user.name, doneAt: new Date() } });
+  page(str(f, "id"));
+}
+/** Checkliste eines Jobs als globale Vorlage speichern. */
+export async function checklistToTemplate(f: FormData) {
+  await gate("plaene", "job.checklistToTemplate", "Checkliste als Vorlage speichern", f);
+  await requireBackoffice();
+  const c = await prisma.checklist.findUniqueOrThrow({ where: { id: str(f, "checklistId") }, include: { items: { orderBy: { sortOrder: "asc" } } } });
+  await prisma.checklistTemplate.create({ data: { name: c.name, items: c.items.map((i) => i.text), favorite: f.get("favorite") === "on" } });
+  page(str(f, "id"));
+}
 export async function deleteChecklist(f: FormData) {
   await gate("jobs", "job.deleteChecklist", "Checkliste entfernen", f);
   await requireBackoffice();

@@ -11,8 +11,8 @@ export function Page({ title, intro, children, actions }: { title: string; intro
   );
 }
 
-export function Card({ children, muted }: { children: React.ReactNode; muted?: boolean }) {
-  return <div className={`rounded-xl border p-4 ${muted ? "border-neutral-800 opacity-60" : "border-neutral-700"}`}>{children}</div>;
+export function Card({ children, muted, title }: { children: React.ReactNode; muted?: boolean; title?: string }) {
+  return <div className={`rounded-xl border p-4 ${muted ? "border-neutral-800 opacity-60" : "border-neutral-700"}`}>{title && <h2 className="mb-3 font-semibold">{title}</h2>}{children}</div>;
 }
 
 export function L({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {

@@ -67,6 +67,8 @@ export function areaForPath(path: string): Area | "system" | null {
     plaene: "plaene",
     inventar: "material",
     anlagen: "material",
+    veranstalter: "kontakte",
+    dokumente: "jobs",
     personal: "personal",
     teams: "personal",
     stammdaten: "buchungstool",

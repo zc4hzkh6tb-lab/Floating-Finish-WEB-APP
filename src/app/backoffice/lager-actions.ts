@@ -176,3 +176,38 @@ export async function deleteArticleCategory(f: FormData) {
   await prisma.articleCategory.delete({ where: { id } });
   revalidatePath("/backoffice/inventar/kategorien");
 }
+
+// ---------- Prüfungen / Wartung ----------
+const addDays = (d: Date, n: number) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + n));
+const today = () => { const n = new Date(); return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())); };
+
+export async function saveMaintenance(f: FormData) {
+  await gate("material", "lager.saveMaintenance", "Prüfintervall speichern", f);
+  await requireBackoffice();
+  const id = str(f, "id");
+  const articleId = str(f, "articleId");
+  const intervalDays = Math.max(1, int(f, "intervalDays", 90));
+  const data = { name: str(f, "name") || "Prüfung", intervalDays, unitId: opt(f, "unitId"), notes: opt(f, "notes"), nextDue: date(f, "nextDue") ?? addDays(today(), intervalDays), active: id ? f.get("active") === "on" : true };
+  if (id) await prisma.maintenanceTask.update({ where: { id }, data });
+  else await prisma.maintenanceTask.create({ data: { ...data, articleId } });
+  revalidatePath(`/backoffice/inventar/${articleId}`);
+  revalidatePath("/backoffice/inventar/pruefungen");
+}
+
+/** Prüfung erledigt: nächster Termin = heute + Intervall. */
+export async function doneMaintenance(f: FormData) {
+  await gate("material", "lager.doneMaintenance", "Prüfung als erledigt markieren", f);
+  const user = await requireBackoffice();
+  const t = await prisma.maintenanceTask.findUniqueOrThrow({ where: { id: str(f, "id") } });
+  await prisma.maintenanceTask.update({ where: { id: t.id }, data: { lastDone: new Date(), lastBy: user.name, nextDue: addDays(today(), t.intervalDays) } });
+  revalidatePath(`/backoffice/inventar/${t.articleId}`);
+  revalidatePath("/backoffice/inventar/pruefungen");
+}
+
+export async function deleteMaintenance(f: FormData) {
+  await gate("material", "lager.deleteMaintenance", "Prüfintervall löschen", f);
+  await requireBackoffice();
+  const t = await prisma.maintenanceTask.delete({ where: { id: str(f, "id") } });
+  revalidatePath(`/backoffice/inventar/${t.articleId}`);
+  revalidatePath("/backoffice/inventar/pruefungen");
+}

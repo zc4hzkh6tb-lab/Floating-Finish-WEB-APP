@@ -10,7 +10,7 @@ const START: Record<Area, string> = {
   angebote: "/backoffice/angebote",
   plaene: "/backoffice/plaene",
   material: "/backoffice/inventar",
-  kontakte: "/backoffice/daten/veranstalter",
+  kontakte: "/backoffice/veranstalter",
   personal: "/backoffice/personal",
   buchungstool: "/backoffice/stammdaten/pakete",
   auswertungen: "/backoffice/auswertungen",

@@ -206,11 +206,11 @@ export const ENTITIES: Entity[] = [
     model: "checklistTemplate",
     title: "Checklisten-Vorlagen",
     singular: "Vorlage",
-    intro: "Vorlagen, die du einem Job hinzufügst. Das Team hakt sie in der App ab.",
+    intro: "Globale Vorlagen, die du einem Job hinzufügst. Favoriten (★) stehen im Job oben. Jobindividuelle Checklisten legst du direkt im Job an; dort lassen sie sich auch als Vorlage speichern. Das Team hakt sie in der App ab.",
     titleField: "name",
-    orderBy: [{ sortOrder: "asc" }],
+    orderBy: [{ favorite: "desc" }, { sortOrder: "asc" }],
     hasActive: true,
-    fields: [nameF, sort, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
+    fields: [nameF, sort, { name: "favorite", label: "★ Favorit", type: "bool" }, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
   },
 ];
 

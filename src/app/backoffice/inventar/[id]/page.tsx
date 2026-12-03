@@ -4,7 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { ARTICLE_KIND, UNIT_STATUS } from "@/lib/labels";
-import { deleteArticle, deleteUnit, saveArticle, saveUnit } from "../../lager-actions";
+import { deleteArticle, deleteMaintenance, deleteUnit, doneMaintenance, saveArticle, saveMaintenance, saveUnit } from "../../lager-actions";
+import { INTERVALS, daysUntil, intervalLabel } from "@/lib/maintenance";
 import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
   const [a, categories] = await Promise.all([
     prisma.article.findUnique({
       where: { id },
-      include: { units: { orderBy: { inventoryNo: "asc" } }, rigItems: { include: { rig: true } }, addonItems: { include: { addon: true } }, materialItems: { include: { booking: true }, orderBy: { booking: { createdAt: "desc" } }, take: 20 } },
+      include: { units: { orderBy: { inventoryNo: "asc" } }, maintenance: { orderBy: { nextDue: "asc" }, include: { unit: true } }, rigItems: { include: { rig: true } }, addonItems: { include: { addon: true } }, materialItems: { include: { booking: true }, orderBy: { booking: { createdAt: "desc" } }, take: 20 } },
     }),
     categoryTree().then((t) => t.flat.map((c) => ({ id: c.id, name: c.path }))),
   ]);
@@ -80,6 +81,55 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
       <Card>
         <NewTitle>Gerät erfassen</NewTitle>
         <form action={saveUnit} className="grid gap-3 sm:grid-cols-6">{unitFields()}<div className="flex items-end"><SaveButton label="Hinzufügen" /></div></form>
+      </Card>
+
+      <h2 id="pruefungen" className="pt-4 text-lg font-semibold">Prüfungen & Wartung ({a.maintenance.length})</h2>
+      <p className="text-sm text-neutral-400">Wiederkehrende Aufgaben mit Erinnerung, z. B. Akkus alle 3 Monate laden oder jährliche Elektroprüfung. Fällige Prüfungen erscheinen unter Lager → Prüfungen und als Hinweis im Menü.</p>
+      {a.maintenance.map((t) => {
+        const d = daysUntil(t.nextDue);
+        return (
+          <Card key={t.id} muted={!t.active}>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="min-w-48 flex-1">
+                <div className="font-semibold">{t.name}{t.unit && <span className="ml-2 text-xs text-neutral-400">nur {t.unit.inventoryNo ?? t.unit.serial}</span>}</div>
+                <div className="text-xs text-neutral-400">{intervalLabel(t.intervalDays)} · zuletzt {t.lastDone ? `${t.lastDone.toLocaleDateString("de-DE")} (${t.lastBy})` : "noch nie"}</div>
+              </div>
+              <span className={`rounded px-2 py-1 text-xs font-semibold ${d < 0 ? "bg-red-600/30 text-red-200" : d <= 7 ? "bg-amber-600/30 text-amber-200" : "bg-neutral-800 text-neutral-300"}`}>
+                {d < 0 ? `${-d} Tage überfällig` : d === 0 ? "heute fällig" : `fällig ${t.nextDue.toLocaleDateString("de-DE", { timeZone: "UTC" })}`}
+              </span>
+              <form action={doneMaintenance}><input type="hidden" name="id" value={t.id} /><button className="btn-primary !py-1.5 text-sm">✓ Erledigt</button></form>
+            </div>
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer text-xs text-neutral-400">bearbeiten</summary>
+              <div className="mt-2 flex flex-wrap items-end gap-3">
+                <form action={saveMaintenance} className="flex flex-1 flex-wrap items-end gap-3">
+                  <input type="hidden" name="id" value={t.id} /><input type="hidden" name="articleId" value={a.id} />
+                  <L label="Aufgabe"><input name="name" defaultValue={t.name} className="input" /></L>
+                  <L label="Intervall (Tage)"><input name="intervalDays" type="number" min={1} defaultValue={t.intervalDays} className="input !w-24" /></L>
+                  <L label="Nächster Termin"><input name="nextDue" type="date" defaultValue={t.nextDue.toISOString().slice(0, 10)} className="input" /></L>
+                  <L label="Gerät"><select name="unitId" defaultValue={t.unitId ?? ""} className="input"><option value="">alle</option>{a.units.map((u) => <option key={u.id} value={u.id}>{u.inventoryNo ?? u.serial ?? u.id.slice(-4)}</option>)}</select></L>
+                  <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="active" defaultChecked={t.active} className="size-4 accent-amber-500" />aktiv</label>
+                  <SaveButton />
+                </form>
+                <form action={deleteMaintenance}><input type="hidden" name="id" value={t.id} /><button className="btn-ghost text-red-400">×</button></form>
+              </div>
+            </details>
+          </Card>
+        );
+      })}
+      <Card>
+        <NewTitle>Prüfintervall anlegen</NewTitle>
+        <form action={saveMaintenance} className="flex flex-wrap items-end gap-3">
+          <input type="hidden" name="articleId" value={a.id} />
+          <L label="Aufgabe" className="min-w-48 flex-1"><input name="name" placeholder="z. B. Akku laden, DGUV V3, Firmware prüfen" className="input" required /></L>
+          <L label="Intervall (Tage)">
+            <input name="intervalDays" type="number" min={1} defaultValue={90} list="ff-intervals" className="input !w-28" />
+            <datalist id="ff-intervals">{INTERVALS.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</datalist>
+          </L>
+          <L label="Erster Termin (leer = heute + Intervall)"><input name="nextDue" type="date" className="input" /></L>
+          {a.units.length > 0 && <L label="Gerät"><select name="unitId" className="input"><option value="">alle</option>{a.units.map((u) => <option key={u.id} value={u.id}>{u.inventoryNo ?? u.serial ?? u.id.slice(-4)}</option>)}</select></L>}
+          <SaveButton label="Hinzufügen" />
+        </form>
       </Card>
 
       <h2 className="pt-4 text-lg font-semibold">Verwendung</h2>

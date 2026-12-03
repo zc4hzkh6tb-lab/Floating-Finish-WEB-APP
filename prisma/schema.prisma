@@ -426,6 +426,21 @@ model Organizer {
   country     String?
   vatId       String?
   notes       String?
+  // Geschäftsdaten
+  customerNo   String?
+  billingName  String? // abweichender Rechnungsempfänger
+  billingEmail String?
+  website      String?
+  paymentTerms String?
+  // Veranstaltungsdaten
+  eventLocationId   String?
+  eventLocation     Location? @relation(fields: [eventLocationId], references: [id], onDelete: SetNull)
+  eventName         String? // übliche Veranstaltung, z. B. "Trecker-Treck Musterdorf"
+  eventMonth        String? // üblicher Termin, z. B. "Mitte Juni"
+  eventContactName  String?
+  eventContactPhone String?
+  eventAccess       String? // Anfahrt, Zufahrt, Parken
+  eventNotes        String?
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   bookings    BookingRequest[]
@@ -447,6 +462,7 @@ model Location {
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   bookings    BookingRequest[]
+  organizers  Organizer[]
 }
 
 // ---------- Personal-Stammdaten ----------
@@ -522,6 +538,7 @@ model Article {
   active          Boolean          @default(true)
   createdAt       DateTime         @default(now())
   units           InventoryUnit[]
+  maintenance     MaintenanceTask[]
   rigItems        RigItem[]
   addonItems      AddonArticle[]
   materialItems   MaterialItem[]
@@ -565,6 +582,24 @@ model InventoryUnit {
   status       UnitStatus @default(OK)
   purchaseDate DateTime?  @db.Date
   note         String?
+  maintenance  MaintenanceTask[]
+}
+
+/// Wiederkehrende Prüfung/Wartung, z. B. Akku alle 90 Tage laden, DGUV V3 jährlich.
+model MaintenanceTask {
+  id           String         @id @default(cuid())
+  articleId    String
+  article      Article        @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  unitId       String?
+  unit         InventoryUnit? @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  name         String
+  intervalDays Int
+  lastDone     DateTime?
+  lastBy       String?
+  nextDue      DateTime       @db.Date
+  notes        String?
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now())
 }
 
 // Anlage = Zusammenstellung aus Inventar
@@ -713,6 +748,7 @@ model ChatMessage {
 model ChecklistTemplate {
   id        String   @id @default(cuid())
   name      String
+  favorite  Boolean  @default(false)
   items     String[]
   sortOrder Int      @default(0)
   active    Boolean  @default(true)
