@@ -576,7 +576,9 @@ model OfferItem {
 model PlanSymbol {
   id        String  @id @default(cuid())
   name      String
-  icon      String // Emoji oder kurzer Text
+  icon      String  @default("") // alt: Emoji, wird nicht mehr genutzt
+  shape     String  @default("GENERIC") // Zeichnung aus src/lib/planIcons.tsx
+  prefix    String? // Kürzel für die Nummerierung, z. B. K → K1, K2 …
   color     String  @default("#f59e0b")
   kind      String  @default("POINT") // POINT | LINE
   sortOrder Int     @default(0)

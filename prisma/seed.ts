@@ -218,23 +218,47 @@ async function seedV3() {
     await prisma.location.create({ data: { name: "Beispiel-Pullingbahn Musterdorf", street: "Am Festplatz 1", zip: "12345", city: "Musterdorf", country: "Deutschland", power: "2 × 32 A CEE am Regieplatz, 16 A an der Bahn (Beispiel)", internet: "Kein Festnetz, gute LTE-Abdeckung (Beispiel)", trackInfo: "Bahn 100 m, Erdwall rechts, Regieplatz hinter dem Ziel (Beispiel)", notes: "Beispieldatensatz – bitte ändern oder löschen." } });
   });
 
-  await ifEmpty(() => prisma.planSymbol.count(), async () => {
-    const syms: [string, string, string, string][] = [
-      ["Kamera bemannt", "🎥", "#ef4444", "POINT"],
-      ["PTZ-Kamera", "📹", "#f97316", "POINT"],
-      ["Drohne", "🚁", "#8b5cf6", "POINT"],
-      ["Regie", "🎛️", "#0ea5e9", "POINT"],
-      ["Sprecher", "🎙️", "#14b8a6", "POINT"],
-      ["LED-Wand", "🖥️", "#eab308", "POINT"],
-      ["Strom", "⚡", "#dc2626", "POINT"],
-      ["Internet / Router", "📡", "#22c55e", "POINT"],
-      ["Start", "🏁", "#525252", "POINT"],
-      ["SDI-Kabel", "–", "#2563eb", "LINE"],
-      ["Netzwerkkabel", "–", "#16a34a", "LINE"],
-      ["Stromkabel", "–", "#dc2626", "LINE"],
-      ["Bahn / Absperrung", "–", "#737373", "LINE"],
+  await once("seed_v4_symbols", async () => {
+    // [Name, Zeichnung, Kürzel, Farbe, Art] – Kameras teilen sich das Kürzel K → K1, K2 …
+    const syms: [string, string, string | null, string, string][] = [
+      ["Kamera bemannt", "CAM_MANNED", "K", "#dc2626", "POINT"],
+      ["Kamera fest", "CAM_FIXED", "K", "#ea580c", "POINT"],
+      ["PTZ-Kamera", "CAM_PTZ", "K", "#d97706", "POINT"],
+      ["Mobile Kamera", "CAM_MOBILE", "K", "#e11d48", "POINT"],
+      ["Actioncam", "CAM_ACTION", "AC", "#c026d3", "POINT"],
+      ["Onboard / Bremswagenkamera", "CAM_ONBOARD", "AC", "#9333ea", "POINT"],
+      ["Drohne", "DRONE", "D", "#7c3aed", "POINT"],
+      ["Regie", "REGIE", null, "#0284c7", "POINT"],
+      ["Bildmischer", "MIXER", null, "#0369a1", "POINT"],
+      ["Monitor", "MONITOR", "MON", "#0891b2", "POINT"],
+      ["Streaming / Encoder", "ENCODER", null, "#0e7490", "POINT"],
+      ["Intercom / Kommando", "INTERCOM", "IC", "#155e75", "POINT"],
+      ["Mikrofon", "MIC", "M", "#059669", "POINT"],
+      ["Funkmikrofon", "MIC_WIRELESS", "M", "#047857", "POINT"],
+      ["Sprecher / Headset", "HEADSET", "SP", "#0d9488", "POINT"],
+      ["Funkempfänger", "RX", "FE", "#15803d", "POINT"],
+      ["Stagebox", "STAGEBOX", "SB", "#4d7c0f", "POINT"],
+      ["Audiomischpult", "AUDIO_MIXER", null, "#166534", "POINT"],
+      ["Lautsprecher / PA", "SPEAKER", "LS", "#65a30d", "POINT"],
+      ["LED-Wand", "LED_WALL", "LED", "#ca8a04", "POINT"],
+      ["Internet / Router", "ROUTER", null, "#16a34a", "POINT"],
+      ["Strom", "POWER", null, "#b91c1c", "POINT"],
+      ["Stromverteiler", "DISTRIBUTOR", "SV", "#991b1b", "POINT"],
+      ["Start / Ziel", "FLAG", null, "#404040", "POINT"],
+      ["Bremswagen", "SLED", null, "#525252", "POINT"],
+      ["SDI-Kabel", "GENERIC", null, "#2563eb", "LINE"],
+      ["Netzwerkkabel", "GENERIC", null, "#16a34a", "LINE"],
+      ["Stromkabel", "GENERIC", null, "#dc2626", "LINE"],
+      ["Audiokabel", "GENERIC", null, "#9333ea", "LINE"],
+      ["Bahn / Absperrung", "GENERIC", null, "#737373", "LINE"],
     ];
-    await prisma.planSymbol.createMany({ data: syms.map(([name, icon, color, kind], i) => ({ name, icon, color, kind, sortOrder: i })) });
+    for (const [i, [name, shape, prefix, color, kind]] of syms.entries()) {
+      const existing = await prisma.planSymbol.findFirst({ where: { name } });
+      if (existing) {
+        if (existing.shape === "GENERIC" && kind === "POINT") await prisma.planSymbol.update({ where: { id: existing.id }, data: { shape, prefix: existing.prefix ?? prefix } });
+        await prisma.planSymbol.update({ where: { id: existing.id }, data: { sortOrder: i } });
+      } else await prisma.planSymbol.create({ data: { name, shape, prefix, color, kind, sortOrder: i } });
+    }
   });
 
   await ifEmpty(() => prisma.checklistTemplate.count(), async () => {

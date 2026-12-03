@@ -1,7 +1,7 @@
 // Einfache Stammdaten, die über eine gemeinsame Bearbeitungsseite gepflegt werden.
 // Jede Liste lebt in der Datenbank und ist im Backoffice unter /backoffice/daten/<key> änderbar.
 
-export type FieldType = "text" | "textarea" | "number" | "float" | "bool" | "date" | "color" | "select" | "lines" | "relation" | "multi";
+export type FieldType = "text" | "textarea" | "number" | "float" | "bool" | "date" | "color" | "select" | "lines" | "relation" | "multi" | "icon";
 
 export type Field = {
   name: string;
@@ -167,17 +167,18 @@ export const ENTITIES: Entity[] = [
     model: "planSymbol",
     title: "Plan-Symbole",
     singular: "Symbol",
-    intro: "Symbole für den Plan-Editor. „Linie“ zeichnet z. B. Kabelwege, „Punkt“ setzt ein Symbol.",
+    intro:
+      "Symbole für den Plan-Editor. Symbole mit gleichem Kürzel werden gemeinsam durchnummeriert: Alle Kameras mit „K“ ergeben K1, K2, K3 … egal ob bemannt, fest oder PTZ. „Linie“ zeichnet Kabelwege.",
     titleField: "name",
     orderBy: [{ sortOrder: "asc" }],
     hasActive: true,
-    compact: true,
     fields: [
       nameF,
-      { name: "icon", label: "Zeichen / Emoji", type: "text", required: true },
+      { name: "prefix", label: "Kürzel für Nummer (z. B. K → K1, K2 …)", type: "text" },
       { name: "color", label: "Farbe", type: "color" },
-      { name: "kind", label: "Art", type: "select", options: [["POINT", "Punkt"], ["LINE", "Linie"]] },
+      { name: "kind", label: "Art", type: "select", options: [["POINT", "Symbol"], ["LINE", "Linie (Kabelweg)"]] },
       sort,
+      { name: "shape", label: "Zeichnung (nur bei Art Symbol)", type: "icon", wide: true },
     ],
   },
   {

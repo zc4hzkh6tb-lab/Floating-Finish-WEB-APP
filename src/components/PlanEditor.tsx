@@ -1,12 +1,24 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { IconGlyph, IconSvg, PLAN_ICONS } from "@/lib/planIcons";
 
-export type Symbol = { id: string; name: string; icon: string; color: string; kind: string };
-type Item = { id: string; symbolId: string; name: string; icon: string; color: string; x: number; y: number; rot: number; label: string };
+export type Symbol = { id: string; name: string; icon: string; shape: string; prefix: string | null; color: string; kind: string };
+type Item = { id: string; symbolId: string; name: string; icon?: string; shape?: string; prefix?: string | null; color: string; x: number; y: number; rot: number; label: string };
+
+/** Nächste freie Nummer für ein Kürzel, z. B. K3, wenn K1 und K2 schon im Plan sind. */
+function nextLabel(items: Item[], prefix: string | null) {
+  if (!prefix) return "";
+  const re = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\d+)$`, "i");
+  const used = new Set(items.map((i) => i.label.match(re)?.[1]).filter(Boolean).map(Number));
+  let n = 1;
+  while (used.has(n)) n++;
+  return `${prefix}${n}`;
+}
 type Line = { id: string; symbolId: string; name: string; color: string; points: [number, number][]; label: string };
 export type PlanData = { bg?: string; items: Item[]; lines: Line[] };
 
+const groupOf = (s: Symbol) => (s.kind === "LINE" ? "Kabel & Linien" : (PLAN_ICONS[s.shape]?.group ?? "Sonstiges"));
 const W = 1000;
 const H = 700;
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -36,7 +48,7 @@ export default function PlanEditor({ symbols, initial, readOnly, onSave }: { sym
     const [x, y] = pt(e);
     if (activeSym.kind === "LINE") setDraft((d) => [...d, [x, y]]);
     else {
-      const it: Item = { id: uid(), symbolId: activeSym.id, name: activeSym.name, icon: activeSym.icon, color: activeSym.color, x, y, rot: 0, label: "" };
+      const it: Item = { id: uid(), symbolId: activeSym.id, name: activeSym.name, shape: activeSym.shape, prefix: activeSym.prefix, color: activeSym.color, x, y, rot: 0, label: nextLabel(data.items, activeSym.prefix) };
       change((d) => ({ ...d, items: [...d.items, it] }));
       setSel(it.id);
     }
@@ -66,21 +78,20 @@ export default function PlanEditor({ symbols, initial, readOnly, onSave }: { sym
 
   const selItem = data.items.find((i) => i.id === sel);
   const selLine = data.lines.find((l) => l.id === sel);
-  const used = new Map<string, { name: string; icon?: string; color: string; line: boolean }>();
-  data.items.forEach((i) => used.set(i.symbolId, { name: i.name, icon: i.icon, color: i.color, line: false }));
-  data.lines.forEach((l) => used.set(l.symbolId, { name: l.name, color: l.color, line: true }));
+  const used = new Map<string, { name: string; icon?: string; shape?: string; color: string; line: boolean; labels: string[] }>();
+  data.items.forEach((i) => {
+    const u = used.get(i.symbolId) ?? { name: i.name, icon: i.icon, shape: i.shape, color: i.color, line: false, labels: [] };
+    if (i.label) u.labels.push(i.label);
+    used.set(i.symbolId, u);
+  });
+  data.lines.forEach((l) => used.set(l.symbolId, { name: l.name, color: l.color, line: true, labels: [] }));
+  const byNum = (a: string, b: string) => a.localeCompare(b, "de", { numeric: true });
 
   return (
     <div className="space-y-3">
       {!readOnly && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/60 p-2">
           <button type="button" onClick={() => { setTool(null); setDraft([]); }} className={`rounded-md px-3 py-1.5 text-sm ${tool === null ? "bg-amber-500 text-black" : "bg-neutral-800"}`}>↖ Auswählen</button>
-          {symbols.map((s) => (
-            <button type="button" key={s.id} title={s.name} onClick={() => { setTool(s.id); setDraft([]); }} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm ${tool === s.id ? "ring-2 ring-amber-500" : ""} bg-neutral-800`}>
-              {s.kind === "LINE" ? <span className="inline-block h-1 w-5 rounded" style={{ background: s.color }} /> : <span>{s.icon}</span>}
-              <span className="hidden sm:inline">{s.name}</span>
-            </button>
-          ))}
           <label className="ml-auto cursor-pointer rounded-md bg-neutral-800 px-3 py-1.5 text-sm">Hintergrundbild<input type="file" accept="image/*" className="hidden" onChange={onBg} /></label>
           {data.bg && <button type="button" onClick={() => change((d) => ({ ...d, bg: undefined }))} className="rounded-md bg-neutral-800 px-3 py-1.5 text-sm">Bild entfernen</button>}
           {onSave && (
@@ -98,10 +109,28 @@ export default function PlanEditor({ symbols, initial, readOnly, onSave }: { sym
       )}
       {activeSym && activeSym.kind !== "LINE" && <p className="text-sm text-amber-300">Klicke in den Plan, um „{activeSym.name}“ zu setzen.</p>}
       <div className="flex flex-col gap-3 lg:flex-row">
+        {!readOnly && (
+          <div className="flex max-h-[70vh] flex-row gap-3 overflow-auto lg:w-48 lg:flex-col">
+            {[...new Set(symbols.map(groupOf))].map((g) => (
+              <div key={g} className="min-w-40">
+                <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{g}</div>
+                <div className="space-y-1">
+                  {symbols.filter((s) => groupOf(s) === g).map((s) => (
+                    <button type="button" key={s.id} title={s.name} onClick={() => { setTool(s.id); setDraft([]); }} className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs ${tool === s.id ? "bg-amber-500/20 ring-2 ring-amber-500" : "bg-neutral-800 hover:bg-neutral-700"}`}>
+                      {s.kind === "LINE" ? <span className="inline-block h-1 w-5 shrink-0 rounded" style={{ background: s.color }} /> : <span className="flex size-6 shrink-0 items-center justify-center rounded bg-white"><IconSvg shape={s.shape} color={s.color} size={18} /></span>}
+                      <span className="flex-1">{s.name}</span>
+                      {s.prefix && <span className="text-[10px] text-neutral-500">{s.prefix}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         <svg
           ref={svg}
           viewBox={`0 0 ${W} ${H}`}
-          className={`w-full flex-1 touch-none rounded-xl border border-neutral-700 bg-neutral-100 ${activeSym ? "cursor-crosshair" : ""}`}
+          className={`h-auto w-full flex-1 self-start touch-none rounded-xl border border-neutral-700 bg-neutral-100 ${activeSym ? "cursor-crosshair" : ""}`}
           onClick={onCanvasClick}
           onDoubleClick={() => activeSym?.kind === "LINE" && finishLine()}
           onPointerMove={(e) => {
@@ -140,9 +169,14 @@ export default function PlanEditor({ symbols, initial, readOnly, onSave }: { sym
               }}
               onClick={(e) => !activeSym && e.stopPropagation()}
             >
-              <circle r={22} fill="#fff" stroke={i.color} strokeWidth={sel === i.id && !readOnly ? 5 : 3} />
-              <text textAnchor="middle" dominantBaseline="central" fontSize={22}>{i.icon}</text>
-              {i.label && <text y={38} textAnchor="middle" fontSize={15} fill="#111" stroke="#fff" strokeWidth={4} paintOrder="stroke" transform={`rotate(${-i.rot})`}>{i.label}</text>}
+              <rect x={-21} y={-21} width={42} height={42} rx={9} fill="#fff" stroke={i.color} strokeWidth={sel === i.id && !readOnly ? 5 : 3} />
+              {i.shape ? <IconGlyph shape={i.shape} color={i.color} size={30} /> : <text textAnchor="middle" dominantBaseline="central" fontSize={22}>{i.icon}</text>}
+              {i.label && (
+                <g transform={`rotate(${-i.rot}) translate(0 34)`}>
+                  <rect x={-(i.label.length * 5 + 8)} y={-10} width={i.label.length * 10 + 16} height={20} rx={10} fill={i.color} />
+                  <text textAnchor="middle" dominantBaseline="central" fontSize={13} fontWeight={700} fill="#fff">{i.label}</text>
+                </g>
+              )}
             </g>
           ))}
         </svg>
@@ -167,9 +201,12 @@ export default function PlanEditor({ symbols, initial, readOnly, onSave }: { sym
             <ul className="space-y-1">
               {[...used].map(([k, u]) => (
                 <li key={k} className="flex items-center gap-2">
-                  {u.line ? <span className="inline-block h-1 w-5 rounded" style={{ background: u.color }} /> : <span className="flex size-6 items-center justify-center rounded-full border-2 bg-white text-xs" style={{ borderColor: u.color }}>{u.icon}</span>}
-                  {u.name}
-                  <span className="text-neutral-500">× {u.line ? data.lines.filter((l) => l.symbolId === k).length : data.items.filter((i) => i.symbolId === k).length}</span>
+                  {u.line ? <span className="inline-block h-1 w-5 rounded" style={{ background: u.color }} /> : <span className="flex size-7 shrink-0 items-center justify-center rounded-md border-2 bg-white" style={{ borderColor: u.color }}>{u.shape ? <IconSvg shape={u.shape} color={u.color} size={18} /> : u.icon}</span>}
+                  <span>
+                    {u.name}
+                    <span className="text-neutral-500"> × {u.line ? data.lines.filter((l) => l.symbolId === k).length : data.items.filter((i) => i.symbolId === k).length}</span>
+                    {u.labels.length > 0 && <span className="block text-xs text-neutral-400">{u.labels.sort(byNum).join(", ")}</span>}
+                  </span>
                 </li>
               ))}
             </ul>

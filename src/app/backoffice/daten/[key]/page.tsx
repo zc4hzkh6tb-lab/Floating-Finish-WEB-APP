@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { entityByKey, type Field } from "@/lib/entities";
+import { IconSvg, PLAN_ICONS } from "@/lib/planIcons";
 import { deleteEntity, saveEntity } from "../../entity-actions";
 import { Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
@@ -38,6 +39,29 @@ function Input({ fd, row, opts }: { fd: Field; row?: Row; opts: Opts }) {
           {opts[fd.relation!].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
       );
+    case "icon": {
+      const groups = [...new Set(Object.values(PLAN_ICONS).map((d) => d.group))];
+      return (
+        <div className="space-y-2 pt-1">
+          {groups.map((g) => (
+            <div key={g}>
+              <div className="mb-1 text-[11px] uppercase tracking-wide text-neutral-500">{g}</div>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(PLAN_ICONS).filter(([, d]) => d.group === g).map(([k, d]) => (
+                  <label key={k} title={d.label} className="cursor-pointer">
+                    <input type="radio" name={fd.name} value={k} defaultChecked={(v ?? "GENERIC") === k} className="peer sr-only" />
+                    <span className="flex w-20 flex-col items-center gap-1 rounded-lg border border-neutral-700 p-2 text-center text-[10px] leading-tight text-neutral-400 peer-checked:border-amber-500 peer-checked:bg-amber-500/10 peer-checked:text-white">
+                      <IconSvg shape={k} size={28} className="text-neutral-200" />
+                      {d.label}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
     case "multi":
       return (
         <div className="flex flex-wrap gap-3 pt-1">
@@ -123,7 +147,13 @@ export default async function EntityPage({ params }: { params: Promise<{ key: st
           <Card key={r.id} muted={muted}>
             {ent.compact ? body : (
               <details>
-                <summary className="cursor-pointer font-semibold">{String(r[ent.titleField])}{muted ? " (inaktiv)" : ""}</summary>
+                <summary className="cursor-pointer font-semibold">
+                  {typeof r.shape === "string" && r.kind !== "LINE" && <IconSvg shape={r.shape} color={String(r.color ?? "currentColor")} size={22} className="mr-2 inline-block align-middle" />}
+                  {typeof r.shape === "string" && r.kind === "LINE" && <span className="mr-2 inline-block h-1 w-6 rounded align-middle" style={{ background: String(r.color) }} />}
+                  {String(r[ent.titleField])}
+                  {typeof r.prefix === "string" && r.prefix && <span className="ml-2 rounded bg-neutral-800 px-1.5 text-xs text-neutral-300">{r.prefix}1, {r.prefix}2 …</span>}
+                  {muted ? " (inaktiv)" : ""}
+                </summary>
                 <div className="mt-3">{body}</div>
               </details>
             )}

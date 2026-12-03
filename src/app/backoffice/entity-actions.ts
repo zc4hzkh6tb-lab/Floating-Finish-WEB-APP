@@ -34,6 +34,8 @@ function parseField(f: FormData, fd: Field): unknown {
       return raw || "#f59e0b";
     case "select":
       return raw || fd.options?.[0]?.[0];
+    case "icon":
+      return raw || "GENERIC";
     default:
       return fd.required ? raw : raw || null;
   }
