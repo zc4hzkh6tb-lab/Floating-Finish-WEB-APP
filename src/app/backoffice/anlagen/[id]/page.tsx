@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { deleteRig, saveRig } from "../../lager-actions";
@@ -7,6 +8,7 @@ import { Components } from "../Components";
 export const dynamic = "force-dynamic";
 
 export default async function RigPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireArea("material");
   const { id } = await params;
   const [rig, articles] = await Promise.all([
     prisma.rig.findUnique({ where: { id }, include: { packages: true, items: { include: { article: { include: { category: true } } }, orderBy: { article: { name: "asc" } } } } }),

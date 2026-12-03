@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import type { BookingStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Jobs" };
 
 export default async function JobsPage({ searchParams }: { searchParams: Promise<{ phase?: string; q?: string; mine?: string; team?: string }> }) {
+  await requireArea("jobs");
   const sp = await searchParams;
   const stage = STAGES.find(([k]) => k === sp.phase);
   const where: Prisma.BookingRequestWhereInput = {

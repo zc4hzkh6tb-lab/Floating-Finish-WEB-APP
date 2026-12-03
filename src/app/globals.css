@@ -11,3 +11,7 @@
     @apply rounded-lg border border-neutral-700 px-4 py-2 text-sm text-neutral-300 transition hover:border-neutral-500 disabled:opacity-30;
   }
 }
+
+/* Nur-Ansicht: Formulare mit Server-Aktionen sperren, Suchfilter (GET) bleiben nutzbar */
+.ff-readonly form:has(input[name^="$ACTION"]) :is(button, input[type="submit"]) { display: none; }
+.ff-readonly form:has(input[name^="$ACTION"]) :is(input, select, textarea) { pointer-events: none; opacity: 0.7; }

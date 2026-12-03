@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { deleteLedSize, saveLedSize } from "../../actions";
 import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../../ui";
@@ -6,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "LED-Größen" };
 
 export default async function LedPage() {
+  await requireArea("buchungstool");
   const items = await prisma.ledSize.findMany({ orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
   return (
     <Page title="LED-Größen" intro="Größen, die der Kunde auf der LED-Wand-Seite auswählen kann.">

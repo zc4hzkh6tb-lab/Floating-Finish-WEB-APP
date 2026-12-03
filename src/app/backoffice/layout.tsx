@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { requireBackoffice } from "@/lib/auth";
-import { ROLE_LABEL } from "@/lib/session";
+import { prisma } from "@/lib/db";
+import { permsOf } from "@/lib/gate";
+import { areaForPath, ROLE_KIND, type Perms } from "@/lib/perms";
+import { AccessFrame } from "./AccessFrame";
 
 type Item = [href: string, label: string];
 const groups: [string, Item[]][] = [
@@ -25,11 +28,16 @@ const groups: [string, Item[]][] = [
   ["System", [["/backoffice/einstellungen", "Einstellungen"], ["/backoffice/daten/plan-symbole", "Plan-Symbole"]]],
 ];
 
-function Nav({ admin }: { admin: boolean }) {
+function Nav({ admin, perms, pending }: { admin: boolean; perms: Perms; pending: number }) {
+  const visible = ([href]: Item) => {
+    const a = areaForPath(href);
+    return a === null || (a === "system" ? admin : perms[a] !== "NONE");
+  };
   return (
     <nav className="space-y-4 text-sm">
       {groups.map(([title, items]) => {
-        const all = title === "System" && admin ? [...items, ["/backoffice/nutzer", "Nutzer & Zugänge"] as Item] : items;
+        const all = (title === "System" && admin ? [...items, ["/backoffice/nutzer", "Nutzer & Zugänge"] as Item, ["/backoffice/nutzer?tab=genehmigungen", pending ? `Genehmigungen (${pending})` : "Genehmigungen"] as Item] : items).filter(visible);
+        if (!all.length) return null;
         return (
           <div key={title}>
             <div className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">{title}</div>
@@ -48,13 +56,18 @@ function Nav({ admin }: { admin: boolean }) {
 export default async function BackofficeLayout({ children }: { children: React.ReactNode }) {
   const user = await requireBackoffice();
   const admin = user.role === "ADMIN";
+  const [perms, pending, accessRole] = await Promise.all([
+    permsOf(user),
+    admin ? prisma.changeRequest.count({ where: { status: "OFFEN" } }) : 0,
+    user.accessRoleId ? prisma.accessRole.findUnique({ where: { id: user.accessRoleId }, select: { name: true } }) : null,
+  ]);
   return (
     <div className="lg:flex">
       <aside className="print:hidden border-b border-neutral-800 bg-neutral-900/50 lg:sticky lg:top-0 lg:h-screen lg:w-56 lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between px-4 py-3 lg:block">
           <div>
             <div className="font-semibold">Backoffice</div>
-            <div className="text-xs text-neutral-500">{user.name} · {ROLE_LABEL[user.role]}</div>
+            <div className="text-xs text-neutral-500">{user.name} · {accessRole?.name ?? ROLE_KIND[user.role]}</div>
           </div>
           <form action="/logout" method="post" className="lg:mt-2">
             <button className="rounded-md px-0 py-1 text-xs text-neutral-400 hover:text-white">Abmelden</button>
@@ -62,11 +75,11 @@ export default async function BackofficeLayout({ children }: { children: React.R
         </div>
         <details className="px-2 pb-3 lg:hidden">
           <summary className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-amber-400">Menü</summary>
-          <div className="mt-2"><Nav admin={admin} /></div>
+          <div className="mt-2"><Nav admin={admin} perms={perms} pending={pending} /></div>
         </details>
-        <div className="hidden px-2 pb-6 lg:block"><Nav admin={admin} /></div>
+        <div className="hidden px-2 pb-6 lg:block"><Nav admin={admin} perms={perms} pending={pending} /></div>
       </aside>
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="min-w-0 flex-1"><AccessFrame perms={perms}>{children}</AccessFrame></div>
     </div>
   );
 }

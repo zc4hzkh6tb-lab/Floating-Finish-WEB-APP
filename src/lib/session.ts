@@ -38,4 +38,4 @@ export const sessionCookie = (value: string) => ({
 });
 
 export const BACKOFFICE_ROLES: Role[] = ["ADMIN", "PLANUNG"];
-export const ROLE_LABEL: Record<Role, string> = { ADMIN: "Admin", PLANUNG: "Planung", TEAM: "Team" };
+export const ROLE_LABEL: Record<Role, string> = { ADMIN: "Systemadmin", PLANUNG: "Backoffice", TEAM: "Mitarbeiter" };

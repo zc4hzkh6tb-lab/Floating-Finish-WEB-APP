@@ -1,5 +1,7 @@
 "use server";
 
+import { gate } from "@/lib/gate";
+
 import { revalidatePath } from "next/cache";
 import { Prisma, type AddonGroup, type BookingStatus, type QuestionType } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -52,6 +54,7 @@ async function deleteOrDeactivate(del: () => Promise<unknown>, deactivate: () =>
 
 // ---------- Serien ----------
 export async function saveSeries(f: FormData) {
+  await gate("buchungstool", "actions.saveSeries", "Serie speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const data = { name: str(f, "name"), color: str(f, "color") || "#f59e0b", note: optStr(f, "note"), sortOrder: int(f, "sortOrder"), active: bool(f, "active") };
@@ -64,6 +67,7 @@ export async function saveSeries(f: FormData) {
   done("/backoffice/stammdaten/serien");
 }
 export async function deleteSeries(f: FormData) {
+  await gate("buchungstool", "actions.deleteSeries", "Serie löschen", f);
   await requireBackoffice();
   const id = str(f, "id");
   await deleteOrDeactivate(() => prisma.series.delete({ where: { id } }), () => prisma.series.update({ where: { id }, data: { active: false } }));
@@ -72,6 +76,7 @@ export async function deleteSeries(f: FormData) {
 
 // ---------- Klassen ----------
 export async function saveClass(f: FormData) {
+  await gate("buchungstool", "actions.saveClass", "Klasse speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const data = { name: str(f, "name"), sortOrder: int(f, "sortOrder"), active: id ? bool(f, "active") : true };
@@ -81,6 +86,7 @@ export async function saveClass(f: FormData) {
   done("/backoffice/stammdaten/klassen");
 }
 export async function deleteClass(f: FormData) {
+  await gate("buchungstool", "actions.deleteClass", "Klasse löschen", f);
   await requireBackoffice();
   await prisma.vehicleClass.delete({ where: { id: str(f, "id") } });
   done("/backoffice/stammdaten/klassen");
@@ -88,6 +94,7 @@ export async function deleteClass(f: FormData) {
 
 // ---------- LED-Größen ----------
 export async function saveLedSize(f: FormData) {
+  await gate("buchungstool", "actions.saveLedSize", "LED-Größe speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const data = { label: str(f, "label"), sortOrder: int(f, "sortOrder"), active: id ? bool(f, "active") : true };
@@ -97,6 +104,7 @@ export async function saveLedSize(f: FormData) {
   done("/backoffice/stammdaten/led-groessen");
 }
 export async function deleteLedSize(f: FormData) {
+  await gate("buchungstool", "actions.deleteLedSize", "LED-Größe löschen", f);
   await requireBackoffice();
   await prisma.ledSize.delete({ where: { id: str(f, "id") } });
   done("/backoffice/stammdaten/led-groessen");
@@ -104,6 +112,7 @@ export async function deleteLedSize(f: FormData) {
 
 // ---------- Add-on-Kategorien & Add-ons ----------
 export async function saveCategory(f: FormData) {
+  await gate("buchungstool", "actions.saveCategory", "Add-on-Kategorie speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const data = { name: str(f, "name"), sortOrder: int(f, "sortOrder"), group: (str(f, "group") || "ADDON") as AddonGroup };
@@ -116,6 +125,7 @@ export async function saveCategory(f: FormData) {
   done("/backoffice/stammdaten/addons");
 }
 export async function deleteCategory(f: FormData) {
+  await gate("buchungstool", "actions.deleteCategory", "Add-on-Kategorie löschen", f);
   await requireBackoffice();
   const id = str(f, "id");
   if ((await prisma.addon.count({ where: { categoryId: id } })) > 0) return; // nur leere Kategorien löschen
@@ -123,6 +133,7 @@ export async function deleteCategory(f: FormData) {
   done("/backoffice/stammdaten/addons");
 }
 export async function saveAddon(f: FormData) {
+  await gate("buchungstool", "actions.saveAddon", "Add-on speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const data = {
@@ -144,6 +155,7 @@ export async function saveAddon(f: FormData) {
   done("/backoffice/stammdaten/addons", "/backoffice/stammdaten/pakete");
 }
 export async function deleteAddon(f: FormData) {
+  await gate("buchungstool", "actions.deleteAddon", "Add-on löschen", f);
   await requireBackoffice();
   const id = str(f, "id");
   await deleteOrDeactivate(() => prisma.addon.delete({ where: { id } }), () => prisma.addon.update({ where: { id }, data: { active: false } }));
@@ -152,6 +164,7 @@ export async function deleteAddon(f: FormData) {
 
 // ---------- Pakete ----------
 export async function savePackage(f: FormData) {
+  await gate("buchungstool", "actions.savePackage", "Paket speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const data = {
@@ -183,6 +196,7 @@ export async function savePackage(f: FormData) {
   done("/backoffice/stammdaten/pakete");
 }
 export async function deletePackage(f: FormData) {
+  await gate("buchungstool", "actions.deletePackage", "Paket löschen", f);
   await requireBackoffice();
   const id = str(f, "id");
   await deleteOrDeactivate(() => prisma.package.delete({ where: { id } }), () => prisma.package.update({ where: { id }, data: { active: false } }));
@@ -191,6 +205,7 @@ export async function deletePackage(f: FormData) {
 
 // ---------- Eigene Fragen ----------
 export async function saveQuestion(f: FormData) {
+  await gate("buchungstool", "actions.saveQuestion", "Frage speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const type = (str(f, "type") || "TEXT") as QuestionType;
@@ -209,6 +224,7 @@ export async function saveQuestion(f: FormData) {
   done("/backoffice/fragen");
 }
 export async function deleteQuestion(f: FormData) {
+  await gate("buchungstool", "actions.deleteQuestion", "Frage löschen", f);
   await requireBackoffice();
   await prisma.customQuestion.delete({ where: { id: str(f, "id") } });
   done("/backoffice/fragen");
@@ -226,6 +242,7 @@ async function log(bookingId: string, text: string) {
 }
 
 export async function setBookingStatus(f: FormData) {
+  await gate("jobs", "actions.setBookingStatus", "Status ändern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const status = str(f, "status") as BookingStatus;
@@ -236,6 +253,7 @@ export async function setBookingStatus(f: FormData) {
 }
 
 export async function setBookingPackage(f: FormData) {
+  await gate("jobs", "actions.setBookingPackage", "Paket im Job ändern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const packageId = str(f, "packageId") || null;
@@ -247,6 +265,7 @@ export async function setBookingPackage(f: FormData) {
 }
 
 export async function addBookingAddon(f: FormData) {
+  await gate("jobs", "actions.addBookingAddon", "Add-on im Job hinzufügen/ändern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const addonId = str(f, "addonId");
@@ -265,6 +284,7 @@ export async function addBookingAddon(f: FormData) {
 }
 
 export async function removeBookingAddon(f: FormData) {
+  await gate("jobs", "actions.removeBookingAddon", "Add-on im Job entfernen", f);
   await requireBackoffice();
   const bookingAddonId = str(f, "bookingAddonId");
   const ba = await prisma.bookingAddon.findUniqueOrThrow({ where: { id: bookingAddonId }, include: { addon: true } });
@@ -273,6 +293,7 @@ export async function removeBookingAddon(f: FormData) {
 }
 
 export async function saveInternalNotes(f: FormData) {
+  await gate("jobs", "actions.saveInternalNotes", "Interne Notizen speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const internalNotes = optStr(f, "internalNotes");
@@ -283,6 +304,7 @@ export async function saveInternalNotes(f: FormData) {
 }
 
 export async function addHistoryEntry(f: FormData) {
+  await gate("jobs", "actions.addHistoryEntry", "Historien-Eintrag", f);
   await requireBackoffice();
   const id = str(f, "id");
   const text = str(f, "text");
@@ -292,6 +314,7 @@ export async function addHistoryEntry(f: FormData) {
 
 // ---------- Personalanfragen ----------
 export async function createStaffRequests(f: FormData) {
+  await gate("jobs", "actions.createStaffRequests", "Personal anfragen", f);
   await requireBackoffice();
   const id = str(f, "id");
   const userIds = f.getAll("userIds").map(String);
@@ -309,6 +332,7 @@ export async function createStaffRequests(f: FormData) {
 }
 
 export async function withdrawStaffRequest(f: FormData) {
+  await gate("jobs", "actions.withdrawStaffRequest", "Personalanfrage zurückziehen", f);
   await requireBackoffice();
   const sr = await prisma.staffRequest.update({ where: { id: str(f, "staffRequestId") }, data: { status: "ZURUECKGEZOGEN" }, include: { user: true } });
   await log(sr.bookingId, `Personalanfrage zurückgezogen: ${sr.user.name} (${sr.task})`);

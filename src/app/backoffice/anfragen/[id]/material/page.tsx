@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { fmtDay } from "@/lib/labels";
@@ -6,6 +7,7 @@ import { PrintButton } from "../../../PrintButton";
 export const dynamic = "force-dynamic";
 
 export default async function MaterialPrint({ params }: { params: Promise<{ id: string }> }) {
+  await requireArea("jobs");
   const { id } = await params;
   const b = await prisma.bookingRequest.findUnique({ where: { id }, include: { days: { orderBy: { date: "asc" } }, materials: { include: { article: { include: { category: true } } }, orderBy: { name: "asc" } } } });
   if (!b) notFound();

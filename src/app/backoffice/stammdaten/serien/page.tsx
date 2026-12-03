@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { deleteSeries, saveSeries } from "../../actions";
 import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../../ui";
@@ -6,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Serien" };
 
 export default async function SerienPage() {
+  await requireArea("buchungstool");
   const items = await prisma.series.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
   return (
     <Page title="Serien" intro="Wettkampfserien in der Buchung. Die Farbe leuchtet auf, wenn der Kunde die Serie wählt. In Anfragen genutzte Serien werden beim Löschen nur deaktiviert.">

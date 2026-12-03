@@ -1,3 +1,5 @@
+import { requireArea } from "@/lib/gate";
+import { entityArea } from "@/lib/perms";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { entityByKey, type Field } from "@/lib/entities";
@@ -102,7 +104,9 @@ export async function generateMetadata({ params }: { params: Promise<{ key: stri
 }
 
 export default async function EntityPage({ params }: { params: Promise<{ key: string }> }) {
-  const ent = entityByKey((await params).key);
+  const { key } = await params;
+  await requireArea(entityArea(key));
+  const ent = entityByKey(key);
   if (!ent) notFound();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: Row[] = await (prisma as any)[ent.model].findMany({ orderBy: ent.orderBy });

@@ -9,13 +9,13 @@ export async function currentUser() {
   const s = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!s) return null;
   const user = await prisma.user.findUnique({ where: { id: s.uid } });
-  return user?.active ? user : null;
+  return user?.active && user.loginEnabled && user.username ? user : null;
 }
 
 export async function requireUser(roles?: Role[]) {
   const user = await currentUser();
   if (!user) redirect("/login");
-  if (roles && !roles.includes(user.role)) redirect(user.role === "TEAM" ? "/app" : "/login");
+  if (roles && !roles.includes(user.role)) redirect(user.role === "TEAM" ? "/app" : "/backoffice/kein-zugriff");
   return user;
 }
 

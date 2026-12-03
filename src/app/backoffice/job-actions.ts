@@ -1,5 +1,9 @@
 "use server";
 
+import { gate } from "@/lib/gate";
+
+import { createQuickRequest, quickSchema } from "@/lib/quick";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { OfferStatus } from "@prisma/client";
@@ -22,12 +26,14 @@ async function log(bookingId: string, text: string) {
 
 // ---------- Zuordnung Veranstalter / Location ----------
 export async function linkContacts(f: FormData) {
+  await gate("jobs", "job.linkContacts", "Veranstalter/Location zuordnen", f);
   await requireBackoffice();
   const id = str(f, "id");
   await prisma.bookingRequest.update({ where: { id }, data: { organizerId: opt(f, "organizerId"), locationId: opt(f, "locationId") } });
   page(id);
 }
 export async function organizerFromBooking(f: FormData) {
+  await gate("kontakte", "job.organizerFromBooking", "Veranstalter aus Job anlegen", f);
   await requireBackoffice();
   const b = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: str(f, "id") } });
   const o = await prisma.organizer.create({ data: { name: b.organizer, contactName: b.contactName, email: b.contactEmail || null, phone: b.contactPhone } });
@@ -36,6 +42,7 @@ export async function organizerFromBooking(f: FormData) {
   page(b.id);
 }
 export async function locationFromBooking(f: FormData) {
+  await gate("kontakte", "job.locationFromBooking", "Location aus Job anlegen", f);
   await requireBackoffice();
   const b = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: str(f, "id") } });
   const l = await prisma.location.create({ data: { name: b.eventLocation.split(",")[0] || b.eventLocation, street: b.eventLocation, internet: b.internet } });
@@ -46,6 +53,7 @@ export async function locationFromBooking(f: FormData) {
 
 // ---------- Materialliste ----------
 export async function generateMaterial(f: FormData) {
+  await gate("jobs", "job.generateMaterial", "Materialliste erzeugen", f);
   await requireBackoffice();
   const id = str(f, "id");
   const b = await prisma.bookingRequest.findUniqueOrThrow({
@@ -68,6 +76,7 @@ export async function generateMaterial(f: FormData) {
   page(id);
 }
 export async function addMaterial(f: FormData) {
+  await gate("jobs", "job.addMaterial", "Material hinzufügen", f);
   await requireBackoffice();
   const id = str(f, "id");
   const articleId = opt(f, "articleId");
@@ -78,11 +87,13 @@ export async function addMaterial(f: FormData) {
   page(id);
 }
 export async function updateMaterial(f: FormData) {
+  await gate("jobs", "job.updateMaterial", "Material ändern", f);
   await requireBackoffice();
   await prisma.materialItem.update({ where: { id: str(f, "itemId") }, data: { quantity: Math.max(1, Math.round(num(f, "quantity", 1))), packed: f.get("packed") === "on", note: opt(f, "note") } });
   page(str(f, "id"));
 }
 export async function deleteMaterial(f: FormData) {
+  await gate("jobs", "job.deleteMaterial", "Material entfernen", f);
   await requireBackoffice();
   await prisma.materialItem.delete({ where: { id: str(f, "itemId") } });
   page(str(f, "id"));
@@ -90,6 +101,7 @@ export async function deleteMaterial(f: FormData) {
 
 // ---------- Angebote ----------
 export async function createOffer(f: FormData) {
+  await gate("angebote", "job.createOffer", "Angebot erstellen", f);
   await requireBackoffice();
   const id = str(f, "id");
   const s = await getSettings();
@@ -118,6 +130,7 @@ export async function createOffer(f: FormData) {
   redirect(`/backoffice/angebote/${o.id}`);
 }
 export async function saveOffer(f: FormData) {
+  await gate("angebote", "job.saveOffer", "Angebot speichern", f);
   await requireBackoffice();
   const id = str(f, "offerId");
   await prisma.offer.update({
@@ -127,6 +140,7 @@ export async function saveOffer(f: FormData) {
   revalidatePath(`/backoffice/angebote/${id}`);
 }
 export async function setOfferStatus(f: FormData) {
+  await gate("angebote", "job.setOfferStatus", "Angebotsstatus ändern", f);
   await requireBackoffice();
   const id = str(f, "offerId");
   const status = str(f, "status") as OfferStatus;
@@ -137,6 +151,7 @@ export async function setOfferStatus(f: FormData) {
   page(o.bookingId);
 }
 export async function saveOfferItem(f: FormData) {
+  await gate("angebote", "job.saveOfferItem", "Angebotsposition speichern", f);
   await requireBackoffice();
   const offerId = str(f, "offerId");
   const data = { name: str(f, "name"), description: opt(f, "description"), quantity: num(f, "quantity", 1), unit: str(f, "unit") || "Stk", unitPrice: num(f, "unitPrice"), position: Math.round(num(f, "position", 99)) };
@@ -147,11 +162,13 @@ export async function saveOfferItem(f: FormData) {
   revalidatePath(`/backoffice/angebote/${offerId}`);
 }
 export async function deleteOfferItem(f: FormData) {
+  await gate("angebote", "job.deleteOfferItem", "Angebotsposition löschen", f);
   await requireBackoffice();
   await prisma.offerItem.delete({ where: { id: str(f, "itemId") } });
   revalidatePath(`/backoffice/angebote/${str(f, "offerId")}`);
 }
 export async function deleteOffer(f: FormData) {
+  await gate("angebote", "job.deleteOffer", "Angebot löschen", f);
   await requireBackoffice();
   const o = await prisma.offer.delete({ where: { id: str(f, "offerId") } });
   await log(o.bookingId, `Angebot A-${o.number} gelöscht`);
@@ -160,6 +177,7 @@ export async function deleteOffer(f: FormData) {
 
 // ---------- Pläne, Checklisten, Chat ----------
 export async function createPlan(f: FormData) {
+  await gate("jobs", "job.createPlan", "Plan anlegen", f);
   await requireBackoffice();
   const bookingId = opt(f, "id");
   const b = bookingId ? await prisma.bookingRequest.findUnique({ where: { id: bookingId } }) : null;
@@ -167,6 +185,7 @@ export async function createPlan(f: FormData) {
   redirect(`/backoffice/plaene/${p.id}`);
 }
 export async function addChecklist(f: FormData) {
+  await gate("jobs", "job.addChecklist", "Checkliste hinzufügen", f);
   await requireBackoffice();
   const id = str(f, "id");
   const t = await prisma.checklistTemplate.findUnique({ where: { id: str(f, "templateId") } });
@@ -175,11 +194,13 @@ export async function addChecklist(f: FormData) {
   page(id);
 }
 export async function deleteChecklist(f: FormData) {
+  await gate("jobs", "job.deleteChecklist", "Checkliste entfernen", f);
   await requireBackoffice();
   await prisma.checklist.delete({ where: { id: str(f, "checklistId") } });
   page(str(f, "id"));
 }
 export async function openChat(f: FormData) {
+  await gate("jobs", "job.openChat", "Team-Chat eröffnen", f);
   await requireBackoffice();
   const id = str(f, "id");
   const b = await prisma.bookingRequest.findUniqueOrThrow({ where: { id }, include: { chat: true } });
@@ -189,6 +210,7 @@ export async function openChat(f: FormData) {
 
 // ---------- Allgemeines ----------
 export async function setOwnerTeam(f: FormData) {
+  await gate("jobs", "job.setOwnerTeam", "Bearbeiter/Team ändern", f);
   const u = await requireBackoffice();
   const id = str(f, "id");
   const old = await prisma.bookingRequest.findUniqueOrThrow({ where: { id }, include: { owner: true, team: true } });
@@ -201,6 +223,7 @@ export async function setOwnerTeam(f: FormData) {
 }
 
 export async function updateBasics(f: FormData) {
+  await gate("jobs", "job.updateBasics", "Allgemeine Angaben ändern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const visitors = parseInt(str(f, "expectedVisitors"), 10);
@@ -230,6 +253,7 @@ export async function updateBasics(f: FormData) {
 }
 
 export async function saveDay(f: FormData) {
+  await gate("jobs", "job.saveDay", "VA-Tag speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const dayId = str(f, "dayId");
@@ -244,9 +268,24 @@ export async function saveDay(f: FormData) {
   page(id);
 }
 export async function deleteDay(f: FormData) {
+  await gate("jobs", "job.deleteDay", "VA-Tag löschen", f);
   await requireBackoffice();
   const id = str(f, "id");
   const d = await prisma.bookingDay.delete({ where: { id: str(f, "dayId") } });
   await log(id, `VA-Tag ${d.date.toISOString().slice(0, 10)} entfernt`);
   page(id);
+}
+
+export async function createInternalRequest(f: FormData) {
+  await gate("jobs", "job.createInternalRequest", "Neue Anfrage anlegen", f);
+  const user = await requireBackoffice();
+  const g = (k: string) => String(f.get(k) ?? "");
+  const parsed = quickSchema.safeParse({
+    organizer: g("organizer"), contactName: g("contactName"), contactEmail: g("contactEmail"), contactPhone: g("contactPhone"),
+    eventName: g("eventName"), eventLocation: g("eventLocation"), dateFrom: g("dateFrom"), dateTo: g("dateTo"),
+    seriesCodes: f.getAll("seriesCodes").map(String), notes: g("notes"),
+  });
+  if (!parsed.success) redirect(`/backoffice/schnellanfrage?fehler=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Angaben prüfen")}`);
+  const b = await createQuickRequest(parsed.data, "INTERN", user.name, f.get("quick") ? "SCHNELLANFRAGE" : "ANFRAGE");
+  redirect(`/backoffice/anfragen/${b.id}`);
 }

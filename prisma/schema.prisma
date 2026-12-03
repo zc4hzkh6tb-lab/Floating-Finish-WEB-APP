@@ -262,19 +262,58 @@ model BookingEvent {
 // ---------- Nutzer & Personal ----------
 
 enum Role {
-  ADMIN // alles inkl. Nutzerverwaltung
-  PLANUNG // Backoffice: Anfragen, Stammdaten, Personal
-  TEAM // nur Team-App
+  ADMIN // Systemadmin: alles inkl. Zugänge, Rechte, Genehmigungen
+  PLANUNG // Backoffice-Zugang, Rechte über AccessRole
+  TEAM // Mitarbeiterzugang: nur Team-App, nur eigene Jobs
+}
+
+/// Frei definierbare Rechte-Rolle für Backoffice-Zugänge (z. B. Produktionsleiter, Lager).
+model AccessRole {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  description String?
+  perms       Json    @default("{}") // { bereich: NONE | VIEW | REQUEST | EDIT }
+  sortOrder   Int     @default(0)
+  users       User[]
+}
+
+enum ChangeStatus {
+  OFFEN
+  GENEHMIGT
+  ABGELEHNT
+  FEHLER
+}
+
+/// Änderung, die ein Nutzer nur mit Genehmigung machen darf. Wird nach Freigabe durch einen Admin ausgeführt.
+model ChangeRequest {
+  id        String       @id @default(cuid())
+  area      String
+  action    String
+  label     String
+  payload   Json
+  url       String?
+  summary   String?
+  userId    String
+  user      User         @relation("ChangeRequester", fields: [userId], references: [id], onDelete: Cascade)
+  status    ChangeStatus @default(OFFEN)
+  decidedBy String?
+  decidedAt DateTime?
+  note      String?
+  createdAt DateTime     @default(now())
 }
 
 model User {
   id                 String   @id @default(cuid())
-  username           String   @unique
+  username           String?  @unique // leer = Person ohne Zugang
   name               String
   email              String?
   phone              String?
-  passwordHash       String
+  passwordHash       String?
+  loginEnabled       Boolean  @default(true)
   role               Role     @default(TEAM)
+  accessRoleId       String?
+  accessRole         AccessRole? @relation(fields: [accessRoleId], references: [id], onDelete: SetNull)
+  changeRequests     ChangeRequest[] @relation("ChangeRequester")
   active             Boolean  @default(true)
   mustChangePassword Boolean  @default(true)
   // Steckbrief

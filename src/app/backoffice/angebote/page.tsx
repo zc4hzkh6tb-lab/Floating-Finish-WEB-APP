@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { OFFER_STATUS, eur } from "@/lib/labels";
@@ -11,6 +12,7 @@ export const metadata = { title: "Angebote" };
 const STYLE = { ENTWURF: "bg-neutral-700 text-neutral-200", VERSENDET: "bg-sky-800 text-sky-100", ANGENOMMEN: "bg-emerald-700 text-emerald-50", ABGELEHNT: "bg-red-800 text-red-100" } as const;
 
 export default async function AngebotePage() {
+  await requireArea("angebote");
   const offers = await prisma.offer.findMany({ orderBy: { createdAt: "desc" }, include: { items: true, booking: { include: { days: { orderBy: { date: "asc" }, take: 1 }, owner: true } } } });
   return (
     <Page title="Angebote" intro="Angebote entstehen aus einer Anfrage (Button „Angebot aus Anfrage erstellen“) und lassen sich frei bearbeiten.">

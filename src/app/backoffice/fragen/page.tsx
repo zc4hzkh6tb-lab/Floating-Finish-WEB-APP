@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { deleteQuestion, saveQuestion } from "../actions";
 import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../ui";
@@ -26,6 +27,7 @@ function Fields({ q }: { q?: { label: string; help: string | null; type: keyof t
 }
 
 export default async function FragenPage() {
+  await requireArea("buchungstool");
   const items = await prisma.customQuestion.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
   return (
     <Page title="Eigene Fragen" intro="Fragen, die zusätzlich auf der ersten Seite der Buchung (Veranstaltung) erscheinen. Die Antworten stehen in der Anfrage.">

@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import type { ArticleKind, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Inventar" };
 
 export default async function InventarPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; kind?: string }> }) {
+  await requireArea("material");
   const sp = await searchParams;
   const where: Prisma.ArticleWhereInput = {
     ...(sp.q ? { OR: [{ name: { contains: sp.q, mode: "insensitive" } }, { number: { contains: sp.q, mode: "insensitive" } }, { manufacturer: { contains: sp.q, mode: "insensitive" } }, { units: { some: { serial: { contains: sp.q, mode: "insensitive" } } } }] } : {}),

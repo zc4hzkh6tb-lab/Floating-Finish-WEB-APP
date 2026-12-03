@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { deleteClass, saveClass } from "../../actions";
 import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../../ui";
@@ -6,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Klassen" };
 
 export default async function KlassenPage() {
+  await requireArea("buchungstool");
   const items = await prisma.vehicleClass.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
   return (
     <Page title="Klassen" intro="Diese Klassen erscheinen als Suchvorschläge in der Buchung, z. B. „3,5“ zeigt alle 3,5-t-Klassen.">

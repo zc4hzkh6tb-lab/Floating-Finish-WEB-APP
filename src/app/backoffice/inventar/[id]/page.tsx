@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -8,6 +9,7 @@ import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 export const dynamic = "force-dynamic";
 
 export default async function ArticlePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireArea("material");
   const { id } = await params;
   const [a, categories] = await Promise.all([
     prisma.article.findUnique({

@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { BookingStatus } from "@prisma/client";
@@ -38,6 +39,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+  await requireArea("jobs");
   const { id } = await params;
   const { tab: tabParam } = await searchParams;
   const tab = TABS.some(([k]) => k === tabParam) ? tabParam! : "allgemein";

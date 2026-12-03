@@ -1,36 +1,13 @@
-import { revalidatePath } from "next/cache";
+import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
-import { requireBackoffice } from "@/lib/auth";
+import { saveTeam, deleteTeam } from "../personal/actions";
 import { Card, L, NewTitle, Page, SaveButton } from "../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Teams" };
 
-async function saveTeam(f: FormData) {
-  "use server";
-  await requireBackoffice();
-  const id = String(f.get("id") ?? "");
-  const data = {
-    name: String(f.get("name") ?? "").trim(),
-    color: String(f.get("color") || "#0ea5e9"),
-    base: String(f.get("base") ?? "").trim() || null,
-    notes: String(f.get("notes") ?? "").trim() || null,
-    sortOrder: parseInt(String(f.get("sortOrder") ?? "0"), 10) || 0,
-  };
-  if (!data.name) return;
-  const members = f.getAll("members").map((m) => ({ id: String(m) }));
-  if (id) await prisma.crewTeam.update({ where: { id }, data: { ...data, active: f.get("active") === "on", members: { set: members } } });
-  else await prisma.crewTeam.create({ data: { ...data, members: { connect: members } } }).catch(() => null);
-  revalidatePath("/backoffice/teams");
-}
-async function deleteTeam(f: FormData) {
-  "use server";
-  await requireBackoffice();
-  await prisma.crewTeam.delete({ where: { id: String(f.get("id")) } });
-  revalidatePath("/backoffice/teams");
-}
-
 export default async function TeamsPage() {
+  await requireArea("personal");
   const [teams, people] = await Promise.all([
     prisma.crewTeam.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { members: true, _count: { select: { bookings: true } } } }),
     prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, include: { positions: true } }),

@@ -1,5 +1,8 @@
 "use server";
 
+import { gate } from "@/lib/gate";
+import { entityArea } from "@/lib/perms";
+
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -45,6 +48,7 @@ const toCode = (name: string) =>
   name.toUpperCase().replace(/Ä/g, "AE").replace(/Ö/g, "OE").replace(/Ü/g, "UE").replace(/ß/g, "SS").replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "X";
 
 export async function saveEntity(f: FormData) {
+  await gate(entityArea(String(f.get("_entity"))), "entity.saveEntity", "Stammdatensatz speichern", f);
   await requireBackoffice();
   const ent = entityByKey(String(f.get("_entity")));
   if (!ent) return;
@@ -72,6 +76,7 @@ export async function saveEntity(f: FormData) {
 }
 
 export async function deleteEntity(f: FormData) {
+  await gate(entityArea(String(f.get("_entity"))), "entity.deleteEntity", "Stammdatensatz löschen", f);
   await requireBackoffice();
   const ent = entityByKey(String(f.get("_entity")));
   if (!ent) return;

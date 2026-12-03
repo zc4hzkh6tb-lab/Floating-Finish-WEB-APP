@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { eur, fmtDay } from "@/lib/labels";
@@ -7,6 +8,7 @@ import { PrintButton } from "../../../PrintButton";
 export const dynamic = "force-dynamic";
 
 export default async function OfferPrint({ params }: { params: Promise<{ id: string }> }) {
+  await requireArea("angebote");
   const { id } = await params;
   const [o, s] = await Promise.all([
     prisma.offer.findUnique({ where: { id }, include: { items: { orderBy: { position: "asc" } }, booking: { include: { days: { orderBy: { date: "asc" } }, organizerRef: true } } } }),

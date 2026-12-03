@@ -1,7 +1,10 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { ROLE_LABEL } from "@/lib/session";
+import { ROLE_KIND } from "@/lib/perms";
+import { RowLink } from "../RowLink";
+import { createPerson } from "./actions";
 import { L, Page } from "../ui";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +13,7 @@ export const metadata = { title: "Personal" };
 const age = (d: Date | null) => (d ? Math.floor((Date.now() - d.getTime()) / (365.25 * 864e5)) : null);
 
 export default async function PersonalPage({ searchParams }: { searchParams: Promise<{ pos?: string; qual?: string; lic?: string; q?: string }> }) {
+  await requireArea("personal");
   const sp = await searchParams;
   const where: Prisma.UserWhereInput = {
     ...(sp.q ? { OR: [{ name: { contains: sp.q, mode: "insensitive" } }, { city: { contains: sp.q, mode: "insensitive" } }] } : {}),
@@ -27,7 +31,7 @@ export default async function PersonalPage({ searchParams }: { searchParams: Pro
     <select name={name} defaultValue={value ?? ""} className="input"><option value="">alle</option>{items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
   );
   return (
-    <Page title="Personal" intro="Personalakte mit Adresse, Qualifikationen, Führerscheinen und Positionen. Neue Personen und Zugänge legt ein Admin unter „Nutzer & Zugänge“ an.">
+    <Page title="Personal" intro="Alle Personen mit Personalakte. Ob jemand einen Login hat und was er darf, legt ein Systemadmin unter „Nutzer & Zugänge“ fest.">
       <form className="flex flex-wrap items-end gap-3">
         <L label="Suche" className="min-w-48 flex-1"><input name="q" defaultValue={sp.q} className="input" placeholder="Name oder Ort" /></L>
         <L label="Position">{sel("pos", sp.pos, positions)}</L>
@@ -35,22 +39,33 @@ export default async function PersonalPage({ searchParams }: { searchParams: Pro
         <L label="Führerschein">{sel("lic", sp.lic, lics)}</L>
         <button className="btn-ghost">Filtern</button>
       </form>
+      <details className="rounded-xl border border-neutral-800 p-3">
+        <summary className="cursor-pointer text-sm text-amber-400">+ Neue Person anlegen (ohne Zugang)</summary>
+        <form action={createPerson} className="mt-3 grid gap-3 sm:grid-cols-5">
+          <L label="Name"><input name="name" className="input" required /></L>
+          <L label="Wohnort"><input name="city" className="input" /></L>
+          <L label="Telefon"><input name="phone" className="input" /></L>
+          <L label="E-Mail"><input name="email" type="email" className="input" /></L>
+          <div className="flex items-end"><button className="btn-primary">Anlegen</button></div>
+        </form>
+      </details>
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
         <table className="w-full text-sm">
           <thead className="bg-neutral-900 text-left text-xs text-neutral-400">
-            <tr><th className="p-2">Name</th><th className="p-2">Ort</th><th className="p-2">Alter</th><th className="p-2">Positionen</th><th className="p-2">Qualifikationen</th><th className="p-2">FS</th><th className="p-2 text-right">Einsatztage</th></tr>
+            <tr><th className="p-2">Name</th><th className="p-2">Zugang</th><th className="p-2">Ort</th><th className="p-2">Alter</th><th className="p-2">Positionen</th><th className="p-2">Qualifikationen</th><th className="p-2">FS</th><th className="p-2 text-right">Einsatztage</th></tr>
           </thead>
           <tbody>
             {people.map((p) => (
-              <tr key={p.id} className={`border-t border-neutral-800 ${p.active ? "" : "opacity-50"}`}>
-                <td className="p-2"><Link href={`/backoffice/personal/${p.id}`} className="font-medium text-amber-400 hover:underline">{p.name}</Link><div className="text-xs text-neutral-500">{ROLE_LABEL[p.role]}</div></td>
+              <RowLink key={p.id} href={`/backoffice/personal/${p.id}`} className={`border-t border-neutral-800 ${p.active ? "" : "opacity-50"}`}>
+                <td className="p-2"><Link href={`/backoffice/personal/${p.id}`} className="font-medium text-amber-400 hover:underline">{p.name}</Link></td>
+                <td className="p-2 text-xs">{p.username ? <span className={p.loginEnabled ? "text-emerald-400" : "text-red-400"}>{ROLE_KIND[p.role]}{p.loginEnabled ? "" : " (gesperrt)"}</span> : <span className="text-neutral-500">kein Zugang</span>}</td>
                 <td className="p-2">{p.city ?? "–"}</td>
                 <td className="p-2">{age(p.birthDate) ?? "–"}</td>
                 <td className="p-2">{p.positions.map((x) => x.name).join(", ") || "–"}</td>
                 <td className="p-2">{p.qualifications.map((x) => x.name).join(", ") || "–"}</td>
                 <td className="p-2">{p.licenses.map((x) => x.name).join(", ") || "–"}</td>
                 <td className="p-2 text-right">{p.staffRequests.reduce((n, r) => n + r.days.length, 0)}</td>
-              </tr>
+              </RowLink>
             ))}
           </tbody>
         </table>

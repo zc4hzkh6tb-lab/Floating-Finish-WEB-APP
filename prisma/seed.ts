@@ -275,6 +275,18 @@ async function seedV3() {
     await prisma.chatChannel.create({ data: { name: "Allgemein" } });
   });
 
+  await ifEmpty(() => prisma.accessRole.count(), async () => {
+    const r = (jobs: string, angebote: string, plaene: string, material: string, kontakte: string, personal: string, buchungstool: string, auswertungen: string, einstellungen: string) =>
+      ({ jobs, angebote, plaene, material, kontakte, personal, buchungstool, auswertungen, einstellungen });
+    await prisma.accessRole.createMany({
+      data: [
+        { name: "Produktionsleiter", sortOrder: 0, description: "Plant Jobs, Material und Pläne. Personal nur ansehen. (Beispiel)", perms: r("EDIT", "EDIT", "EDIT", "EDIT", "EDIT", "VIEW", "VIEW", "VIEW", "NONE") },
+        { name: "Lager & Material", sortOrder: 1, description: "Pflegt Inventar und Anlagen, sieht Jobs und Pläne. (Beispiel)", perms: r("VIEW", "NONE", "VIEW", "EDIT", "NONE", "NONE", "NONE", "NONE", "NONE") },
+        { name: "Büro", sortOrder: 2, description: "Anfragen, Angebote, Kunden. Buchungstool und Personal nur mit Genehmigung. (Beispiel)", perms: r("EDIT", "EDIT", "VIEW", "VIEW", "EDIT", "REQUEST", "REQUEST", "VIEW", "NONE") },
+      ],
+    });
+  });
+
   await ifEmpty(() => prisma.crewTeam.count(), async () => {
     await prisma.crewTeam.createMany({
       data: [

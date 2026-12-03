@@ -1,3 +1,5 @@
+import { ROLE_KIND } from "@/lib/perms";
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -22,6 +24,7 @@ function Picks({ name, label, all, selected }: { name: string; label: string; al
 }
 
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
+  const { user: me } = await requireArea("personal");
   const { id } = await params;
   const [p, positions, quals, lics] = await Promise.all([
     prisma.user.findUnique({
@@ -35,7 +38,17 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   if (!p) notFound();
   const v = (x: string | null) => x ?? "";
   return (
-    <Page title={p.name} intro={<Back href="/backoffice/personal" label="Personal" />}>
+    <Page
+      title={p.name}
+      intro={<Back href="/backoffice/personal" label="Personal" />}
+      actions={
+        me.role === "ADMIN" ? (
+          <Link href={p.username ? `/backoffice/nutzer/${p.id}` : "/backoffice/nutzer?tab=neu"} className="btn-ghost">{p.username ? `Zugang: ${p.username}` : "Zugang anlegen"}</Link>
+        ) : (
+          <span className="text-sm text-neutral-500">{p.username ? `Zugang: ${ROLE_KIND[p.role]}` : "kein Zugang"}</span>
+        )
+      }
+    >
       <Card>
         <form action={savePerson} className="grid gap-3 sm:grid-cols-4">
           <input type="hidden" name="id" value={p.id} />

@@ -27,7 +27,7 @@ export async function login(_: LoginState, f: FormData): Promise<LoginState> {
     }
   }
 
-  if (!user || !user.active || !(await bcrypt.compare(password, user.passwordHash))) {
+  if (!user || !user.active || !user.loginEnabled || !user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
     return { error: "Benutzername oder Passwort falsch." };
   }
 

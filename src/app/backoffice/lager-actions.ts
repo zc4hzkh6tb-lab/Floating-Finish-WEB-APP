@@ -1,5 +1,7 @@
 "use server";
 
+import { gate } from "@/lib/gate";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ArticleKind, UnitStatus } from "@prisma/client";
@@ -20,6 +22,7 @@ const date = (f: FormData, k: string) => (str(f, k) ? new Date(str(f, k) + "T00:
 
 // ---------- Artikel ----------
 export async function saveArticle(f: FormData) {
+  await gate("material", "lager.saveArticle", "Artikel speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const data = {
@@ -49,6 +52,7 @@ export async function saveArticle(f: FormData) {
   revalidatePath(`/backoffice/inventar/${id}`);
 }
 export async function deleteArticle(f: FormData) {
+  await gate("material", "lager.deleteArticle", "Artikel löschen", f);
   await requireBackoffice();
   const id = str(f, "id");
   try {
@@ -60,6 +64,7 @@ export async function deleteArticle(f: FormData) {
 }
 
 export async function saveUnit(f: FormData) {
+  await gate("material", "lager.saveUnit", "Gerät speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const articleId = str(f, "articleId");
@@ -69,6 +74,7 @@ export async function saveUnit(f: FormData) {
   revalidatePath(`/backoffice/inventar/${articleId}`);
 }
 export async function deleteUnit(f: FormData) {
+  await gate("material", "lager.deleteUnit", "Gerät löschen", f);
   await requireBackoffice();
   await prisma.inventoryUnit.delete({ where: { id: str(f, "id") } });
   revalidatePath(`/backoffice/inventar/${str(f, "articleId")}`);
@@ -76,6 +82,7 @@ export async function deleteUnit(f: FormData) {
 
 // ---------- Anlagen ----------
 export async function saveRig(f: FormData) {
+  await gate("material", "lager.saveRig", "Anlage speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const data = { name: str(f, "name"), description: opt(f, "description"), customerDescription: opt(f, "customerDescription"), sortOrder: int(f, "sortOrder", 0), active: id ? f.get("active") === "on" : true };
@@ -90,6 +97,7 @@ export async function saveRig(f: FormData) {
   revalidatePath("/buchen");
 }
 export async function deleteRig(f: FormData) {
+  await gate("material", "lager.deleteRig", "Anlage löschen", f);
   await requireBackoffice();
   await prisma.rig.delete({ where: { id: str(f, "id") } });
   redirect("/backoffice/anlagen");
@@ -97,6 +105,7 @@ export async function deleteRig(f: FormData) {
 
 /** Position in einer Anlage oder einem Add-on (owner = rig | addon) */
 export async function saveComponent(f: FormData) {
+  await gate("material", "lager.saveComponent", "Anlagenteil speichern", f);
   await requireBackoffice();
   const owner = str(f, "owner");
   const ownerId = str(f, "ownerId");
@@ -118,6 +127,7 @@ export async function saveComponent(f: FormData) {
   revalidatePath("/buchen");
 }
 export async function deleteComponent(f: FormData) {
+  await gate("material", "lager.deleteComponent", "Anlagenteil löschen", f);
   await requireBackoffice();
   const owner = str(f, "owner");
   const ownerId = str(f, "ownerId");

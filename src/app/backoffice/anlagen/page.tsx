@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { saveRig } from "../lager-actions";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Anlagen" };
 
 export default async function AnlagenPage() {
+  await requireArea("material");
   const [rigs, addons] = await Promise.all([
     prisma.rig.findMany({ orderBy: { sortOrder: "asc" }, include: { items: true, packages: true } }),
     prisma.addon.findMany({ where: { active: true }, orderBy: [{ category: { sortOrder: "asc" } }, { sortOrder: "asc" }], include: { category: true, articles: true } }),

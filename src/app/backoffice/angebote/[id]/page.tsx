@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -8,6 +9,7 @@ import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 export const dynamic = "force-dynamic";
 
 export default async function OfferPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireArea("angebote");
   const { id } = await params;
   const o = await prisma.offer.findUnique({ where: { id }, include: { items: { orderBy: { position: "asc" } }, booking: true } });
   if (!o) notFound();

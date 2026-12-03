@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { ADDON_GROUP } from "@/lib/labels";
 import { deleteAddon, deleteCategory, saveAddon, saveCategory } from "../../actions";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Add-ons" };
 
 export default async function AddonsPage() {
+  await requireArea("buchungstool");
   const categories = await prisma.addonCategory.findMany({
     orderBy: { sortOrder: "asc" },
     include: { addons: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { inPackages: { include: { package: true } } } } },

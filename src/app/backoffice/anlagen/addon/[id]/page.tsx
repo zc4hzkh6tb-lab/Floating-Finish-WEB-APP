@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { Back, Page } from "../../../ui";
@@ -6,6 +7,7 @@ import { Components } from "../../Components";
 export const dynamic = "force-dynamic";
 
 export default async function AddonMaterialPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireArea("material");
   const { id } = await params;
   const [addon, articles] = await Promise.all([
     prisma.addon.findUnique({ where: { id }, include: { category: true, articles: { include: { article: { include: { category: true } } } } } }),

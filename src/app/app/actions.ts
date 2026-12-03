@@ -54,7 +54,7 @@ export async function changePassword(_: PwState, f: FormData): Promise<PwState> 
   const user = await requireUser();
   const current = String(f.get("current") ?? "");
   const next = String(f.get("next") ?? "");
-  if (!(await bcrypt.compare(current, user.passwordHash))) return { error: "Aktuelles Passwort stimmt nicht." };
+  if (!user.passwordHash || !(await bcrypt.compare(current, user.passwordHash))) return { error: "Aktuelles Passwort stimmt nicht." };
   if (next.length < 8) return { error: "Das neue Passwort braucht mindestens 8 Zeichen." };
   if (next !== String(f.get("repeat") ?? "")) return { error: "Die beiden neuen Passwörter stimmen nicht überein." };
   const wasForced = user.mustChangePassword;

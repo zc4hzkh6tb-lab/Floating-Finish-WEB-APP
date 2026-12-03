@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { deletePackage, savePackage } from "../../actions";
 import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../../ui";
@@ -50,6 +51,7 @@ function Fields({ p, rigs }: { rigs: Rig[]; p?: { name: string; description: str
 }
 
 export default async function PaketePage() {
+  await requireArea("buchungstool");
   const [packages, categories, rigs] = await Promise.all([
     prisma.package.findMany({ orderBy: { sortOrder: "asc" }, include: { includedAddons: true, excludedAddons: true } }),
     prisma.addonCategory.findMany({ orderBy: { sortOrder: "asc" }, include: { addons: { where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } } } }),

@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
@@ -47,6 +48,7 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
 const sortDesc = (rows: Bar[]) => rows.sort((a, b) => b.value - a.value);
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ jahr?: string; serie?: string; tab?: string }> }) {
+  await requireArea("auswertungen");
   const sp = await searchParams;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "uebersicht";
   const all = await prisma.bookingRequest.findMany({

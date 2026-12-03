@@ -1,3 +1,4 @@
+import { planArea, requireArea } from "@/lib/gate";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import PlanEditor, { type PlanData } from "@/components/PlanEditor";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PlanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  await requireArea(await planArea(id));
   const [plan, symbols, bookings] = await Promise.all([
     prisma.plan.findUnique({ where: { id } }),
     prisma.planSymbol.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
@@ -19,7 +21,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
     await savePlanData(id, d);
   }
   return (
-    <Page title={plan.name} intro={<Back href={plan.bookingId ? `/backoffice/anfragen/${plan.bookingId}` : "/backoffice/plaene"} label={plan.bookingId ? "Zur Anfrage" : "Pläne"} />}>
+    <Page title={plan.name} intro={<Back href={plan.bookingId ? `/backoffice/anfragen/${plan.bookingId}?tab=plaene` : "/backoffice/plaene"} label={plan.bookingId ? "Zurück zum Job" : "Plan-Vorlagen"} />}>
       <PlanEditor symbols={symbols} initial={plan.data as PlanData} onSave={save} />
       <Card>
         <form action={savePlanMeta} className="flex flex-wrap items-end gap-3">

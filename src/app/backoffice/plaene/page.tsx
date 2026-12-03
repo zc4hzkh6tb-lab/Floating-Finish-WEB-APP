@@ -1,3 +1,4 @@
+import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { createPlan } from "../job-actions";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Pläne" };
 
 export default async function PlansPage() {
+  await requireArea("plaene");
   const plans = await prisma.plan.findMany({ orderBy: { updatedAt: "desc" }, include: { booking: true } });
   return (
     <Page title="Pläne" intro="Aufbaupläne mit Kamerapositionen, Kabelwegen und Anlage. Symbole pflegst du unter System → Plan-Symbole. Pläne, die für das Team sichtbar sind, erscheinen im Projekt in der Team-App.">
