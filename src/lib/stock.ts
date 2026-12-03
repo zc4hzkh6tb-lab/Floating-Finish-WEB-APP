@@ -11,7 +11,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 export async function stockOverview() {
   const [rows, articles] = await Promise.all([
     prisma.jobPosition.findMany({
-      where: { kind: "ARTICLE", rentIn: false, articleId: { not: null }, booking: { status: { not: "ABGESAGT" } } },
+      where: { kind: "ARTICLE", rentIn: false, articleId: { not: null }, article: { isBundle: false }, booking: { status: { not: "ABGESAGT" } } },
       select: { articleId: true, quantity: true, bookingId: true, booking: { select: { number: true, days: { select: { date: true } } } } },
     }),
     prisma.article.findMany({ select: { id: true, name: true, number: true, quantity: true, units: { select: { status: true } } } }),

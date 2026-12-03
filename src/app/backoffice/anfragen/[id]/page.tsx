@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
 import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
 import {
-  addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
+  addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, printOfferFromPositions, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, saveTime, deleteTime, setOwnerTeam, updateBasics,
 } from "../../job-actions";
 import { StatusBadge } from "../../StatusBadge";
@@ -374,14 +374,25 @@ async function TabPositionen({ b }: { b: Job }) {
   const [positions, tree, articles, { level }, avail] = await Promise.all([
     prisma.jobPosition.findMany({ where: { bookingId: b.id }, orderBy: { sortOrder: "asc" } }),
     categoryTree(),
-    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true } }),
+    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, isBundle: true } }),
     requireArea("jobs"),
     availabilityFor(b.id),
   ]);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <form action={createOffer}><Hidden id={b.id} /><button className="btn-ghost !py-1.5">＋ Angebot aus Positionen</button></form>
+        {(() => {
+          const draft = b.offers.find((o) => o.status === "ENTWURF");
+          return (
+            <form action={createOffer} className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-700/60 bg-amber-500/5 px-2 py-1">
+              <Hidden id={b.id} />
+              {draft && <input type="hidden" name="offerId" value={draft.id} />}
+              <button formAction={printOfferFromPositions} className="btn-primary !py-1.5">🖨 Angebot drucken</button>
+              <button className="btn-ghost !py-1.5">{draft ? `Entwurf A-${draft.number} aktualisieren` : "＋ Angebot aus Positionen"}</button>
+              <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="Artikel ohne Preis als „inklusive“ mit aufs Angebot"><input type="checkbox" name="zero" className="size-4 accent-amber-500" />auch Positionen ohne Preis</label>
+            </form>
+          );
+        })()}
         <Link href={`/backoffice/anfragen/${b.id}/material`} className="btn-ghost !py-1.5">Packliste drucken</Link>
         {b.offers.map((o) => (
           <Link key={o.id} href={`/backoffice/angebote/${o.id}`} className="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:border-amber-500">

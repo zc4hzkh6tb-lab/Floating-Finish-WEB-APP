@@ -15,7 +15,7 @@ export default async function MaterialPrint({ params }: { params: Promise<{ id: 
     include: {
       days: { orderBy: { date: "asc" } },
       materials: { include: { article: true }, orderBy: { name: "asc" } },
-      positions: { where: { kind: { in: ["ARTICLE", "RENT_FREE"] } }, include: { article: true }, orderBy: { sortOrder: "asc" } },
+      positions: { where: { kind: { in: ["ARTICLE", "RENT_FREE"] } }, include: { article: true, parent: { include: { article: true } } }, orderBy: { sortOrder: "asc" } },
     },
   });
   if (!b) notFound();
@@ -27,7 +27,7 @@ export default async function MaterialPrint({ params }: { params: Promise<{ id: 
     groups.set(k, [...(groups.get(k) ?? []), r]);
   };
   // Positionen haben Vorrang; ältere Jobs ohne Positionen nutzen die alte Materialliste
-  if (b.positions.length) for (const p of b.positions) push(p.article?.categoryId, { id: p.id, quantity: p.quantity, name: p.name, number: p.number, storage: p.article?.storage, rentIn: p.rentIn });
+  if (b.positions.length) for (const p of b.positions) push(p.bundleChild && p.parent?.article ? p.parent.article.categoryId : p.article?.categoryId, { id: p.id, quantity: p.quantity, name: p.bundleChild ? `└ ${p.name}` : p.article?.isBundle ? `${p.name} (Set)` : p.name, number: p.number, storage: p.article?.storage, rentIn: p.rentIn });
   else for (const m of b.materials) push(m.article?.categoryId, { id: m.id, quantity: m.quantity, name: m.name, note: m.note, storage: m.article?.storage });
   const sorted = [...groups].sort(([a], [b2]) => a.localeCompare(b2, "de"));
   return (

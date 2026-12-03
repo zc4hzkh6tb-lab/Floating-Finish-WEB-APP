@@ -54,7 +54,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
               {hid}
               <input type="hidden" name="itemId" value={i.id} />
               <L label="Pos."><input name="position" type="number" defaultValue={i.position} className="input" /></L>
-              <L label="Bezeichnung"><input name="name" defaultValue={i.name} className="input" /></L>
+              <L label={i.kind === "HEADING" ? "Überschrift" : i.kind === "SUBTOTAL" ? "Zwischensumme" : i.kind === "NOTE" ? "Notiz" : i.level ? `Unterposition (Ebene ${i.level})` : "Bezeichnung"}><input name="name" defaultValue={i.name} className={`input ${i.kind === "HEADING" ? "font-bold" : ""}`} /></L>
               <L label="Menge"><input name="quantity" type="number" step="0.5" defaultValue={i.quantity} className="input" /></L>
               <L label="Einheit"><input name="unit" defaultValue={i.unit} className="input" /></L>
               <L label="Einzelpreis"><input name="unitPrice" type="number" step="0.01" defaultValue={i.unitPrice} className="input" /></L>

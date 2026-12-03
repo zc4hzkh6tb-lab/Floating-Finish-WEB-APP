@@ -4,8 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { ARTICLE_KIND, UNIT_STATUS } from "@/lib/labels";
-import { deleteArticle, deleteMaintenance, deleteUnit, doneMaintenance, saveArticle, saveMaintenance, saveUnit } from "../../lager-actions";
+import { addBundleItem, saveBundleItem, setBundle, deleteArticle, deleteMaintenance, deleteUnit, doneMaintenance, saveArticle, saveMaintenance, saveUnit } from "../../lager-actions";
 import { INTERVALS, daysUntil, intervalLabel } from "@/lib/maintenance";
+import { bundleStats } from "@/lib/bundles";
 import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,12 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
     categoryTree().then((t) => t.flat.map((c) => ({ id: c.id, name: c.path }))),
   ]);
   if (!a) notFound();
+  const [bundle, allArticles, usedIn] = await Promise.all([
+    bundleStats(a.id),
+    prisma.article.findMany({ where: { active: true, NOT: { id: a.id } }, orderBy: { number: "asc" }, select: { id: true, number: true, name: true } }),
+    prisma.bundleItem.findMany({ where: { articleId: a.id }, include: { bundle: { select: { id: true, name: true, number: true } } } }),
+  ]);
+  const fmt = (n: number, d = 1) => n.toLocaleString("de-DE", { maximumFractionDigits: d });
   const unitFields = (u?: (typeof a.units)[number]) => (
     <>
       <input type="hidden" name="articleId" value={a.id} />
@@ -45,7 +52,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           <L label="Lagerort"><input name="storage" defaultValue={a.storage ?? ""} className="input" /></L>
           <L label="Bestand"><input name="quantity" type="number" defaultValue={a.quantity} className="input" /></L>
           <L label="Einheit"><input name="unit" defaultValue={a.unit} className="input" /></L>
-          <L label="Gewicht (kg)"><input name="weightKg" type="number" step="0.01" defaultValue={a.weightKg ?? ""} className="input" /></L>
+          <L label={a.isBundle ? `Gewicht (kg) – leer = Summe ${fmt(bundle.weight)} kg` : "Gewicht (kg)"}><input name="weightKg" type="number" step="0.01" defaultValue={a.weightKg ?? ""} placeholder={a.isBundle ? fmt(bundle.weight) : ""} className="input" /></L>
           <L label="Länge (cm)"><input name="lengthCm" type="number" step="0.1" defaultValue={a.lengthCm ?? ""} className="input" /></L>
           <L label="Breite (cm)"><input name="widthCm" type="number" step="0.1" defaultValue={a.widthCm ?? ""} className="input" /></L>
           <L label="Höhe (cm)"><input name="heightCm" type="number" step="0.1" defaultValue={a.heightCm ?? ""} className="input" /></L>
@@ -63,6 +70,51 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           </div>
         </form>
       </Card>
+
+      <h2 id="bundle" className="pt-4 text-lg font-semibold">Bundle {a.isBundle && <span className="ml-2 rounded bg-violet-900/60 px-2 py-0.5 text-xs text-violet-200">aktiv · {bundle.items.length} Teile</span>}</h2>
+      <p className="text-sm text-neutral-400">Ein Bundle fasst mehrere Artikel zusammen (z. B. Kamera-Set aus Kamera, Stativ, Kabel). Im Job wird es als eine Position mit den Teilen als Unterpositionen eingefügt; Bestand und Packliste rechnen mit den Teilen. Gewicht und Maße ergeben sich aus den Teilen, können oben aber überschrieben werden (z. B. weil das Set in einem Case steckt).</p>
+      <Card>
+        <form action={setBundle} className="mb-3 flex items-center gap-3">
+          <input type="hidden" name="id" value={a.id} />
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isBundle" defaultChecked={a.isBundle} className="size-4 accent-violet-500" />Dieser Artikel ist ein Bundle</label>
+          <SaveButton />
+        </form>
+        {bundle.items.length > 0 && (
+          <table className="mb-3 w-full text-sm">
+            <thead className="text-left text-xs text-neutral-400"><tr><th className="py-1">Menge</th><th>Artikel</th><th className="text-right">Gewicht</th><th /></tr></thead>
+            <tbody>
+              {bundle.items.map((i) => (
+                <tr key={i.id} className="border-t border-neutral-800">
+                  <td className="py-1">
+                    <form action={saveBundleItem} className="flex items-center gap-1"><input type="hidden" name="itemId" value={i.id} /><input name="quantity" type="number" step="0.5" min={0.5} defaultValue={i.quantity} className="input !w-20 !py-1" /><button className="text-xs text-amber-400">✓</button></form>
+                  </td>
+                  <td><Link href={`/backoffice/inventar/${i.articleId}`} className="hover:text-amber-300"><span className="font-mono text-xs text-neutral-500">{i.article.number}</span> {i.article.name}</Link></td>
+                  <td className="text-right text-xs text-neutral-400">{i.article.weightKg != null ? `${fmt(i.article.weightKg * i.quantity)} kg` : "–"}</td>
+                  <td className="text-right"><form action={saveBundleItem}><input type="hidden" name="itemId" value={i.id} /><button name="delete" value="1" className="text-xs text-red-400">entfernen</button></form></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <form action={addBundleItem} className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="id" value={a.id} />
+          <L label="Teil hinzufügen" className="min-w-64 flex-1">
+            <input name="article" list="ff-bundle-articles" placeholder="Nummer oder Name tippen …" className="input" required />
+            <datalist id="ff-bundle-articles">{allArticles.map((x) => <option key={x.id} value={`${x.number ?? ""} · ${x.name}`} />)}</datalist>
+          </L>
+          <L label="Menge"><input name="quantity" type="number" step="0.5" min={0.5} defaultValue={1} className="input !w-24" /></L>
+          <SaveButton label="Hinzufügen" />
+        </form>
+        {a.isBundle && bundle.items.length > 0 && (
+          <div className="mt-3 grid gap-2 rounded-lg border border-violet-900/60 bg-violet-950/20 p-3 text-sm sm:grid-cols-4">
+            <div><div className="text-xs text-neutral-400">Gewicht</div>{a.weightKg != null ? <>{fmt(a.weightKg)} kg <span className="text-xs text-neutral-500">(überschrieben, Teile: {fmt(bundle.weight)} kg)</span></> : <>{fmt(bundle.weight)} kg <span className="text-xs text-neutral-500">aus Teilen</span></>}{bundle.missing > 0 && <div className="text-xs text-amber-300">{bundle.missing} Teile ohne Gewicht</div>}</div>
+            <div><div className="text-xs text-neutral-400">Volumen</div>{a.lengthCm && a.widthCm && a.heightCm ? <>{fmt((a.lengthCm * a.widthCm * a.heightCm) / 1000)} l <span className="text-xs text-neutral-500">(eigene Maße)</span></> : <>{fmt(bundle.volume)} l <span className="text-xs text-neutral-500">aus Teilen</span></>}</div>
+            <div><div className="text-xs text-neutral-400">Leistung</div>{a.powerW != null ? `${fmt(a.powerW, 0)} W` : `${fmt(bundle.power, 0)} W aus Teilen`}</div>
+            <div><div className="text-xs text-neutral-400">Aus Bestand möglich</div>{bundle.possible}×</div>
+          </div>
+        )}
+      </Card>
+      {usedIn.length > 0 && <p className="text-sm text-neutral-400">Teil von: {usedIn.map((u, n) => <span key={u.id}>{n ? ", " : ""}<Link href={`/backoffice/inventar/${u.bundle.id}#bundle`} className="text-amber-400">{u.bundle.name}</Link> ({u.quantity}×)</span>)}</p>}
 
       <h2 className="pt-4 text-lg font-semibold">Einzelgeräte ({a.units.length})</h2>
       <p className="text-sm text-neutral-400">Für Geräte, die einzeln mit Inventar- oder Seriennummer geführt werden.</p>

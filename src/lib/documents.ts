@@ -18,6 +18,8 @@ export type DocLine = {
   storage: string | null;
   weightKg: number | null; // je Stück
   volumeL: number | null; // je Stück
+  level?: number; // Unterposition
+  bundle?: boolean;
 };
 export type DocData = {
   job: { number: number; eventName: string; organizer: string; contactName: string; contactEmail: string | null; contactPhone: string | null; location: string; days: string[]; address: string[] };
@@ -36,21 +38,33 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
     supplierId ? prisma.supplier.findUnique({ where: { id: supplierId } }) : null,
   ]);
   const vol = (a: { lengthCm: number | null; widthCm: number | null; heightCm: number | null } | null) => (a?.lengthCm && a.widthCm && a.heightCm ? (a.lengthCm * a.widthCm * a.heightCm) / 1000 : null);
-  let lines: DocLine[] = b.positions.map((p) => ({
-    number: p.number,
-    name: p.name,
-    description: p.description,
-    kind: p.kind,
-    quantity: p.quantity,
-    unit: p.unit,
-    days: p.days,
-    unitPrice: p.unitPrice,
-    rentIn: p.rentIn,
-    category: (p.article?.categoryId && tree.byId.get(p.article.categoryId)?.path) || (POS_KINDS[p.kind as PosKind]?.label ?? "Sonstiges"),
-    storage: p.article?.storage ?? null,
-    weightKg: p.article?.weightKg ?? null,
-    volumeL: vol(p.article),
-  }));
+  const byId = new Map(b.positions.map((p) => [p.id, p]));
+  const lvl = (p: (typeof b.positions)[number]) => { let n = 0; for (let q = p.parentId ? byId.get(p.parentId) : undefined; q && n < 10; q = q.parentId ? byId.get(q.parentId) : undefined) n++; return n; };
+  const catOf = (p: (typeof b.positions)[number]) => (p.article?.categoryId && tree.byId.get(p.article.categoryId)?.path) || (POS_KINDS[p.kind as PosKind]?.label ?? "Sonstiges");
+  let lines: DocLine[] = b.positions.map((p) => {
+    const parent = p.parentId ? byId.get(p.parentId) : undefined;
+    const inBundle = p.bundleChild && parent?.article?.isBundle;
+    const isBundle = !!p.article?.isBundle;
+    return {
+      number: p.number,
+      name: p.name,
+      description: p.description,
+      kind: p.kind,
+      quantity: p.quantity,
+      unit: p.unit,
+      days: p.days,
+      unitPrice: p.unitPrice,
+      rentIn: p.rentIn,
+      // Bundle-Teile bleiben in der Packliste beim Bundle
+      category: inBundle && parent ? catOf(parent) : catOf(p),
+      storage: p.article?.storage ?? null,
+      // Bundle mit eigenem (überschriebenem) Gewicht/Maß zählt selbst, sonst zählen die Teile
+      weightKg: isBundle ? (p.article?.weightKg ?? null) : inBundle && parent?.article?.weightKg != null ? null : (p.article?.weightKg ?? null),
+      volumeL: isBundle ? vol(p.article) : inBundle && parent && vol(parent.article) != null ? null : vol(p.article),
+      level: lvl(p),
+      bundle: isBundle,
+    };
+  });
   const physical = (l: DocLine) => l.kind === "ARTICLE" || l.kind === "RENT_FREE";
   if (type === "LIEFERSCHEIN" || type === "PACKLISTE") lines = lines.filter(physical);
   if (type === "ZUMIETANFRAGE") {

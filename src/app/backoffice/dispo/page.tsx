@@ -25,10 +25,10 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
   const [boards, tree, articles, teams, positions] = await Promise.all([
     prisma.dispoBoard.findMany({ where: { OR: [{ ownerId: null }, { ownerId: user.id }] }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     categoryTree(),
-    prisma.article.findMany({ where: { active: true }, orderBy: { number: "asc" }, include: { units: { select: { status: true } } } }),
+    prisma.article.findMany({ where: { active: true, isBundle: false }, orderBy: { number: "asc" }, include: { units: { select: { status: true } } } }),
     prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.jobPosition.findMany({
-      where: { kind: "ARTICLE", articleId: { not: null }, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
+      where: { kind: "ARTICLE", articleId: { not: null }, article: { isBundle: false }, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
       select: { articleId: true, quantity: true, rentIn: true, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true } }, days: { select: { date: true } } } } },
     }),
   ]);

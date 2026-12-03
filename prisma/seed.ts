@@ -450,6 +450,15 @@ async function seedV3() {
         },
       });
   });
+  await once("seed_v11_bundle", async () => {
+    const cat = await prisma.articleCategory.findFirst({ where: { name: "Kameras", parentId: null } });
+    const find = (name: string) => prisma.article.findFirst({ where: { name: { startsWith: name } } });
+    const [cam, tripod, sdi] = await Promise.all([find("Kamera bemannt"), find("Videostativ"), find("SDI-Kabel 50 m")]);
+    if (!cam || !tripod) return;
+    const b = await prisma.article.create({ data: { name: "Kamera-Set bemannt (Beispiel)", number: "1090", categoryId: cat?.id, isBundle: true, rentalPrice: 250, unit: "Set", quantity: 0, notes: "Beispiel-Bundle: Kamera, Stativ, SDI-Kabel" } });
+    const parts = [cam, tripod, sdi].filter((x): x is NonNullable<typeof x> => !!x);
+    await prisma.bundleItem.createMany({ data: parts.map((a, i) => ({ bundleId: b.id, articleId: a.id, quantity: 1, sortOrder: i })) });
+  });
 }
 
 main().finally(() => prisma.$disconnect());

@@ -79,7 +79,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
                     <td className="w-6 py-1"><span className="inline-block size-3.5 border border-black" /></td>
                     <td className="w-12 text-right font-semibold">{n(l.quantity)}×</td>
                     <td className="pl-2 font-mono text-xs">{l.number}</td>
-                    <td className="pl-2">{l.name}{l.rentIn && <span className="ml-1 rounded bg-black px-1 text-[10px] font-bold text-white">ZUMIETE</span>}</td>
+                    <td className="pl-2" style={{ paddingLeft: 8 + (l.level ?? 0) * 16 }}>{(l.level ?? 0) > 0 && "└ "}{l.name}{l.bundle && <span className="ml-1 text-[10px] uppercase text-neutral-500">Set</span>}{l.rentIn && <span className="ml-1 rounded bg-black px-1 text-[10px] font-bold text-white">ZUMIETE</span>}</td>
                     <td className="text-xs text-neutral-600">{l.storage}</td>
                     <td className="text-right text-xs">{l.weightKg != null ? `${n(l.weightKg * l.quantity)} kg` : ""}</td>
                   </tr>
@@ -107,7 +107,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
               ) : (
                 <tr key={i} className="border-b border-neutral-300 align-top">
                   <td className="py-1.5 font-mono text-xs">{l.number}</td>
-                  <td className="py-1.5">{l.name}{l.description && <div className="text-xs text-neutral-600">{l.description}</div>}</td>
+                  <td className="py-1.5" style={{ paddingLeft: (l.level ?? 0) * 16 }}>{(l.level ?? 0) > 0 && "└ "}{l.name}{l.description && <div className="text-xs text-neutral-600">{l.description}</div>}</td>
                   <td className="py-1.5 text-right">{n(l.quantity)} {l.unit}</td>
                   {priced ? (
                     <><td className="py-1.5 text-right">{n(l.days)}</td><td className="py-1.5 text-right">{eur(l.unitPrice)}</td><td className="py-1.5 text-right">{eur(lineTotal(l))}</td></>

@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "OfferItem" ADD COLUMN     "kind" TEXT NOT NULL DEFAULT 'ITEM',
+ADD COLUMN     "level" INTEGER NOT NULL DEFAULT 0;

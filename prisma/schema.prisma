@@ -569,6 +569,9 @@ model Article {
   createdAt       DateTime         @default(now())
   units           InventoryUnit[]
   maintenance     MaintenanceTask[]
+  isBundle        Boolean          @default(false) // Zusammenstellung aus anderen Artikeln
+  bundleItems     BundleItem[]     @relation("BundleParent")
+  partOf          BundleItem[]     @relation("BundlePart")
   rigItems        RigItem[]
   addonItems      AddonArticle[]
   materialItems   MaterialItem[]
@@ -593,6 +596,21 @@ model JobPosition {
   rentIn      Boolean        @default(false) // Zumiete
   packed      Boolean        @default(false)
   sortOrder   Float          @default(0)
+  parentId    String? // Unterposition von …
+  parent      JobPosition?   @relation("PosTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children    JobPosition[]  @relation("PosTree")
+  bundleChild Boolean        @default(false) // automatisch aus einem Bundle entstanden (Menge folgt dem Bundle)
+}
+
+/// Bestandteil eines Bundles (z. B. Kamera-Set = Kamera + Stativ + Kabel).
+model BundleItem {
+  id        String  @id @default(cuid())
+  bundleId  String
+  bundle    Article @relation("BundleParent", fields: [bundleId], references: [id], onDelete: Cascade)
+  articleId String
+  article   Article @relation("BundlePart", fields: [articleId], references: [id], onDelete: Cascade)
+  quantity  Float   @default(1)
+  sortOrder Int     @default(0)
 }
 
 enum UnitStatus {
@@ -710,6 +728,8 @@ model OfferItem {
   offerId     String
   offer       Offer   @relation(fields: [offerId], references: [id], onDelete: Cascade)
   position    Int     @default(0)
+  kind        String  @default("ITEM") // ITEM | HEADING | SUBTOTAL | NOTE
+  level       Int     @default(0) // Unterposition-Ebene
   name        String
   description String?
   quantity    Float   @default(1)

@@ -211,3 +211,41 @@ export async function deleteMaintenance(f: FormData) {
   revalidatePath(`/backoffice/inventar/${t.articleId}`);
   revalidatePath("/backoffice/inventar/pruefungen");
 }
+
+// ---------- Bundles ----------
+export async function setBundle(f: FormData) {
+  await gate("material", "lager.setBundle", "Bundle ein-/ausschalten", f);
+  await requireBackoffice();
+  const id = str(f, "id");
+  await prisma.article.update({ where: { id }, data: { isBundle: f.get("isBundle") === "on" } });
+  revalidatePath(`/backoffice/inventar/${id}`);
+}
+
+export async function addBundleItem(f: FormData) {
+  await gate("material", "lager.addBundleItem", "Bundle-Bestandteil hinzufügen", f);
+  await requireBackoffice();
+  const bundleId = str(f, "id");
+  const raw = str(f, "article");
+  // Auswahl per Liste: "1234 · Name" oder nur Nummer/Name
+  const nr = raw.split(" · ")[0].trim();
+  const a = await prisma.article.findFirst({ where: { OR: [{ id: raw }, { number: nr }, { name: raw }], NOT: { id: bundleId } } });
+  if (!a) return;
+  const qty = num(f, "quantity") ?? 1;
+  const ex = await prisma.bundleItem.findFirst({ where: { bundleId, articleId: a.id } });
+  if (ex) await prisma.bundleItem.update({ where: { id: ex.id }, data: { quantity: ex.quantity + qty } });
+  else {
+    const n = await prisma.bundleItem.count({ where: { bundleId } });
+    await prisma.bundleItem.create({ data: { bundleId, articleId: a.id, quantity: qty, sortOrder: n } });
+  }
+  await prisma.article.update({ where: { id: bundleId }, data: { isBundle: true } });
+  revalidatePath(`/backoffice/inventar/${bundleId}`);
+}
+
+export async function saveBundleItem(f: FormData) {
+  await gate("material", "lager.saveBundleItem", "Bundle-Bestandteil ändern", f);
+  await requireBackoffice();
+  const it = await prisma.bundleItem.findUniqueOrThrow({ where: { id: str(f, "itemId") } });
+  if (f.get("delete")) await prisma.bundleItem.delete({ where: { id: it.id } });
+  else await prisma.bundleItem.update({ where: { id: it.id }, data: { quantity: num(f, "quantity") ?? it.quantity } });
+  revalidatePath(`/backoffice/inventar/${it.bundleId}`);
+}

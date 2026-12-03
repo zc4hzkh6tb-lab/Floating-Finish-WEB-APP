@@ -47,7 +47,7 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
               return (
                 <RowLink key={a.id} href={`/backoffice/inventar/${a.id}`} className={`border-t border-neutral-800 ${a.active ? "" : "opacity-50"}`}>
                   <td className="p-2 font-mono text-xs text-neutral-400">{a.number ?? "–"}</td>
-                  <td className="p-2"><span className="font-medium text-amber-400">{a.name}</span><div className="text-xs text-neutral-500">{[a.manufacturer, a.model].filter(Boolean).join(" ")}</div></td>
+                  <td className="p-2"><span className="font-medium text-amber-400">{a.name}</span>{a.isBundle && <span className="ml-2 rounded bg-violet-900/60 px-1.5 text-[10px] text-violet-200">Bundle</span>}<div className="text-xs text-neutral-500">{[a.manufacturer, a.model].filter(Boolean).join(" ")}</div></td>
                   <td className="p-2 text-xs">{a.categoryId ? tree.byId.get(a.categoryId)?.path : "–"}</td>
                   <td className="p-2">{ARTICLE_KIND[a.kind]}</td>
                   <td className="p-2 text-right">{a.quantity} {a.unit}</td>

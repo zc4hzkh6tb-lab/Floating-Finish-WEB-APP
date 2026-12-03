@@ -26,5 +26,7 @@ export type Pos = {
   unitPrice: number;
   rentIn: boolean;
   sortOrder: number;
+  parentId: string | null;
+  bundleChild: boolean;
 };
 export const posTotal = (p: Pos) => (POS_KINDS[p.kind as PosKind]?.priced ? p.quantity * p.days * p.unitPrice : 0);

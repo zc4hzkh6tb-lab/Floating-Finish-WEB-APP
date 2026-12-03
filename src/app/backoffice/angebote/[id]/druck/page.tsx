@@ -45,15 +45,38 @@ export default async function OfferPrint({ params }: { params: Promise<{ id: str
       <table className="mt-6 w-full">
         <thead><tr className="border-b-2 border-black text-left"><th className="py-1">Pos.</th><th>Leistung</th><th className="text-right">Menge</th><th className="text-right">Einzelpreis</th><th className="text-right">Gesamt</th></tr></thead>
         <tbody>
-          {o.items.map((i) => (
-            <tr key={i.id} className="border-b border-neutral-300 align-top">
-              <td className="py-1.5">{i.position}</td>
-              <td className="py-1.5">{i.name}{i.description && <div className="text-xs text-neutral-600">{i.description}</div>}</td>
-              <td className="py-1.5 text-right">{i.quantity.toLocaleString("de-DE")} {i.unit}</td>
-              <td className="py-1.5 text-right">{eur(i.unitPrice)}</td>
-              <td className="py-1.5 text-right">{eur(i.quantity * i.unitPrice)}</td>
-            </tr>
-          ))}
+          {(() => {
+            // Gliederung: Überschriften, Unterpositionen (eingerückt, Nummer 3.1), Zwischensummen
+            let top = 0;
+            let run = 0;
+            const stack: string[] = [];
+            const counts: number[] = [];
+            return o.items.map((i) => {
+              if (i.kind === "HEADING") return <tr key={i.id}><td colSpan={5} className="pt-4 pb-1 font-bold">{i.name}</td></tr>;
+              if (i.kind === "NOTE") return <tr key={i.id}><td /><td colSpan={4} className="py-1 text-xs italic text-neutral-600">{i.name}</td></tr>;
+              if (i.kind === "SUBTOTAL") {
+                const v = run;
+                run = 0;
+                return <tr key={i.id} className="border-b border-black"><td colSpan={4} className="py-1 text-right font-semibold">{i.name}</td><td className="text-right font-semibold">{eur(v)}</td></tr>;
+              }
+              run += i.quantity * i.unitPrice;
+              stack.length = i.level;
+              counts.length = i.level + 1;
+              counts[i.level] = (counts[i.level] ?? 0) + 1;
+              if (i.level === 0) counts[0] = ++top;
+              const no = [...stack, String(counts[i.level])].join(".");
+              stack[i.level] = String(counts[i.level]);
+              return (
+                <tr key={i.id} className={`border-b border-neutral-300 align-top ${i.level ? "text-[12px] text-neutral-700" : ""}`}>
+                  <td className="py-1.5">{no}</td>
+                  <td className="py-1.5" style={{ paddingLeft: i.level * 16 }}>{i.name}{i.description && <div className="text-xs text-neutral-600">{i.description}</div>}</td>
+                  <td className="py-1.5 text-right">{i.quantity.toLocaleString("de-DE")} {i.unit}</td>
+                  <td className="py-1.5 text-right">{i.unitPrice ? eur(i.unitPrice) : "inkl."}</td>
+                  <td className="py-1.5 text-right">{i.unitPrice ? eur(i.quantity * i.unitPrice) : ""}</td>
+                </tr>
+              );
+            });
+          })()}
         </tbody>
       </table>
       <div className="ml-auto mt-4 w-64 space-y-1">

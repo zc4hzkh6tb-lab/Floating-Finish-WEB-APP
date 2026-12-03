@@ -109,25 +109,59 @@ export async function createOffer(f: FormData) {
   const id = str(f, "id");
   const s = await getSettings();
   const b = await prisma.bookingRequest.findUniqueOrThrow({ where: { id }, include: { days: true, package: true, addons: { include: { addon: true, days: true } }, ledWall: true } });
-  const items: { name: string; description?: string; quantity: number; unit: string; unitPrice: number }[] = [];
+  const items: { kind?: string; level?: number; name: string; description?: string; quantity: number; unit: string; unitPrice: number }[] = [];
   if (b.package) items.push({ name: `Livestream-Paket ${b.package.name}`, description: b.package.description, quantity: b.days.length || 1, unit: "Tag", unitPrice: b.package.price ?? 0 });
   else items.push({ name: "Individuelles Livestream-Paket", description: "nach Absprache", quantity: b.days.length || 1, unit: "Tag", unitPrice: 0 });
   for (const a of b.addons) {
     const extra = a.addon.isLedWall && b.ledWall ? `${b.ledWall.count} × ${b.ledWall.size}, Lieferung und Aufbau` : (a.addon.description ?? undefined);
     items.push({ name: a.addon.name, description: extra, quantity: (a.days.length || 1) * (a.addon.isLedWall && b.ledWall ? b.ledWall.count : 1), unit: "Tag", unitPrice: a.addon.price ?? 0 });
   }
-  // Gibt es Positionen im Job, werden diese übernommen (Material ohne Preis bleibt intern)
+  // Gibt es Positionen im Job, werden diese mit Gliederung übernommen.
+  // Artikel ohne Preis bleiben intern, außer „zero“ ist gesetzt (dann als „inklusive“). Bundle-Bestandteile stehen in der Beschreibung.
+  const zero = f.get("zero") === "on";
+  type It = { kind: string; level: number; name: string; description?: string; quantity: number; unit: string; unitPrice: number };
   const positions = await prisma.jobPosition.findMany({ where: { bookingId: id }, orderBy: { sortOrder: "asc" } });
-  const priced = positions.filter((p) => POS_KINDS[p.kind as PosKind]?.priced && !(p.kind === "ARTICLE" && p.unitPrice === 0));
-  if (priced.length) {
+  if (positions.some((p) => POS_KINDS[p.kind as PosKind]?.priced)) {
     items.length = 0;
-    for (const p of priced) {
-      const rent = POS_KINDS[p.kind as PosKind].rent && p.days !== 1;
-      items.push({ name: p.name, description: [p.description, rent ? `${p.quantity.toLocaleString("de-DE")} ${p.unit} × ${p.days.toLocaleString("de-DE")} Tage` : ""].filter(Boolean).join(" · ") || undefined, quantity: rent ? p.quantity * p.days : p.quantity, unit: rent ? "Tag" : p.unit, unitPrice: p.unitPrice });
+    const byId = new Map(positions.map((p) => [p.id, p]));
+    const shown = new Set<string>();
+    const lvl = (p: (typeof positions)[number]) => { let n = 0; for (let q = p.parentId ? byId.get(p.parentId) : undefined; q; q = q.parentId ? byId.get(q.parentId) : undefined) if (shown.has(q.id)) n++; return n; };
+    const out: It[] = [];
+    for (const p of positions) {
+      const def = POS_KINDS[p.kind as PosKind];
+      if (!def) continue;
+      if (p.kind === "HEADING") { out.push({ kind: "HEADING", level: 0, name: p.name, quantity: 0, unit: "", unitPrice: 0 }); continue; }
+      if (p.kind === "SUBTOTAL") { out.push({ kind: "SUBTOTAL", level: 0, name: p.name || "Zwischensumme", quantity: 0, unit: "", unitPrice: 0 }); continue; }
+      if (p.kind === "NOTE") { out.push({ kind: "NOTE", level: 0, name: p.description || p.name, quantity: 0, unit: "", unitPrice: 0 }); continue; }
+      if (p.kind === "ARTICLE" && p.unitPrice === 0 && !zero) continue;
+      if (p.bundleChild && !zero) continue;
+      const bundleParts = positions.filter((c) => c.parentId === p.id && c.bundleChild);
+      const rent = def.rent && p.days !== 1;
+      const desc = [
+        p.description,
+        rent ? `${p.quantity.toLocaleString("de-DE")} ${p.unit} × ${p.days.toLocaleString("de-DE")} Tage` : "",
+        bundleParts.length && !zero ? `enthält: ${bundleParts.map((c) => `${c.quantity.toLocaleString("de-DE")}× ${c.name}`).join(", ")}` : "",
+        p.unitPrice === 0 ? "inklusive" : "",
+      ].filter(Boolean).join(" · ");
+      out.push({ kind: "ITEM", level: lvl(p), name: p.name, description: desc || undefined, quantity: rent ? p.quantity * p.days : p.quantity, unit: rent ? "Tag" : p.unit, unitPrice: p.unitPrice });
+      shown.add(p.id);
     }
+    // leere Überschriften (alles darunter intern) weglassen
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].kind === "HEADING" && (!out[i + 1] || out[i + 1].kind === "HEADING" || out[i + 1].kind === "SUBTOTAL")) out.splice(i, 1);
+    items.push(...out);
   }
   const valid = new Date(Date.now() + (parseInt(s.angebot_gueltig_tage, 10) || 30) * 864e5);
-  const o = await prisma.offer.create({
+  // Vorhandenen Entwurf aktualisieren statt neues Angebot anlegen
+  const draftId = opt(f, "offerId");
+  const draft = draftId ? await prisma.offer.findFirst({ where: { id: draftId, bookingId: id, status: "ENTWURF" } }) : null;
+  let o;
+  if (draft) {
+    await prisma.offerItem.deleteMany({ where: { offerId: draft.id } });
+    o = await prisma.offer.update({ where: { id: draft.id }, data: { items: { create: items.map((it, i) => ({ ...it, position: i + 1 })) } } });
+    await log(id, `Angebot A-${o.number} aus Positionen aktualisiert`);
+    redirect(f.get("print") ? `/backoffice/angebote/${o.id}/druck` : `/backoffice/angebote/${o.id}`);
+  }
+  o = await prisma.offer.create({
     data: {
       bookingId: id,
       title: `Angebot Livestream ${b.eventName}`,
@@ -143,7 +177,12 @@ export async function createOffer(f: FormData) {
     await prisma.bookingRequest.update({ where: { id }, data: { status: "ANGEBOT" } });
     await log(id, `Status: ${b.status === "ANFRAGE" ? "Anfrage" : "Schnellanfrage"} → Angebot`);
   }
-  redirect(`/backoffice/angebote/${o.id}`);
+  redirect(f.get("print") ? `/backoffice/angebote/${o.id}/druck` : `/backoffice/angebote/${o.id}`);
+}
+/** Wie createOffer, danach direkt die Druckansicht. */
+export async function printOfferFromPositions(f: FormData) {
+  f.set("print", "1");
+  return createOffer(f);
 }
 export async function saveOffer(f: FormData) {
   await gate("angebote", "job.saveOffer", "Angebot speichern", f);

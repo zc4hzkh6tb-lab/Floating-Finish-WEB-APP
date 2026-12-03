@@ -2,10 +2,10 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { BLOCKS, POS_KINDS, posTotal, type Pos, type PosKind } from "@/lib/positions";
-import { addPositions, deletePositions, importRequest, reorderPositions, updatePosition, type NewPos } from "../../position-actions";
+import { addPositions, deletePositions, importRequest, saveTree, updatePosition, type NewPos } from "../../position-actions";
 
 export type CatalogCat = { id: string; name: string; parentId: string | null };
-export type CatalogArticle = { id: string; number: string | null; name: string; categoryId: string | null; rentalPrice: number | null; unit: string; quantity: number };
+export type CatalogArticle = { id: string; number: string | null; name: string; categoryId: string | null; rentalPrice: number | null; unit: string; quantity: number; isBundle?: boolean };
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 const DRAG = "application/x-ff-pos";
@@ -32,20 +32,59 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
     ? articles.filter((a) => `${a.number ?? ""} ${a.name}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 80)
     : null;
 
-  const insert = (d: DragData, beforeId: string | null) => {
+  // Baumstruktur: Unterpositionen stehen direkt hinter ihrem Elternteil
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const level = (r: Pos) => { let n = 0; for (let p = r.parentId ? byId.get(r.parentId) : undefined; p && n < 10; p = p.parentId ? byId.get(p.parentId) : undefined) n++; return n; };
+  const block = (list: Pos[], id: string) => {
+    const i = list.findIndex((r) => r.id === id);
+    const ids = new Set([id]);
+    let j = i + 1;
+    while (j < list.length && list[j].parentId && ids.has(list[j].parentId!)) { ids.add(list[j].id); j++; }
+    return list.slice(i, j);
+  };
+  const commit = (next: Pos[]) => {
+    setRows(next);
+    run(() => saveTree(bookingId, next.map((r) => ({ id: r.id, parentId: r.parentId }))));
+  };
+  const canParent = (r: Pos) => r.kind !== "SUBTOTAL" && r.kind !== "NOTE";
+  const indent = (r: Pos) => {
+    const i = rows.findIndex((x) => x.id === r.id);
+    for (let k = i - 1; k >= 0; k--) {
+      if (rows[k].id === r.parentId) return; // kein älteres Geschwister
+      if (rows[k].parentId === r.parentId) {
+        if (!canParent(rows[k])) return;
+        commit(rows.map((x) => (x.id === r.id ? { ...x, parentId: rows[k].id } : x)));
+        return;
+      }
+    }
+  };
+  const outdent = (r: Pos) => {
+    if (!r.parentId) return;
+    const parent = byId.get(r.parentId)!;
+    const moving = block(rows, r.id).map((x) => (x.id === r.id ? { ...x, parentId: parent.parentId } : x));
+    const rest = rows.filter((x) => !moving.some((m) => m.id === x.id));
+    const pb = block(rest, parent.id);
+    const at = rest.findIndex((x) => x.id === pb[pb.length - 1].id) + 1;
+    commit([...rest.slice(0, at), ...moving, ...rest.slice(at)]);
+  };
+  const target = selected.size === 1 ? rows.find((r) => selected.has(r.id) && canParent(r)) ?? null : null;
+
+  const insert = (d: DragData, beforeId: string | null, asChild = false) => {
     if (readOnly) return;
     if (d.t === "row") {
       if (d.id === beforeId) return;
-      const moving = rows.find((r) => r.id === d.id)!;
-      const rest = rows.filter((r) => r.id !== d.id);
+      const moving = block(rows, d.id);
+      if (beforeId && moving.some((m) => m.id === beforeId)) return; // nicht in sich selbst
+      const rest = rows.filter((r) => !moving.some((m) => m.id === r.id));
       const idx = beforeId ? rest.findIndex((r) => r.id === beforeId) : rest.length;
-      const next = [...rest.slice(0, idx), moving, ...rest.slice(idx)];
-      setRows(next);
-      run(() => reorderPositions(bookingId, next.map((r) => r.id)));
+      const newParent = beforeId ? (rest[idx]?.parentId ?? null) : null;
+      const moved = moving.map((m) => (m.id === d.id ? { ...m, parentId: newParent } : m));
+      commit([...rest.slice(0, idx), ...moved, ...rest.slice(idx)]);
       return;
     }
     const item: NewPos = d.t === "article" ? { kind: "ARTICLE", articleId: d.id } : { kind: d.kind };
-    run(() => addPositions(bookingId, [item], beforeId));
+    if (asChild && target) run(() => addPositions(bookingId, [item], null, target.id));
+    else run(() => addPositions(bookingId, [item], beforeId));
   };
   const onDrop = (e: React.DragEvent, beforeId: string | null) => {
     e.preventDefault();
@@ -67,6 +106,8 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
   // Summen: Zwischensumme = Summe seit der letzten Zwischensumme
   let pos = 0;
   let running = 0;
+  const numbers = new Map<string, string>();
+  const childCount = new Map<string, number>();
   const view = rows.map((r) => {
     const def = POS_KINDS[r.kind as PosKind] ?? POS_KINDS.RENT_FREE;
     const total = posTotal(r);
@@ -76,12 +117,20 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
       sub = running;
       running = 0;
     }
-    return { r, def, total, sub, no: def.priced ? ++pos : null };
+    let no: string | null = null;
+    if (def.priced) {
+      const pn = r.parentId ? numbers.get(r.parentId) : undefined;
+      if (pn) { const k = (childCount.get(r.parentId!) ?? 0) + 1; childCount.set(r.parentId!, k); no = `${pn}.${k}`; }
+      else no = String(++pos);
+      numbers.set(r.id, no);
+    }
+    return { r, def, total, sub, no, lvl: level(r) };
   });
   const net = rows.reduce((n, r) => n + posTotal(r), 0);
   // Verfügbarkeit: eigener Bedarf je Artikel gegen Bestand minus Bedarf anderer Jobs an denselben Tagen
   const ownNeed = new Map<string, number>();
-  rows.forEach((r) => { if (r.kind === "ARTICLE" && r.articleId && !r.rentIn) ownNeed.set(r.articleId, (ownNeed.get(r.articleId) ?? 0) + r.quantity); });
+  const bundleIds = new Set(articles.filter((a) => a.isBundle).map((a) => a.id));
+  rows.forEach((r) => { if (r.kind === "ARTICLE" && r.articleId && !r.rentIn && !bundleIds.has(r.articleId)) ownNeed.set(r.articleId, (ownNeed.get(r.articleId) ?? 0) + r.quantity); });
   const free = (id: string) => (avail.have[id] ?? 0) - (avail.other[id] ?? 0);
   const missing = [...ownNeed].filter(([id, n]) => n > free(id)).map(([id, n]) => ({ id, n, free: free(id), name: articles.find((a) => a.id === id)?.name ?? "?" }));
 
@@ -117,7 +166,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
     <div
       draggable={!readOnly}
       onDragStart={dragStart({ t: "article", id: a.id })}
-      onDoubleClick={() => insert({ t: "article", id: a.id }, null)}
+      onDoubleClick={() => insert({ t: "article", id: a.id }, null, true)}
       className="group flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 text-xs hover:bg-neutral-800 active:cursor-grabbing"
       style={{ paddingLeft: 22 + depth * 14 }}
       title="In die Positionen ziehen oder doppelklicken"
@@ -125,7 +174,8 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
       <span className="w-10 shrink-0 font-mono text-[10px] text-neutral-500">{a.number}</span>
       <span className="flex-1">{a.name}</span>
       <span className="text-[10px] text-neutral-600">{a.quantity}</span>
-      {!readOnly && <button type="button" onClick={() => insert({ t: "article", id: a.id }, null)} className="rounded px-1 text-amber-400 opacity-0 group-hover:opacity-100">＋</button>}
+      {a.isBundle && <span className="rounded bg-violet-900/60 px-1 text-[9px] text-violet-200">Bundle</span>}
+      {!readOnly && <button type="button" onClick={() => insert({ t: "article", id: a.id }, null, true)} className="rounded px-1 text-amber-400 opacity-0 group-hover:opacity-100">＋</button>}
     </div>
   );
 
@@ -137,7 +187,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
             <div className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Bausteine</div>
             <div className="grid grid-cols-2 gap-1">
               {BLOCKS.map((k) => (
-                <div key={k} draggable onDragStart={dragStart({ t: "block", kind: k })} onDoubleClick={() => insert({ t: "block", kind: k }, null)} className="cursor-grab rounded bg-neutral-800 px-2 py-1 text-xs hover:bg-neutral-700" title="Ziehen oder doppelklicken">
+                <div key={k} draggable onDragStart={dragStart({ t: "block", kind: k })} onDoubleClick={() => insert({ t: "block", kind: k }, null, true)} className="cursor-grab rounded bg-neutral-800 px-2 py-1 text-xs hover:bg-neutral-700" title="Ziehen oder doppelklicken">
                   {POS_KINDS[k].label}
                 </div>
               ))}
@@ -174,6 +224,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
             {selected.size > 0 && (
               <button type="button" onClick={() => { run(() => deletePositions(bookingId, [...selected])); setSelected(new Set()); }} className="btn-ghost !py-1.5 text-sm text-red-300">{selected.size} markierte löschen</button>
             )}
+            {target && <span className="rounded bg-amber-500/15 px-2 py-1 text-xs text-amber-200">Neue Artikel landen unter „{target.name}“ (Doppelklick/＋)</span>}
             <span className="ml-auto text-xs text-neutral-500">{pending ? "speichert …" : `${rows.length} Zeilen`}</span>
           </div>
         )}
@@ -207,7 +258,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
               </tr>
             </thead>
             <tbody>
-              {view.map(({ r, def, total, sub, no }) => {
+              {view.map(({ r, def, total, sub, no, lvl }) => {
                 const num = (k: "quantity" | "days" | "unitPrice", cls = "w-16") => (
                   <input
                     key={`${r.id}${k}${r[k]}`}
@@ -235,6 +286,9 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                     <td className="cursor-grab p-2 text-xs text-neutral-500">{no ?? ""}</td>
                     <td className="p-2 font-mono text-xs text-neutral-400">{r.number ?? ""}</td>
                     <td className="p-1" colSpan={r.kind === "HEADING" || r.kind === "NOTE" ? 7 : r.kind === "SUBTOTAL" ? 6 : 1}>
+                      <div className="group/name flex items-center gap-1" style={{ paddingLeft: lvl * 22 }}>
+                      {lvl > 0 && <span className="text-neutral-600">└</span>}
+                      <div className="min-w-0 flex-1">
                       {r.kind === "NOTE" ? (
                         <textarea key={r.id + r.name} defaultValue={r.name} disabled={readOnly} rows={2} onBlur={(e) => e.target.value !== r.name && patch(r.id, { name: e.target.value })} className="w-full rounded bg-transparent px-1 text-sm italic text-neutral-300 hover:bg-neutral-800 focus:bg-neutral-800 focus:outline-none" />
                       ) : (
@@ -247,13 +301,23 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                         />
                       )}
                       {def.priced && r.kind !== "ARTICLE" && <span className="px-1 text-[10px] uppercase text-neutral-500">{def.short}</span>}
+                      {r.articleId && bundleIds.has(r.articleId) && <span className="px-1 text-[10px] uppercase text-violet-300">Bundle</span>}
+                      {r.bundleChild && <span className="px-1 text-[10px] text-neutral-500">im Bundle enthalten</span>}
+                      </div>
+                      {!readOnly && r.kind !== "SUBTOTAL" && (
+                        <span className="flex shrink-0 gap-0.5 opacity-0 group-hover/name:opacity-100">
+                          {r.parentId && <button type="button" onClick={() => outdent(r)} title="Ausrücken (eine Ebene höher)" className="rounded px-1 text-xs text-neutral-400 hover:bg-neutral-700">←</button>}
+                          <button type="button" onClick={() => indent(r)} title="Einrücken (Unterposition der Zeile darüber)" className="rounded px-1 text-xs text-neutral-400 hover:bg-neutral-700">→</button>
+                        </span>
+                      )}
+                      </div>
                     </td>
                     {def.priced && (
                       <>
                         <td className="p-1 text-right">{num("quantity")}</td>
                         <td className="p-1 text-right text-xs">
                           {r.kind === "ARTICLE" && r.articleId ? (
-                            r.rentIn ? <span className="text-sky-400">Zumiete</span> : (ownNeed.get(r.articleId) ?? 0) > free(r.articleId) ? <span className="font-semibold text-red-400" title="Nicht genug im Bestand">⚠ {free(r.articleId)}</span> : <span className="text-emerald-400">{free(r.articleId)}</span>
+                            bundleIds.has(r.articleId) ? <span className="text-violet-300">Set</span> : r.rentIn ? <span className="text-sky-400">Zumiete</span> : (ownNeed.get(r.articleId) ?? 0) > free(r.articleId) ? <span className="font-semibold text-red-400" title="Nicht genug im Bestand">⚠ {free(r.articleId)}</span> : <span className="text-emerald-400">{free(r.articleId)}</span>
                           ) : <span className="text-neutral-600">–</span>}
                         </td>
                         <td className="p-1"><input key={r.id + r.unit} defaultValue={r.unit} disabled={readOnly} onBlur={(e) => e.target.value !== r.unit && patch(r.id, { unit: e.target.value })} className="w-12 rounded bg-transparent px-1 hover:bg-neutral-800 focus:outline-none" /></td>
@@ -292,7 +356,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
             )}
           </table>
         </div>
-        {!readOnly && <p className="text-xs text-neutral-500">Zeilen per Ziehen umsortieren. Felder direkt anklicken und ändern; gespeichert wird beim Verlassen des Feldes. „Zum.“ markiert Zumietartikel.</p>}
+        {!readOnly && <p className="text-xs text-neutral-500">Zeilen per Ziehen umsortieren (Unterpositionen wandern mit). → macht eine Zeile zur Unterposition der Zeile darüber, ← rückt sie wieder aus. Ist genau eine Zeile markiert, landen per Doppelklick/＋ eingefügte Artikel darunter. Felder direkt anklicken und ändern; gespeichert wird beim Verlassen des Feldes. „Zum.“ markiert Zumietartikel.</p>}
       </div>
     </div>
   );
