@@ -12,7 +12,7 @@ const DRAG = "application/x-ff-pos";
 type DragData = { t: "article"; id: string } | { t: "block"; kind: PosKind } | { t: "row"; id: string };
 
 /** Positionen eines Jobs: links Artikelbaum und Bausteine, rechts die Positionsliste. Ziehen oder Klicken fügt ein. */
-export function PositionsEditor({ bookingId, initial, cats, articles, readOnly }: { bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean }) {
+export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, avail }: { bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean; avail: { have: Record<string, number>; other: Record<string, number> } }) {
   const [rows, setRows] = useState<Pos[]>(initial);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -79,6 +79,11 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly }
     return { r, def, total, sub, no: def.priced ? ++pos : null };
   });
   const net = rows.reduce((n, r) => n + posTotal(r), 0);
+  // Verfügbarkeit: eigener Bedarf je Artikel gegen Bestand minus Bedarf anderer Jobs an denselben Tagen
+  const ownNeed = new Map<string, number>();
+  rows.forEach((r) => { if (r.kind === "ARTICLE" && r.articleId && !r.rentIn) ownNeed.set(r.articleId, (ownNeed.get(r.articleId) ?? 0) + r.quantity); });
+  const free = (id: string) => (avail.have[id] ?? 0) - (avail.other[id] ?? 0);
+  const missing = [...ownNeed].filter(([id, n]) => n > free(id)).map(([id, n]) => ({ id, n, free: free(id), name: articles.find((a) => a.id === id)?.name ?? "?" }));
 
   const Tree = ({ parent, depth }: { parent: string | null; depth: number }) => (
     <>
@@ -172,6 +177,13 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly }
             <span className="ml-auto text-xs text-neutral-500">{pending ? "speichert …" : `${rows.length} Zeilen`}</span>
           </div>
         )}
+        {missing.length > 0 && (
+          <div className="rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
+            <div className="font-semibold text-red-200">⚠ Engpass: {missing.length} Artikel reichen an den VA-Tagen nicht</div>
+            <ul className="mt-1 text-red-100">{missing.map((m) => <li key={m.id}>{m.name}: gebraucht {m.n}, frei {m.free} → {m.n - m.free} fehlen</li>)}</ul>
+            <p className="mt-1 text-xs text-red-200/80">Fehlmengen zumieten: Position als „Zum.“ markieren oder unter „Pläne & Dokumente“ eine Zumietanfrage an einen Lieferanten erstellen.</p>
+          </div>
+        )}
         <div
           className={`overflow-x-auto rounded-xl border ${over === "end" ? "border-amber-500" : "border-neutral-800"}`}
           onDragOver={(e) => { if (!readOnly) { e.preventDefault(); setOver((o) => o ?? "end"); } }}
@@ -186,6 +198,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly }
                 <th className="p-2">Nr.</th>
                 <th className="p-2">Bezeichnung</th>
                 <th className="p-2 text-right">Menge</th>
+                <th className="p-2 text-right" title="Frei an den VA-Tagen (Bestand minus andere Jobs)">frei</th>
                 <th className="p-2">Einh.</th>
                 <th className="p-2 text-right">Tage</th>
                 <th className="p-2 text-right">Einzelpreis</th>
@@ -221,7 +234,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly }
                     </td>
                     <td className="cursor-grab p-2 text-xs text-neutral-500">{no ?? ""}</td>
                     <td className="p-2 font-mono text-xs text-neutral-400">{r.number ?? ""}</td>
-                    <td className="p-1" colSpan={r.kind === "HEADING" || r.kind === "NOTE" ? 6 : r.kind === "SUBTOTAL" ? 5 : 1}>
+                    <td className="p-1" colSpan={r.kind === "HEADING" || r.kind === "NOTE" ? 7 : r.kind === "SUBTOTAL" ? 6 : 1}>
                       {r.kind === "NOTE" ? (
                         <textarea key={r.id + r.name} defaultValue={r.name} disabled={readOnly} rows={2} onBlur={(e) => e.target.value !== r.name && patch(r.id, { name: e.target.value })} className="w-full rounded bg-transparent px-1 text-sm italic text-neutral-300 hover:bg-neutral-800 focus:bg-neutral-800 focus:outline-none" />
                       ) : (
@@ -238,6 +251,11 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly }
                     {def.priced && (
                       <>
                         <td className="p-1 text-right">{num("quantity")}</td>
+                        <td className="p-1 text-right text-xs">
+                          {r.kind === "ARTICLE" && r.articleId ? (
+                            r.rentIn ? <span className="text-sky-400">Zumiete</span> : (ownNeed.get(r.articleId) ?? 0) > free(r.articleId) ? <span className="font-semibold text-red-400" title="Nicht genug im Bestand">⚠ {free(r.articleId)}</span> : <span className="text-emerald-400">{free(r.articleId)}</span>
+                          ) : <span className="text-neutral-600">–</span>}
+                        </td>
                         <td className="p-1"><input key={r.id + r.unit} defaultValue={r.unit} disabled={readOnly} onBlur={(e) => e.target.value !== r.unit && patch(r.id, { unit: e.target.value })} className="w-12 rounded bg-transparent px-1 hover:bg-neutral-800 focus:outline-none" /></td>
                         <td className="p-1 text-right">{def.rent ? num("days", "w-12") : <span className="px-1 text-neutral-600">–</span>}</td>
                         <td className="p-1 text-right">{num("unitPrice", "w-20")}</td>
@@ -257,7 +275,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly }
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="p-10 text-center text-neutral-500">
+                  <td colSpan={11} className="p-10 text-center text-neutral-500">
                     Noch keine Positionen. Klicke auf „Anfrage importieren“ oder ziehe Artikel und Bausteine von links hierher.
                   </td>
                 </tr>
@@ -266,7 +284,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly }
             {rows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-neutral-700 bg-neutral-900">
-                  <td colSpan={8} className="p-2 text-right font-semibold">Summe netto</td>
+                  <td colSpan={9} className="p-2 text-right font-semibold">Summe netto</td>
                   <td className="whitespace-nowrap p-2 text-right font-bold">{eur(net)}</td>
                   <td />
                 </tr>

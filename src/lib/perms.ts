@@ -6,7 +6,7 @@ export const AREAS = [
   ["angebote", "Angebote & Preise", "Angebote erstellen, ändern, versenden"],
   ["plaene", "Plan-Vorlagen & Symbole", "Plan-Vorlagen, Plan-Symbole, Checklisten-Vorlagen"],
   ["material", "Inventar & Anlagen", "Artikel, Geräte, Anlagen, Artikelkategorien"],
-  ["kontakte", "Veranstalter & Locations", "Kundendaten und Veranstaltungsorte"],
+  ["kontakte", "Veranstalter, Locations, Lieferanten", "Kundendaten, Veranstaltungsorte, Zumiet-Partner"],
   ["personal", "Personal & Teams", "Personalakte, Kamerateams, Positionen, Qualifikationen"],
   ["buchungstool", "Buchungstool", "Pakete, Add-ons, Regeln, Serien, Klassen, LED, eigene Fragen"],
   ["auswertungen", "Auswertungen", "Zahlen und Statistiken"],
@@ -44,6 +44,7 @@ export function effectivePerms(role: Role, rolePerms?: unknown): Perms {
 const DATEN: Record<string, Area> = {
   veranstalter: "kontakte",
   locations: "kontakte",
+  lieferanten: "kontakte",
   qualifikationen: "personal",
   fuehrerscheine: "personal",
   positionen: "personal",

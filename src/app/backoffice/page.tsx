@@ -6,6 +6,7 @@ import { STAGES, STATUS_BAR, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
 import { StatusBadge } from "./StatusBadge";
 import { RowLink } from "./RowLink";
 import { Progress, jobSteps } from "./Progress";
+import { stockOverview } from "@/lib/stock";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Jobs" };
@@ -28,7 +29,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     ...(sp.team ? { teamId: sp.team } : {}),
     ...(sp.mine ? { ownerId: sp.mine } : {}),
   };
-  const [all, teams, users] = await Promise.all([
+  const [all, teams, users, stock] = await Promise.all([
     prisma.bookingRequest.findMany({
       where,
       include: {
@@ -48,6 +49,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     }),
     prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.user.findMany({ where: { role: { in: ["ADMIN", "PLANUNG"] }, active: true }, orderBy: { name: "asc" } }),
+    stockOverview(),
   ]);
   const inStage = (b: { status: BookingStatus }, st: readonly string[]) => st.includes(b.status);
   const changed = (b: (typeof all)[number]) => (b.events[0] && b.events[0].createdAt > b.updatedAt ? b.events[0].createdAt : b.updatedAt);
@@ -163,7 +165,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                   ) : (
                     <td className="p-3"><Progress steps={jobSteps(b)} /></td>
                   )}
-                  <td className="p-3"><StatusBadge status={b.status} /></td>
+                  <td className="p-3"><StatusBadge status={b.status} />{stock.shortages.has(b.id) && <div className="mt-1 text-xs font-semibold text-red-400" title={stock.shortages.get(b.id)!.map((x) => `${x.name}: ${x.need}/${x.have}`).join("\n")}>⚠ Engpass</div>}</td>
                 </RowLink>
               );
             })}

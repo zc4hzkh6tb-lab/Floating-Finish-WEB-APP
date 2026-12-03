@@ -45,6 +45,12 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           <L label="Bestand"><input name="quantity" type="number" defaultValue={a.quantity} className="input" /></L>
           <L label="Einheit"><input name="unit" defaultValue={a.unit} className="input" /></L>
           <L label="Gewicht (kg)"><input name="weightKg" type="number" step="0.01" defaultValue={a.weightKg ?? ""} className="input" /></L>
+          <L label="Länge (cm)"><input name="lengthCm" type="number" step="0.1" defaultValue={a.lengthCm ?? ""} className="input" /></L>
+          <L label="Breite (cm)"><input name="widthCm" type="number" step="0.1" defaultValue={a.widthCm ?? ""} className="input" /></L>
+          <L label="Höhe (cm)"><input name="heightCm" type="number" step="0.1" defaultValue={a.heightCm ?? ""} className="input" /></L>
+          <L label={`Volumen${a.lengthCm && a.widthCm && a.heightCm ? "" : " (aus L×B×H)"}`}><div className="input !bg-transparent text-neutral-400">{a.lengthCm && a.widthCm && a.heightCm ? `${((a.lengthCm * a.widthCm * a.heightCm) / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 })} l` : "–"}</div></L>
+          <L label="Leistung (W)"><input name="powerW" type="number" step="1" defaultValue={a.powerW ?? ""} className="input" /></L>
+          <L label="Spannung / Anschluss"><input name="voltage" defaultValue={a.voltage ?? ""} placeholder="230 V Schuko, 400 V CEE …" className="input" /></L>
           <L label="Einkaufspreis (€)"><input name="purchasePrice" type="number" step="0.01" defaultValue={a.purchasePrice ?? ""} className="input" /></L>
           <L label="Mietpreis / Tag (€)"><input name="rentalPrice" type="number" step="0.01" defaultValue={a.rentalPrice ?? ""} className="input" /></L>
           <L label="Verkaufspreis (€)"><input name="salePrice" type="number" step="0.01" defaultValue={a.salePrice ?? ""} className="input" /></L>

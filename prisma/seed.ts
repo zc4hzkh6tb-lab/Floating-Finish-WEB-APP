@@ -399,6 +399,9 @@ async function seedV3() {
       ],
     });
   });
+  await ifEmpty(() => prisma.supplier.count(), async () => {
+    await prisma.supplier.create({ data: { name: "Beispiel Verleih GmbH", contactName: "Max Muster", email: "verleih@example.com", phone: "+49 000 111111", street: "Hallenweg 5", zip: "12345", city: "Musterstadt", country: "Deutschland", services: "Kameras, Objektive, Kabel, LED (Beispiel)" } });
+  });
 }
 
 main().finally(() => prisma.$disconnect());

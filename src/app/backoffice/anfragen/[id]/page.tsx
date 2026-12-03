@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
 import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
 import {
-  addChecklist, createOffer, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
+  addChecklist, createDocument, createOffer, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, setOwnerTeam, updateBasics,
 } from "../../job-actions";
 import { StatusBadge } from "../../StatusBadge";
@@ -16,6 +16,7 @@ import { loadJob, type Job } from "./data";
 import { Card, DayChecks, Hidden, R } from "./ui";
 import { PositionsEditor } from "./PositionsEditor";
 import { categoryTree } from "@/lib/articles";
+import { availabilityFor, stockOverview } from "@/lib/stock";
 
 export const dynamic = "force-dynamic";
 
@@ -58,12 +59,14 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const { id } = await params;
   const { tab: tabParam } = await searchParams;
   const tab = TABS.some(([k]) => k === tabParam) ? tabParam! : "allgemein";
-  const [b, users, teams] = await Promise.all([
+  const [b, users, teams, stock] = await Promise.all([
     loadJob(id),
     prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, orderBy: { name: "asc" } }),
     prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
+    stockOverview(),
   ]);
   if (!b) notFound();
+  const short = stock.shortages.get(b.id) ?? [];
   const stageIdx = PIPELINE.indexOf(b.status);
 
   return (
@@ -121,6 +124,15 @@ export default async function JobPage({ params, searchParams }: { params: Promis
               <button className={main ? "btn-primary !py-1.5 text-sm" : "btn-ghost !py-1.5 text-sm"}>{label}</button>
             </form>
           ))}
+        </div>
+      )}
+
+      {short.length > 0 && (
+        <div className="mt-3 rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
+          <Link href={`/backoffice/anfragen/${b.id}?tab=positionen`} className="font-semibold text-red-200 hover:underline">⚠ Materialengpass bei {short.length} Artikel{short.length > 1 ? "n" : ""}</Link>
+          <ul className="mt-1 text-red-100">
+            {short.map((x) => <li key={x.articleId}>{x.name}: {x.need} gebraucht, {x.have} im Bestand ({new Date(x.date).toLocaleDateString("de-DE", { timeZone: "UTC" })}{x.others.length ? `, auch in Job ${x.others.map((n) => `#${n}`).join(", ")}` : ""})</li>)}
+          </ul>
         </div>
       )}
 
@@ -332,11 +344,12 @@ async function TabAnforderungen({ b }: { b: Job }) {
 }
 
 async function TabPositionen({ b }: { b: Job }) {
-  const [positions, tree, articles, { level }] = await Promise.all([
+  const [positions, tree, articles, { level }, avail] = await Promise.all([
     prisma.jobPosition.findMany({ where: { bookingId: b.id }, orderBy: { sortOrder: "asc" } }),
     categoryTree(),
     prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true } }),
     requireArea("jobs"),
+    availabilityFor(b.id),
   ]);
   return (
     <div className="space-y-4">
@@ -355,6 +368,7 @@ async function TabPositionen({ b }: { b: Job }) {
         cats={tree.flat.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId }))}
         articles={articles}
         readOnly={level === "VIEW"}
+        avail={avail}
       />
     </div>
   );
@@ -449,7 +463,10 @@ async function TabTeam({ b }: { b: Job }) {
 }
 
 async function TabPlaene({ b }: { b: Job }) {
-  const templates = await prisma.plan.findMany({ where: { bookingId: null }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  const [templates, suppliers] = await Promise.all([
+    prisma.plan.findMany({ where: { bookingId: null }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.supplier.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title={`Pläne für ${b.eventName}`}>
@@ -483,6 +500,26 @@ async function TabPlaene({ b }: { b: Job }) {
           <Link href={`/backoffice/anfragen/${b.id}/material`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500"><span>📦 Packliste (aktuell)</span></Link>
         )}
         {b.offers.length + b.documents.length === 0 && b.materials.length === 0 && <p className="text-neutral-500">Noch keine Dokumente.</p>}
+        <div className="mt-4 border-t border-neutral-800 pt-3">
+          <p className="mb-2 text-xs text-neutral-400">Neues Dokument aus dem aktuellen Stand der Positionen. Der Inhalt wird beim Erstellen eingefroren.</p>
+          <div className="flex flex-wrap gap-2">
+            {(["AUFTRAGSBESTAETIGUNG", "LIEFERSCHEIN", "PACKLISTE"] as const).map((t) => (
+              <form key={t} action={createDocument}>
+                <Hidden id={b.id} /><input type="hidden" name="type" value={t} />
+                <button className="btn-ghost !py-1.5 text-sm">＋ {DOC_TYPES[t]}</button>
+              </form>
+            ))}
+          </div>
+          <form action={createDocument} className="mt-2 flex flex-wrap gap-2">
+            <Hidden id={b.id} /><input type="hidden" name="type" value="ZUMIETANFRAGE" />
+            <select name="supplierId" className="input !w-auto flex-1">
+              <option value="">Lieferant wählen …</option>
+              {suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+            <button className="btn-ghost !py-1.5 text-sm">＋ Zumietanfrage</button>
+          </form>
+          {suppliers.length === 0 && <p className="mt-1 text-xs text-neutral-500">Noch keine Lieferanten. <Link href="/backoffice/daten/lieferanten" className="text-amber-400">Lieferanten anlegen</Link></p>}
+        </div>
       </Card>
     </div>
   );

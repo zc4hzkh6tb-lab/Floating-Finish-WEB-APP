@@ -509,6 +509,11 @@ model Article {
   unit            String           @default("Stk")
   storage         String? // Lagerort
   weightKg        Float?
+  lengthCm        Float? // Maße für Volumen auf Packliste/Lieferschein
+  widthCm         Float?
+  heightCm        Float?
+  powerW          Float? // Leistungsaufnahme
+  voltage         String? // z. B. 230 V, 400 V, 12 V
   purchasePrice   Float?
   rentalPrice     Float? // Mietpreis je Tag
   salePrice       Float? // Verkaufspreis
@@ -758,6 +763,26 @@ model Document {
   type      String // AUFTRAGSBESTAETIGUNG | LIEFERSCHEIN | PACKLISTE | ZUMIETANFRAGE | KABELLISTE …
   title     String
   note      String?
+  data       Json? // Stand der Positionen und Jobdaten beim Erstellen
+  supplierId String?
+  supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   createdBy String
   createdAt DateTime       @default(now())
+}
+
+/// Lieferanten / Dienstleister, bei denen wir zumieten.
+model Supplier {
+  id          String     @id @default(cuid())
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  street      String?
+  zip         String?
+  city        String?
+  country     String?
+  services    String? // was man dort bekommt
+  notes       String?
+  active      Boolean    @default(true)
+  documents   Document[]
 }

@@ -20,7 +20,7 @@ const groups: [string, Item[]][] = [
       ["/backoffice/plaene", "Plan-Vorlagen"],
     ],
   ],
-  ["Kontakte", [["/backoffice/daten/veranstalter", "Veranstalter"], ["/backoffice/daten/locations", "Locations"]]],
+  ["Kontakte", [["/backoffice/daten/veranstalter", "Veranstalter"], ["/backoffice/daten/locations", "Locations"], ["/backoffice/daten/lieferanten", "Lieferanten"]]],
   ["Lager & Technik", [["/backoffice/inventar", "Inventar"], ["/backoffice/anlagen", "Anlagen"], ["/backoffice/inventar/kategorien", "Artikelkategorien"]]],
   ["Personal", [["/backoffice/personal", "Personal"], ["/backoffice/teams", "Kamerateams"], ["/backoffice/daten/positionen", "Positionen"], ["/backoffice/daten/qualifikationen", "Qualifikationen"], ["/backoffice/daten/fuehrerscheine", "Führerscheine"], ["/backoffice/daten/checklisten", "Checklisten-Vorlagen"]]],
   [

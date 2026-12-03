@@ -8,11 +8,12 @@ import { createQuickRequest, quickSchema } from "@/lib/quick";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import type { OfferStatus } from "@prisma/client";
+import type { OfferStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { OFFER_STATUS } from "@/lib/labels";
+import { DOC_TYPES, OFFER_STATUS } from "@/lib/labels";
+import { snapshot } from "@/lib/documents";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const opt = (f: FormData, k: string) => str(f, k) || null;
@@ -303,4 +304,20 @@ export async function createInternalRequest(f: FormData) {
   if (!parsed.success) redirect(`/backoffice/schnellanfrage?fehler=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Angaben prüfen")}`);
   const b = await createQuickRequest(parsed.data, "INTERN", user.name, f.get("quick") ? "SCHNELLANFRAGE" : "ANFRAGE");
   redirect(`/backoffice/anfragen/${b.id}`);
+}
+
+/** Dokument (AB, Lieferschein, Packliste, Zumietanfrage) aus dem aktuellen Stand des Jobs erzeugen. */
+export async function createDocument(f: FormData) {
+  await gate("jobs", "job.createDocument", "Dokument erstellen", f);
+  const user = await requireBackoffice();
+  const id = str(f, "id");
+  const type = str(f, "type");
+  if (!DOC_TYPES[type]) return;
+  const supplierId = type === "ZUMIETANFRAGE" ? opt(f, "supplierId") : null;
+  const data = await snapshot(id, type, supplierId);
+  const doc = await prisma.document.create({
+    data: { bookingId: id, type, title: `${DOC_TYPES[type]} ${data.job.eventName}`, note: opt(f, "note"), data: data as unknown as Prisma.InputJsonValue, supplierId, createdBy: user.name },
+  });
+  await log(id, `${DOC_TYPES[type]} D-${doc.number} erstellt${data.supplier ? ` (an ${data.supplier.name})` : ""}`);
+  redirect(`/backoffice/dokumente/${doc.id}`);
 }
