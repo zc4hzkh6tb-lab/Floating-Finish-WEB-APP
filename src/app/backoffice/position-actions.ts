@@ -7,7 +7,7 @@ import { requireBackoffice } from "@/lib/auth";
 import { DUMMY_NUMBER } from "@/lib/articles";
 import { POS_KINDS, type Pos, type PosKind } from "@/lib/positions";
 
-export type NewPos = { kind: string; articleId?: string; name?: string; quantity?: number; unitPrice?: number; description?: string; unit?: string; days?: number };
+export type NewPos = { kind: string; articleId?: string; name?: string; quantity?: number; unitPrice?: number; description?: string; unit?: string; days?: number; includedQty?: number };
 
 async function list(bookingId: string): Promise<Pos[]> {
   revalidatePath(`/backoffice/anfragen/${bookingId}`);
@@ -24,7 +24,7 @@ async function build(bookingId: string, items: NewPos[]) {
     where: { id: { in: items.map((i) => i.articleId).filter(Boolean) as string[] } },
     include: { bundleItems: { orderBy: { sortOrder: "asc" }, include: { article: true } } },
   });
-  type Row = { kind: PosKind; articleId: string | null; number: string | null; name: string; description: string | null; quantity: number; unit: string; days: number; unitPrice: number; bundleChild: boolean; children: Row[] };
+  type Row = { kind: PosKind; articleId: string | null; number: string | null; name: string; description: string | null; quantity: number; unit: string; days: number; unitPrice: number; bundleChild: boolean; includedQty: number; children: Row[] };
   return items
     .map((i): Row | null => {
       const kind = (i.kind in POS_KINDS ? i.kind : "RENT_FREE") as PosKind;
@@ -44,9 +44,10 @@ async function build(bookingId: string, items: NewPos[]) {
         days,
         unitPrice: i.unitPrice ?? (a ? (a.rentalPrice ?? 0) : 0),
         bundleChild: false,
+        includedQty: i.includedQty ?? 0,
         // Bundle: Bestandteile als Unterpositionen (Preis steckt im Bundle)
         children: a?.isBundle
-          ? a.bundleItems.map((bi) => ({ kind: "ARTICLE" as PosKind, articleId: bi.articleId, number: bi.article.number, name: bi.article.name, description: null, quantity: bi.quantity * quantity, unit: bi.article.unit, days, unitPrice: 0, bundleChild: true, children: [] }))
+          ? a.bundleItems.map((bi) => ({ kind: "ARTICLE" as PosKind, articleId: bi.articleId, number: bi.article.number, name: bi.article.name, description: null, quantity: bi.quantity * quantity, unit: bi.article.unit, days, unitPrice: 0, bundleChild: true, includedQty: (i.includedQty ?? 0) * bi.quantity, children: [] }))
           : [],
       };
     })
@@ -105,13 +106,15 @@ export async function addPositions(bookingId: string, items: NewPos[], beforeId:
   return list(bookingId);
 }
 
-export async function updatePosition(bookingId: string, id: string, patch: Partial<Pick<Pos, "name" | "description" | "quantity" | "unit" | "days" | "unitPrice" | "rentIn" | "number">>) {
+export async function updatePosition(bookingId: string, id: string, patch: Partial<Pick<Pos, "name" | "description" | "quantity" | "unit" | "days" | "unitPrice" | "rentIn" | "number" | "discount" | "hidden" | "includedQty">>) {
   await gate("jobs", "position.updatePosition", "Position ändern", bookingId, id, patch);
   await requireBackoffice();
   const data: Record<string, unknown> = {};
   for (const k of ["name", "description", "unit", "number"] as const) if (typeof patch[k] === "string") data[k] = patch[k];
-  for (const k of ["quantity", "days", "unitPrice"] as const) if (typeof patch[k] === "number" && Number.isFinite(patch[k])) data[k] = patch[k];
+  for (const k of ["quantity", "days", "unitPrice", "discount", "includedQty"] as const) if (typeof patch[k] === "number" && Number.isFinite(patch[k])) data[k] = patch[k];
   if (typeof patch.rentIn === "boolean") data.rentIn = patch.rentIn;
+  if (typeof patch.hidden === "boolean") data.hidden = patch.hidden;
+  if (typeof data.discount === "number") data.discount = Math.min(100, Math.max(0, data.discount as number));
   if (typeof data.quantity === "number") {
     // Bundle-Menge geändert: Bestandteile mitziehen
     const old = await prisma.jobPosition.findFirst({ where: { id, bookingId }, include: { children: { where: { bundleChild: true } } } });
@@ -172,8 +175,9 @@ export async function importRequest(bookingId: string) {
   for (const i of b.package?.rig?.items ?? []) mat.set(i.articleId, (mat.get(i.articleId) ?? 0) + i.quantity);
   for (const a of b.addons) for (const i of a.addon.articles) mat.set(i.articleId, (mat.get(i.articleId) ?? 0) + i.quantity);
   if (mat.size) {
-    items.push({ kind: "HEADING", name: "Material (intern, aus Anlage und Add-ons)" });
-    for (const [articleId, quantity] of mat) items.push({ kind: "ARTICLE", articleId, quantity, unitPrice: 0 });
+    // Anlagenmenge ist im Paket enthalten; Preis kommt aus dem Artikel, berechnet wird nur die Mehrmenge
+    items.push({ kind: "HEADING", name: "Material (Anlage und Add-ons)" });
+    for (const [articleId, quantity] of mat) items.push({ kind: "ARTICLE", articleId, quantity, includedQty: quantity });
   }
   const res = await addPositions(bookingId, items, null);
   await log(bookingId, `Anfrage in Positionen importiert (${items.length} Zeilen)`);

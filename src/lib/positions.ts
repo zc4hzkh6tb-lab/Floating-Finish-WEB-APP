@@ -28,5 +28,13 @@ export type Pos = {
   sortOrder: number;
   parentId: string | null;
   bundleChild: boolean;
+  includedQty: number;
+  discount: number;
+  hidden: boolean;
 };
-export const posTotal = (p: Pos) => (POS_KINDS[p.kind as PosKind]?.priced ? p.quantity * p.days * p.unitPrice : 0);
+/** Berechnete Menge: was über die Anlage/das Paket hinausgeht. */
+export const billableQty = (p: Pick<Pos, "quantity" | "includedQty">) => Math.max(0, p.quantity - (p.includedQty || 0));
+/** Summe vor Rabatt (interne, nicht gedruckte Positionen zählen nicht). */
+export const posGross = (p: Pos) => (POS_KINDS[p.kind as PosKind]?.priced && !p.hidden ? billableQty(p) * p.days * p.unitPrice : 0);
+/** Summe nach Rabatt. */
+export const posTotal = (p: Pos) => posGross(p) * (1 - Math.min(100, Math.max(0, p.discount || 0)) / 100);

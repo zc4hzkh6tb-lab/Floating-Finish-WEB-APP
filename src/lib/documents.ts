@@ -20,9 +20,12 @@ export type DocLine = {
   volumeL: number | null; // je Stück
   level?: number; // Unterposition
   bundle?: boolean;
+  hidden?: boolean; // nicht auf Kundendokumente
+  includedQty?: number; // in der Anlage enthalten
+  discount?: number; // Rabatt %
 };
 export type DocData = {
-  job: { number: number; eventName: string; organizer: string; contactName: string; contactEmail: string | null; contactPhone: string | null; location: string; days: string[]; address: string[] };
+  job: { number: number; eventName: string; organizer: string; contactName: string; contactEmail: string | null; contactPhone: string | null; location: string; days: string[]; address: string[]; owner?: string | null; updatedAt?: string | null };
   lines: DocLine[];
   supplier?: { name: string; contactName: string | null; address: string[]; email: string | null; phone: string | null } | null;
 };
@@ -32,7 +35,7 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
   const [b, tree, supplier] = await Promise.all([
     prisma.bookingRequest.findUniqueOrThrow({
       where: { id: bookingId },
-      include: { days: { orderBy: { date: "asc" } }, organizerRef: true, positions: { orderBy: { sortOrder: "asc" }, include: { article: true } } },
+      include: { days: { orderBy: { date: "asc" } }, organizerRef: true, owner: true, positions: { orderBy: { sortOrder: "asc" }, include: { article: true } } },
     }),
     categoryTree(),
     supplierId ? prisma.supplier.findUnique({ where: { id: supplierId } }) : null,
@@ -41,6 +44,8 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
   const byId = new Map(b.positions.map((p) => [p.id, p]));
   const lvl = (p: (typeof b.positions)[number]) => { let n = 0; for (let q = p.parentId ? byId.get(p.parentId) : undefined; q && n < 10; q = q.parentId ? byId.get(q.parentId) : undefined) n++; return n; };
   const catOf = (p: (typeof b.positions)[number]) => (p.article?.categoryId && tree.byId.get(p.article.categoryId)?.path) || (POS_KINDS[p.kind as PosKind]?.label ?? "Sonstiges");
+  const hiddenSet = new Set<string>();
+  for (const p of b.positions) if (p.hidden || (p.parentId && hiddenSet.has(p.parentId))) hiddenSet.add(p.id);
   let lines: DocLine[] = b.positions.map((p) => {
     const parent = p.parentId ? byId.get(p.parentId) : undefined;
     const inBundle = p.bundleChild && parent?.article?.isBundle;
@@ -63,10 +68,24 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
       volumeL: isBundle ? vol(p.article) : inBundle && parent && vol(parent.article) != null ? null : vol(p.article),
       level: lvl(p),
       bundle: isBundle,
+      hidden: hiddenSet.has(p.id),
+      includedQty: p.includedQty,
+      discount: p.discount,
     };
   });
   const physical = (l: DocLine) => l.kind === "ARTICLE" || l.kind === "RENT_FREE";
   if (type === "LIEFERSCHEIN" || type === "PACKLISTE") lines = lines.filter(physical);
+  const priced = (l: DocLine) => !["HEADING", "SUBTOTAL", "NOTE"].includes(l.kind);
+  if (type === "ANFRAGE") lines = lines.filter((l) => !l.hidden);
+  if (type === "AUFTRAGSBESTAETIGUNG" || type === "RECHNUNG") {
+    // Kundendokumente: interne Positionen weg, Anlagenmenge nicht berechnen, Preis-0-Material nur als Info
+    lines = lines
+      .filter((l) => !l.hidden)
+      .map((l) => (priced(l) && l.includedQty ? { ...l, quantity: Math.max(0, l.quantity - l.includedQty), description: [l.description, `Zusatzmaterial (${l.includedQty.toLocaleString("de-DE")} in der Anlage enthalten)`].filter(Boolean).join(" · ") } : l))
+      .filter((l) => !priced(l) || (l.quantity > 0 && (l.unitPrice > 0 || l.kind !== "ARTICLE")));
+    // leere Überschriften entfernen
+    lines = lines.filter((l, i) => l.kind !== "HEADING" || (lines[i + 1] && lines[i + 1].kind !== "HEADING" && lines[i + 1].kind !== "SUBTOTAL"));
+  }
   if (type === "ZUMIETANFRAGE") {
     // markierte Zumiete-Positionen plus Fehlmengen aus dem Bestand
     const short = (await stockOverview()).shortages.get(bookingId) ?? [];
@@ -88,6 +107,8 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
       contactPhone: b.contactPhone,
       location: b.eventLocation,
       days: b.days.map((d) => `${d.date.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" })} ${d.startTime}–${d.endTime}`),
+      owner: b.owner?.name ?? null,
+      updatedAt: b.updatedAt.toISOString(),
       address: org ? [org.name, org.contactName, org.street, [org.zip, org.city].filter(Boolean).join(" "), org.country].filter((x): x is string => !!x) : [b.organizer, b.contactName],
     },
     lines,

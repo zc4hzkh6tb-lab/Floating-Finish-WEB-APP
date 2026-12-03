@@ -600,6 +600,9 @@ model JobPosition {
   parent      JobPosition?   @relation("PosTree", fields: [parentId], references: [id], onDelete: Cascade)
   children    JobPosition[]  @relation("PosTree")
   bundleChild Boolean        @default(false) // automatisch aus einem Bundle entstanden (Menge folgt dem Bundle)
+  includedQty Float          @default(0) // in der Anlage/im Paket enthalten, wird nicht berechnet
+  discount    Float          @default(0) // Rabatt in Prozent (100 = komplett rausrabattiert)
+  hidden      Boolean        @default(false) // nicht auf Kundendokumente drucken
 }
 
 /// Bestandteil eines Bundles (z. B. Kamera-Set = Kamera + Stativ + Kabel).
@@ -735,6 +738,7 @@ model OfferItem {
   quantity    Float   @default(1)
   unit        String  @default("Stk")
   unitPrice   Float   @default(0)
+  discount    Float   @default(0) // Rabatt in Prozent
 }
 
 // ---------- Pläne ----------

@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "OfferItem" ADD COLUMN     "discount" DOUBLE PRECISION NOT NULL DEFAULT 0;

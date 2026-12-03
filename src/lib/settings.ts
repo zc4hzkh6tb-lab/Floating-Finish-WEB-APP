@@ -20,6 +20,9 @@ export const SETTINGS = {
     def: "Für diese Kombination erstellen wir Ihnen ein individuelles Angebot. Bitte füllen Sie trotzdem alle Angaben aus, damit wir gut planen können.",
     long: true,
   },
+  rechnung_zahlungsziel: { label: "Rechnung: Zahlungsziel (Tage)", def: "14", long: false },
+  rechnung_text: { label: "Rechnung: Einleitung", def: "für unsere Leistungen bei der oben genannten Veranstaltung erlauben wir uns, wie folgt zu berechnen:", long: true },
+  briefpapier_url: { label: "Briefpapier: Bild-URL (optional, A4-Hintergrund für alle Dokumente)", def: "", long: false },
   schnellanfrage_text: { label: "Schnellanfrage: Einleitung", def: "Wenig Zeit? Schicken Sie uns die wichtigsten Eckdaten, wir melden uns mit allen Details.", long: true },
 } as const;
 export type SettingKey = keyof typeof SETTINGS;

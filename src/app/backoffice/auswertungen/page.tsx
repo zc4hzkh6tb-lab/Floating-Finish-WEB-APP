@@ -1,7 +1,7 @@
 import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
+import { STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import { Page } from "../ui";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +71,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const series = await prisma.series.findMany({ orderBy: { sortOrder: "asc" } });
   const bs = all.filter((b) => (year === null || yearOf(b) === year) && (!sp.serie || b.series.some((s) => s.series.code === sp.serie)));
 
-  const offerNet = (o: (typeof bs)[number]["offers"][number]) => o.items.reduce((n, i) => n + i.quantity * i.unitPrice, 0);
+  const offerNet = (o: (typeof bs)[number]["offers"][number]) => o.items.reduce((n, i) => n + lineSum(i), 0);
   const accepted = bs.flatMap((b) => b.offers.filter((o) => o.status === "ANGENOMMEN"));
   const open = bs.flatMap((b) => b.offers.filter((o) => o.status === "VERSENDET" || o.status === "ENTWURF"));
   const won = bs.filter((b) => WON.has(b.status));

@@ -247,19 +247,24 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                 <th className="w-6 p-2" />
                 <th className="p-2">Pos</th>
                 <th className="p-2">Nr.</th>
-                <th className="p-2">Bezeichnung</th>
+                <th className="min-w-40 p-2">Bezeichnung</th>
                 <th className="p-2 text-right">Menge</th>
                 <th className="p-2 text-right" title="Frei an den VA-Tagen (Bestand minus andere Jobs)">frei</th>
                 <th className="p-2">Einh.</th>
                 <th className="p-2 text-right">Tage</th>
                 <th className="p-2 text-right">Einzelpreis</th>
+                <th className="p-2 text-right" title="Rabatt in Prozent, 100 = komplett rausrabattiert">Rab.%</th>
                 <th className="p-2 text-right">Gesamt</th>
-                <th className="p-2" title="Zumiete">Zum.</th>
+                <th className="whitespace-nowrap p-2" title="Zumiete / auf Kundendokumente drucken">Zum. 🖨</th>
               </tr>
             </thead>
             <tbody>
               {view.map(({ r, def, total, sub, no, lvl }) => {
-                const num = (k: "quantity" | "days" | "unitPrice", cls = "w-16") => (
+                const printBox = (
+                    <input type="checkbox" checked={!r.hidden} disabled={readOnly} onChange={(e) => patch(r.id, { hidden: !e.target.checked })} title={r.hidden ? "Wird nicht gedruckt (intern)" : "Wird auf Angebot/AB/Rechnung gedruckt"} className="accent-amber-500" />
+                );
+                const printCell = <td className="whitespace-nowrap p-2 text-right">{printBox}</td>;
+                const num = (k: "quantity" | "days" | "unitPrice" | "discount", cls = "w-16") => (
                   <input
                     key={`${r.id}${k}${r[k]}`}
                     defaultValue={String(r[k]).replace(".", ",")}
@@ -278,14 +283,14 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                     onDragStart={dragStart({ t: "row", id: r.id })}
                     onDragOver={(e) => { if (!readOnly) { e.preventDefault(); e.stopPropagation(); setOver(r.id); } }}
                     onDrop={(e) => onDrop(e, r.id)}
-                    className={`border-t ${over === r.id ? "border-t-2 border-t-amber-500" : "border-neutral-800"} ${r.kind === "HEADING" ? "bg-neutral-900" : ""} ${r.kind === "SUBTOTAL" ? "bg-neutral-900/60" : ""} ${selected.has(r.id) ? "bg-amber-500/10" : ""}`}
+                    className={`border-t ${over === r.id ? "border-t-2 border-t-amber-500" : "border-neutral-800"} ${r.kind === "HEADING" ? "bg-neutral-900" : ""} ${r.kind === "SUBTOTAL" ? "bg-neutral-900/60" : ""} ${selected.has(r.id) ? "bg-amber-500/10" : ""} ${r.hidden ? "opacity-50" : ""}`}
                   >
                     <td className="p-1 text-center">
                       {!readOnly && <input type="checkbox" checked={selected.has(r.id)} onChange={(e) => setSelected((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} className="accent-amber-500" />}
                     </td>
                     <td className="cursor-grab p-2 text-xs text-neutral-500">{no ?? ""}</td>
                     <td className="p-2 font-mono text-xs text-neutral-400">{r.number ?? ""}</td>
-                    <td className="p-1" colSpan={r.kind === "HEADING" || r.kind === "NOTE" ? 7 : r.kind === "SUBTOTAL" ? 6 : 1}>
+                    <td className="p-1" colSpan={r.kind === "HEADING" || r.kind === "NOTE" ? 8 : r.kind === "SUBTOTAL" ? 7 : 1}>
                       <div className="group/name flex items-center gap-1" style={{ paddingLeft: lvl * 22 }}>
                       {lvl > 0 && <span className="text-neutral-600">└</span>}
                       <div className="min-w-0 flex-1">
@@ -314,7 +319,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                     </td>
                     {def.priced && (
                       <>
-                        <td className="p-1 text-right">{num("quantity")}</td>
+                        <td className="p-1 text-right">{num("quantity")}{r.includedQty > 0 && <div className="px-1 text-[10px] leading-tight text-teal-400" title="Diese Menge steckt in der Anlage/im Paket und wird nicht berechnet">{r.includedQty.toLocaleString("de-DE")} in Anlage{r.quantity > r.includedQty ? ` +${(r.quantity - r.includedQty).toLocaleString("de-DE")} Zusatz` : ""}</div>}</td>
                         <td className="p-1 text-right text-xs">
                           {r.kind === "ARTICLE" && r.articleId ? (
                             bundleIds.has(r.articleId) ? <span className="text-violet-300">Set</span> : r.rentIn ? <span className="text-sky-400">Zumiete</span> : (ownNeed.get(r.articleId) ?? 0) > free(r.articleId) ? <span className="font-semibold text-red-400" title="Nicht genug im Bestand">⚠ {free(r.articleId)}</span> : <span className="text-emerald-400">{free(r.articleId)}</span>
@@ -322,24 +327,25 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                         </td>
                         <td className="p-1"><input key={r.id + r.unit} defaultValue={r.unit} disabled={readOnly} onBlur={(e) => e.target.value !== r.unit && patch(r.id, { unit: e.target.value })} className="w-12 rounded bg-transparent px-1 hover:bg-neutral-800 focus:outline-none" /></td>
                         <td className="p-1 text-right">{def.rent ? num("days", "w-12") : <span className="px-1 text-neutral-600">–</span>}</td>
-                        <td className="p-1 text-right">{num("unitPrice", "w-20")}</td>
-                        <td className="whitespace-nowrap p-2 text-right">{eur(total)}</td>
-                        <td className="p-2 text-center"><input type="checkbox" checked={r.rentIn} disabled={readOnly} onChange={(e) => patch(r.id, { rentIn: e.target.checked })} title="Zumietartikel" className="accent-sky-500" /></td>
+                        <td className="p-1 text-right">{num("unitPrice", "w-16")}</td>
+                        <td className="p-1 text-right">{num("discount", "w-9")}</td>
+                        <td className="whitespace-nowrap p-2 text-right">{r.hidden ? <span className="text-xs text-neutral-500">intern</span> : r.discount >= 100 ? <span className="text-xs text-neutral-500">rabattiert</span> : r.includedQty > 0 && r.quantity <= r.includedQty ? <span className="text-xs text-teal-400">in Anlage</span> : eur(total)}</td>
+                        <td className="whitespace-nowrap p-2 text-center"><input type="checkbox" checked={r.rentIn} disabled={readOnly} onChange={(e) => patch(r.id, { rentIn: e.target.checked })} title="Zumietartikel" className="accent-sky-500" /> {printBox}</td>
                       </>
                     )}
                     {r.kind === "SUBTOTAL" && (
                       <>
                         <td className="whitespace-nowrap p-2 text-right font-semibold">{eur(sub ?? 0)}</td>
-                        <td />
+                        {printCell}
                       </>
                     )}
-                    {(r.kind === "HEADING" || r.kind === "NOTE") && <td />}
+                    {(r.kind === "HEADING" || r.kind === "NOTE") && printCell}
                   </tr>
                 );
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="p-10 text-center text-neutral-500">
+                  <td colSpan={12} className="p-10 text-center text-neutral-500">
                     Noch keine Positionen. Klicke auf „Anfrage importieren“ oder ziehe Artikel und Bausteine von links hierher.
                   </td>
                 </tr>
@@ -348,7 +354,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
             {rows.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-neutral-700 bg-neutral-900">
-                  <td colSpan={9} className="p-2 text-right font-semibold">Summe netto</td>
+                  <td colSpan={10} className="p-2 text-right font-semibold">Summe netto</td>
                   <td className="whitespace-nowrap p-2 text-right font-bold">{eur(net)}</td>
                   <td />
                 </tr>
@@ -356,7 +362,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
             )}
           </table>
         </div>
-        {!readOnly && <p className="text-xs text-neutral-500">Zeilen per Ziehen umsortieren (Unterpositionen wandern mit). → macht eine Zeile zur Unterposition der Zeile darüber, ← rückt sie wieder aus. Ist genau eine Zeile markiert, landen per Doppelklick/＋ eingefügte Artikel darunter. Felder direkt anklicken und ändern; gespeichert wird beim Verlassen des Feldes. „Zum.“ markiert Zumietartikel.</p>}
+        {!readOnly && <p className="text-xs text-neutral-500">Zeilen per Ziehen umsortieren (Unterpositionen wandern mit). → macht eine Zeile zur Unterposition der Zeile darüber, ← rückt sie wieder aus. Ist genau eine Zeile markiert, landen per Doppelklick/＋ eingefügte Artikel darunter. Felder direkt anklicken und ändern; gespeichert wird beim Verlassen des Feldes. „Zum.“ markiert Zumietartikel. „Rab. %“ rabattiert (100 = kostenlos, steht so auf dem Angebot). Ohne Haken bei „Druck“ bleibt eine Position intern. Material aus der Anlage zählt bis zur Anlagenmenge nicht, nur die Mehrmenge wird berechnet.</p>}
       </div>
     </div>
   );

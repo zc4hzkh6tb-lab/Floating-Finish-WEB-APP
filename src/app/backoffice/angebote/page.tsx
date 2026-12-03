@@ -1,7 +1,7 @@
 import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { OFFER_STATUS, eur } from "@/lib/labels";
+import { OFFER_STATUS, eur, lineSum } from "@/lib/labels";
 import { Page } from "../ui";
 import { RowLink } from "../RowLink";
 import { StatusBadge } from "../StatusBadge";
@@ -27,7 +27,7 @@ export default async function AngebotePage() {
                 <td className="p-2">{o.booking.days[0]?.date.toLocaleDateString("de-DE", { timeZone: "UTC" }) ?? "–"}</td>
                 <td className="p-2">{o.createdAt.toLocaleDateString("de-DE")}<div className="text-xs text-neutral-500">{o.title}</div></td>
                 <td className="p-2 text-neutral-300">{o.booking.owner?.name ?? "–"}</td>
-                <td className="p-2 text-right">{eur(o.items.reduce((n, i) => n + i.quantity * i.unitPrice, 0))}</td>
+                <td className="p-2 text-right">{eur(o.items.reduce((n, i) => n + lineSum(i), 0))}</td>
                 <td className="p-2"><span className={`rounded px-2 py-0.5 text-xs ${STYLE[o.status]}`}>{OFFER_STATUS[o.status]}</span></td>
                 <td className="p-2"><StatusBadge status={o.booking.status} /></td>
               </RowLink>

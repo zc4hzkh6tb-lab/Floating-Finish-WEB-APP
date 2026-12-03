@@ -56,10 +56,16 @@ export const STAGES = [
 ] as const;
 
 export const DOC_TYPES: Record<string, string> = {
+  ANFRAGE: "Anfrage",
   AUFTRAGSBESTAETIGUNG: "Auftragsbestätigung",
   LIEFERSCHEIN: "Lieferschein",
   PACKLISTE: "Packliste",
   ZUMIETANFRAGE: "Zumietanfrage",
   KABELLISTE: "Kabelliste",
   ABSCHNITTSLISTE: "Abschnitts-Packliste",
+  RECHNUNG: "Rechnung",
 };
+/** Dokumente mit Preisen (gehen an den Kunden). */
+export const PRICED_DOCS = new Set(["AUFTRAGSBESTAETIGUNG", "RECHNUNG"]);
+/** Summe einer Angebots-/Dokumentzeile nach Rabatt. */
+export const lineSum = (i: { quantity: number; unitPrice: number; discount?: number | null; days?: number }) => i.quantity * (i.days ?? 1) * i.unitPrice * (1 - Math.min(100, Math.max(0, i.discount ?? 0)) / 100);

@@ -2,7 +2,7 @@ import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import type { BookingStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { STAGES, STATUS_BAR, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
+import { STAGES, STATUS_BAR, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import { StatusBadge } from "./StatusBadge";
 import { RowLink } from "./RowLink";
 import { Progress, jobSteps } from "./Progress";
@@ -155,7 +155,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                     <td className="p-3"><div className="flex flex-wrap gap-1">{b.series.map((s) => <span key={s.seriesId} className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: s.series.color }}>{s.series.code}</span>)}</div></td>
                   )}
                   {controlling ? (
-                    <td className="whitespace-nowrap p-3">{offer ? eur(offer.items.reduce((n, i) => n + i.quantity * i.unitPrice, 0)) : <span className="text-neutral-600">–</span>}</td>
+                    <td className="whitespace-nowrap p-3">{offer ? eur(offer.items.reduce((n, i) => n + lineSum(i), 0)) : <span className="text-neutral-600">–</span>}</td>
                   ) : (
                     <td className="p-3">{b.package?.name ?? (b.customOffer ? <span className="text-sky-300">individuell</span> : "–")}</td>
                   )}

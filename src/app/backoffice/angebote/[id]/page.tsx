@@ -2,7 +2,7 @@ import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { OFFER_STATUS, eur } from "@/lib/labels";
+import { OFFER_STATUS, eur, lineSum } from "@/lib/labels";
 import { deleteOffer, deleteOfferItem, saveOffer, saveOfferItem, setOfferStatus } from "../../job-actions";
 import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
@@ -13,7 +13,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const o = await prisma.offer.findUnique({ where: { id }, include: { items: { orderBy: { position: "asc" } }, booking: true } });
   if (!o) notFound();
-  const net = o.items.reduce((n, i) => n + i.quantity * i.unitPrice, 0);
+  const net = o.items.reduce((n, i) => n + lineSum(i), 0);
   const vat = (net * o.vatRate) / 100;
   const hid = <input type="hidden" name="offerId" value={o.id} />;
   return (
@@ -50,7 +50,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
       {o.items.map((i) => (
         <Card key={i.id}>
           <div className="flex flex-wrap items-end gap-2">
-            <form action={saveOfferItem} className="grid flex-1 gap-2 sm:grid-cols-[50px_2fr_70px_70px_100px_100px_auto]">
+            <form action={saveOfferItem} className="grid flex-1 gap-2 sm:grid-cols-[50px_2fr_70px_70px_100px_70px_100px_auto]">
               {hid}
               <input type="hidden" name="itemId" value={i.id} />
               <L label="Pos."><input name="position" type="number" defaultValue={i.position} className="input" /></L>
@@ -58,9 +58,10 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
               <L label="Menge"><input name="quantity" type="number" step="0.5" defaultValue={i.quantity} className="input" /></L>
               <L label="Einheit"><input name="unit" defaultValue={i.unit} className="input" /></L>
               <L label="Einzelpreis"><input name="unitPrice" type="number" step="0.01" defaultValue={i.unitPrice} className="input" /></L>
-              <div className="pb-2 text-right text-sm"><div className="text-xs text-neutral-500">Gesamt</div>{eur(i.quantity * i.unitPrice)}</div>
+              <L label="Rab. %"><input name="discount" type="number" step="1" min="0" max="100" defaultValue={i.discount} className="input" /></L>
+              <div className="pb-2 text-right text-sm"><div className="text-xs text-neutral-500">Gesamt</div>{eur(lineSum(i))}</div>
               <div className="flex items-end"><SaveButton label="✓" /></div>
-              <L label="Beschreibung" className="sm:col-span-7"><input name="description" defaultValue={i.description ?? ""} className="input" /></L>
+              <L label="Beschreibung" className="sm:col-span-8"><input name="description" defaultValue={i.description ?? ""} className="input" /></L>
             </form>
             <form action={deleteOfferItem}>{hid}<input type="hidden" name="itemId" value={i.id} /><button className="btn-ghost text-red-400">×</button></form>
           </div>

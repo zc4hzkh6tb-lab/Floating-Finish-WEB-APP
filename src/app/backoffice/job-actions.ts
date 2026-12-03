@@ -1,6 +1,6 @@
 "use server";
 
-import { POS_KINDS, type PosKind } from "@/lib/positions";
+import { POS_KINDS, billableQty, type PosKind } from "@/lib/positions";
 
 import { gate } from "@/lib/gate";
 
@@ -109,7 +109,7 @@ export async function createOffer(f: FormData) {
   const id = str(f, "id");
   const s = await getSettings();
   const b = await prisma.bookingRequest.findUniqueOrThrow({ where: { id }, include: { days: true, package: true, addons: { include: { addon: true, days: true } }, ledWall: true } });
-  const items: { kind?: string; level?: number; name: string; description?: string; quantity: number; unit: string; unitPrice: number }[] = [];
+  const items: { kind?: string; level?: number; name: string; description?: string; quantity: number; unit: string; unitPrice: number; discount?: number }[] = [];
   if (b.package) items.push({ name: `Livestream-Paket ${b.package.name}`, description: b.package.description, quantity: b.days.length || 1, unit: "Tag", unitPrice: b.package.price ?? 0 });
   else items.push({ name: "Individuelles Livestream-Paket", description: "nach Absprache", quantity: b.days.length || 1, unit: "Tag", unitPrice: 0 });
   for (const a of b.addons) {
@@ -119,7 +119,7 @@ export async function createOffer(f: FormData) {
   // Gibt es Positionen im Job, werden diese mit Gliederung übernommen.
   // Artikel ohne Preis bleiben intern, außer „zero“ ist gesetzt (dann als „inklusive“). Bundle-Bestandteile stehen in der Beschreibung.
   const zero = f.get("zero") === "on";
-  type It = { kind: string; level: number; name: string; description?: string; quantity: number; unit: string; unitPrice: number };
+  type It = { kind: string; level: number; name: string; description?: string; quantity: number; unit: string; unitPrice: number; discount?: number };
   const positions = await prisma.jobPosition.findMany({ where: { bookingId: id }, orderBy: { sortOrder: "asc" } });
   if (positions.some((p) => POS_KINDS[p.kind as PosKind]?.priced)) {
     items.length = 0;
@@ -127,23 +127,32 @@ export async function createOffer(f: FormData) {
     const shown = new Set<string>();
     const lvl = (p: (typeof positions)[number]) => { let n = 0; for (let q = p.parentId ? byId.get(p.parentId) : undefined; q; q = q.parentId ? byId.get(q.parentId) : undefined) if (shown.has(q.id)) n++; return n; };
     const out: It[] = [];
+    // „nicht drucken“ gilt auch für alle Unterpositionen
+    const hidden = new Set<string>();
+    for (const p of positions) if (p.hidden || (p.parentId && hidden.has(p.parentId))) hidden.add(p.id);
     for (const p of positions) {
       const def = POS_KINDS[p.kind as PosKind];
-      if (!def) continue;
+      if (!def || hidden.has(p.id)) continue;
       if (p.kind === "HEADING") { out.push({ kind: "HEADING", level: 0, name: p.name, quantity: 0, unit: "", unitPrice: 0 }); continue; }
       if (p.kind === "SUBTOTAL") { out.push({ kind: "SUBTOTAL", level: 0, name: p.name || "Zwischensumme", quantity: 0, unit: "", unitPrice: 0 }); continue; }
       if (p.kind === "NOTE") { out.push({ kind: "NOTE", level: 0, name: p.description || p.name, quantity: 0, unit: "", unitPrice: 0 }); continue; }
+      const qty = billableQty(p);
+      const inRig = p.includedQty > 0;
+      // komplett in der Anlage enthalten: nicht berechnen
+      if (inRig && qty === 0 && !zero) continue;
       if (p.kind === "ARTICLE" && p.unitPrice === 0 && !zero) continue;
       if (p.bundleChild && !zero) continue;
       const bundleParts = positions.filter((c) => c.parentId === p.id && c.bundleChild);
       const rent = def.rent && p.days !== 1;
       const desc = [
         p.description,
-        rent ? `${p.quantity.toLocaleString("de-DE")} ${p.unit} × ${p.days.toLocaleString("de-DE")} Tage` : "",
+        rent ? `${(inRig && qty === 0 ? p.quantity : qty).toLocaleString("de-DE")} ${p.unit} × ${p.days.toLocaleString("de-DE")} Tage` : "",
         bundleParts.length && !zero ? `enthält: ${bundleParts.map((c) => `${c.quantity.toLocaleString("de-DE")}× ${c.name}`).join(", ")}` : "",
-        p.unitPrice === 0 ? "inklusive" : "",
+        inRig && qty > 0 ? `Zusatzmaterial (${p.includedQty.toLocaleString("de-DE")} in der Anlage enthalten)` : "",
+        inRig && qty === 0 ? "in der Anlage enthalten" : p.unitPrice === 0 ? "inklusive" : "",
       ].filter(Boolean).join(" · ");
-      out.push({ kind: "ITEM", level: lvl(p), name: p.name, description: desc || undefined, quantity: rent ? p.quantity * p.days : p.quantity, unit: rent ? "Tag" : p.unit, unitPrice: p.unitPrice });
+      const shownQty = inRig && qty === 0 ? p.quantity : qty;
+      out.push({ kind: "ITEM", level: lvl(p), name: p.name, description: desc || undefined, quantity: rent ? shownQty * p.days : shownQty, unit: rent ? "Tag" : p.unit, unitPrice: inRig && qty === 0 ? 0 : p.unitPrice, discount: p.discount });
       shown.add(p.id);
     }
     // leere Überschriften (alles darunter intern) weglassen
@@ -209,7 +218,7 @@ export async function saveOfferItem(f: FormData) {
   await gate("angebote", "job.saveOfferItem", "Angebotsposition speichern", f);
   await requireBackoffice();
   const offerId = str(f, "offerId");
-  const data = { name: str(f, "name"), description: opt(f, "description"), quantity: num(f, "quantity", 1), unit: str(f, "unit") || "Stk", unitPrice: num(f, "unitPrice"), position: Math.round(num(f, "position", 99)) };
+  const data = { name: str(f, "name"), description: opt(f, "description"), quantity: num(f, "quantity", 1), unit: str(f, "unit") || "Stk", unitPrice: num(f, "unitPrice"), discount: Math.min(100, Math.max(0, num(f, "discount"))), position: Math.round(num(f, "position", 99)) };
   if (!data.name) return;
   const itemId = str(f, "itemId");
   if (itemId) await prisma.offerItem.update({ where: { id: itemId }, data });

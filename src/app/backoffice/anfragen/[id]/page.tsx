@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { BookingStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
-import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay } from "@/lib/labels";
+import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import {
   addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, printOfferFromPositions, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, saveTime, deleteTime, setOwnerTeam, updateBasics,
@@ -380,26 +380,6 @@ async function TabPositionen({ b }: { b: Job }) {
   ]);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        {(() => {
-          const draft = b.offers.find((o) => o.status === "ENTWURF");
-          return (
-            <form action={createOffer} className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-700/60 bg-amber-500/5 px-2 py-1">
-              <Hidden id={b.id} />
-              {draft && <input type="hidden" name="offerId" value={draft.id} />}
-              <button formAction={printOfferFromPositions} className="btn-primary !py-1.5">🖨 Angebot drucken</button>
-              <button className="btn-ghost !py-1.5">{draft ? `Entwurf A-${draft.number} aktualisieren` : "＋ Angebot aus Positionen"}</button>
-              <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="Artikel ohne Preis als „inklusive“ mit aufs Angebot"><input type="checkbox" name="zero" className="size-4 accent-amber-500" />auch Positionen ohne Preis</label>
-            </form>
-          );
-        })()}
-        <Link href={`/backoffice/anfragen/${b.id}/material`} className="btn-ghost !py-1.5">Packliste drucken</Link>
-        {b.offers.map((o) => (
-          <Link key={o.id} href={`/backoffice/angebote/${o.id}`} className="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:border-amber-500">
-            A-{o.number} · {eur(o.items.reduce((n, i) => n + i.quantity * i.unitPrice, 0))} · {OFFER_STATUS[o.status]}
-          </Link>
-        ))}
-      </div>
       <PositionsEditor
         bookingId={b.id}
         initial={positions}
@@ -408,7 +388,54 @@ async function TabPositionen({ b }: { b: Job }) {
         readOnly={level === "VIEW"}
         avail={avail}
       />
+      <DocPanel b={b} />
     </div>
+  );
+}
+
+/** Unten auf der Positionen-Seite: alle Standarddokumente aus dem aktuellen Stand erstellen und drucken. */
+function DocPanel({ b }: { b: Job }) {
+  const draft = b.offers.find((o) => o.status === "ENTWURF");
+  const docBtn = (t: string, icon: string) => (
+    <form key={t} action={createDocument}>
+      <Hidden id={b.id} /><input type="hidden" name="type" value={t} />
+      <button className="btn-ghost !py-1.5 text-sm">{icon} {DOC_TYPES[t]}</button>
+    </form>
+  );
+  return (
+    <Card title="Dokumente erstellen und drucken">
+      <p className="mb-3 text-xs text-neutral-400">Aus dem aktuellen Stand der Positionen. Positionen ohne Haken bei „Druck“ bleiben intern, Anlagenmaterial wird nur mit der Mehrmenge berechnet. Auf jedem Dokument lässt sich der Projektkopf ein- und ausblenden.</p>
+      <form action={createOffer} className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-700/60 bg-amber-500/5 p-2">
+        <Hidden id={b.id} />
+        {draft && <input type="hidden" name="offerId" value={draft.id} />}
+        <span className="mr-1 text-sm font-semibold">Angebot</span>
+        <button formAction={printOfferFromPositions} className="btn-primary !py-1.5">🖨 Angebot drucken</button>
+        <button className="btn-ghost !py-1.5">{draft ? `Entwurf A-${draft.number} aktualisieren` : "＋ Angebot anlegen"}</button>
+        <label className="flex items-center gap-1.5 text-xs text-neutral-300" title="Artikel ohne Preis und Anlagenmaterial als „inklusive“ mit aufs Angebot"><input type="checkbox" name="zero" className="size-4 accent-amber-500" />auch Positionen ohne Preis</label>
+      </form>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {docBtn("ANFRAGE", "📝")}
+        {docBtn("AUFTRAGSBESTAETIGUNG", "✅")}
+        {docBtn("LIEFERSCHEIN", "🚚")}
+        {docBtn("PACKLISTE", "📦")}
+        {docBtn("RECHNUNG", "💶")}
+        <Link href={`/backoffice/anfragen/${b.id}/material`} className="btn-ghost !py-1.5 text-sm">📋 Packliste (live, abhaken)</Link>
+      </div>
+      {(b.offers.length > 0 || b.documents.length > 0) && (
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-neutral-800 pt-3">
+          {b.offers.map((o) => (
+            <Link key={o.id} href={`/backoffice/angebote/${o.id}/druck`} className="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:border-amber-500">
+              Angebot A-{o.number} · {eur(o.items.reduce((n, i) => n + lineSum(i), 0))} · {OFFER_STATUS[o.status]}
+            </Link>
+          ))}
+          {b.documents.map((d) => (
+            <Link key={d.id} href={`/backoffice/dokumente/${d.id}`} className="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:border-amber-500">
+              {DOC_TYPES[d.type] ?? d.type} {d.type === "RECHNUNG" ? "R" : "D"}-{d.number} · {d.createdAt.toLocaleDateString("de-DE")}
+            </Link>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -562,7 +589,7 @@ async function TabPlaene({ b }: { b: Job }) {
         <div className="mt-4 border-t border-neutral-800 pt-3">
           <p className="mb-2 text-xs text-neutral-400">Neues Dokument aus dem aktuellen Stand der Positionen. Der Inhalt wird beim Erstellen eingefroren.</p>
           <div className="flex flex-wrap gap-2">
-            {(["AUFTRAGSBESTAETIGUNG", "LIEFERSCHEIN", "PACKLISTE"] as const).map((t) => (
+            {(["ANFRAGE", "AUFTRAGSBESTAETIGUNG", "LIEFERSCHEIN", "PACKLISTE", "RECHNUNG"] as const).map((t) => (
               <form key={t} action={createDocument}>
                 <Hidden id={b.id} /><input type="hidden" name="type" value={t} />
                 <button className="btn-ghost !py-1.5 text-sm">＋ {DOC_TYPES[t]}</button>

@@ -459,6 +459,10 @@ async function seedV3() {
     const parts = [cam, tripod, sdi].filter((x): x is NonNullable<typeof x> => !!x);
     await prisma.bundleItem.createMany({ data: parts.map((a, i) => ({ bundleId: b.id, articleId: a.id, quantity: 1, sortOrder: i })) });
   });
+  await once("seed_v12_preis_beispiel", async () => {
+    // Beispielpreis, damit Zusatzmaterial über die Anlage hinaus berechnet wird
+    await prisma.article.updateMany({ where: { name: "PTZ-Kamera (Beispiel)", rentalPrice: null }, data: { rentalPrice: 60 } });
+  });
 }
 
 main().finally(() => prisma.$disconnect());
