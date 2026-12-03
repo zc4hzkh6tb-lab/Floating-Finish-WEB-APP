@@ -847,3 +847,14 @@ model Supplier {
   active      Boolean    @default(true)
   documents   Document[]
 }
+
+/// Selbst zusammengestelltes Dispo-Board (z. B. "Kameras"): Artikel und/oder ganze Kategorien.
+model DispoBoard {
+  id          String   @id @default(cuid())
+  name        String
+  ownerId     String? // null = für alle sichtbar
+  articleIds  String[]
+  categoryIds String[]
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+}

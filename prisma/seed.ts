@@ -434,6 +434,10 @@ async function seedV3() {
     ] });
     if (nttm) await prisma.seriesEvent.createMany({ data: [{ seriesId: nttm.id, name: "NTTM Lauf (Beispiel)", date: d(8, 21), place: "Beispielort C (Beispiel)" }] });
   });
+  await once("seed_v9_dispo", async () => {
+    const cats = await prisma.articleCategory.findMany({ where: { name: { in: ["Kameras", "Kabel"] }, parentId: null } });
+    for (const c of cats) await prisma.dispoBoard.create({ data: { name: c.name, categoryIds: [c.id], sortOrder: c.name === "Kameras" ? 0 : 1 } });
+  });
 }
 
 main().finally(() => prisma.$disconnect());

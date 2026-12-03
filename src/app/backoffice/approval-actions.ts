@@ -10,6 +10,7 @@ import * as entity from "./entity-actions";
 import * as job from "./job-actions";
 import * as veranstalter from "./veranstalter/actions";
 import * as termine from "./termine/actions";
+import * as dispo from "./dispo/actions";
 import * as lager from "./lager-actions";
 import * as personal from "./personal/actions";
 import * as plaene from "./plaene/actions";
@@ -17,7 +18,7 @@ import * as system from "./system-actions";
 import * as position from "./position-actions";
 
 type Fn = (...a: unknown[]) => Promise<unknown>;
-const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position, veranstalter, termine };
+const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position, veranstalter, termine, dispo };
 
 export async function approveChange(f: FormData) {
   const admin = await requireAdmin();

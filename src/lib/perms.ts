@@ -70,6 +70,7 @@ export function areaForPath(path: string): Area | "system" | null {
     veranstalter: "kontakte",
     dokumente: "jobs",
     karte: "jobs",
+    dispo: "material",
     termine: "jobs",
     personal: "personal",
     teams: "personal",
