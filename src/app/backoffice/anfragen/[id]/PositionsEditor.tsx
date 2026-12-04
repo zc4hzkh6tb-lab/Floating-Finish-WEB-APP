@@ -12,8 +12,9 @@ const DRAG = "application/x-ff-pos";
 type DragData = { t: "article"; id: string } | { t: "block"; kind: PosKind } | { t: "row"; id: string };
 
 /** Positionen eines Jobs: links Artikelbaum und Bausteine, rechts die Positionsliste. Ziehen oder Klicken fügt ein. */
-export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, avail }: { bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean; avail: { have: Record<string, number>; other: Record<string, number> } }) {
+export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, avail, discountLimit = null }: { bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean; avail: { have: Record<string, number>; other: Record<string, number> }; discountLimit?: number | null }) {
   const [rows, setRows] = useState<Pos[]>(initial);
+  const [notice, setNotice] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [over, setOver] = useState<string | null>(null);
@@ -99,6 +100,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
     e.dataTransfer.effectAllowed = d.t === "row" ? "move" : "copy";
   };
   const patch = (id: string, p: Partial<Pos>) => {
+    if (discountLimit != null && typeof p.discount === "number" && p.discount > discountLimit) setNotice(`Rabatt ${p.discount} % liegt über ${discountLimit} % und wurde dem Admin zur Freigabe geschickt. Bis dahin gilt der alte Rabatt.`);
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
     run(() => updatePosition(bookingId, id, p));
   };
@@ -235,6 +237,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
             <p className="mt-1 text-xs text-red-200/80">Fehlmengen zumieten: Position als „Zum.“ markieren oder unter „Pläne & Dokumente“ eine Zumietanfrage an einen Lieferanten erstellen.</p>
           </div>
         )}
+        {notice && <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-700 bg-amber-500/10 px-3 py-2 text-sm text-amber-200"><span>⏳ {notice}</span><button type="button" onClick={() => setNotice(null)} className="text-xs">✕</button></div>}
         <div
           className={`overflow-x-auto rounded-xl border ${over === "end" ? "border-amber-500" : "border-neutral-800"}`}
           onDragOver={(e) => { if (!readOnly) { e.preventDefault(); setOver((o) => o ?? "end"); } }}

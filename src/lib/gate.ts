@@ -108,6 +108,20 @@ export async function gate(area: Area, action: string, label: string, ...args: u
   redirect(await backUrl("eingereicht"));
 }
 
+/**
+ * Einzelne Änderung zur Freigabe einreichen (z. B. Rabatt über der Grenze), unabhängig von der Rechte-Stufe.
+ * Gibt false zurück, wenn keine Freigabe nötig ist (Admin oder bereits genehmigt).
+ */
+export async function queueApproval(area: Area, action: string, label: string, ...args: unknown[]) {
+  if (approved.getStore()) return false;
+  const user = await requireBackoffice();
+  if (user.role === "ADMIN") return false;
+  await prisma.changeRequest.create({
+    data: { area, action, label: `${AREA_LABEL[area]}: ${label}`, payload: serialize(args) as Prisma.InputJsonValue, url: null, summary: label, userId: user.id },
+  });
+  return true;
+}
+
 /** Pläne in einem Job gehören zum Bereich Jobs, Vorlagen zum Bereich Plan-Vorlagen. */
 export async function planArea(id: string): Promise<Area> {
   const plan = await prisma.plan.findUnique({ where: { id }, select: { bookingId: true } });

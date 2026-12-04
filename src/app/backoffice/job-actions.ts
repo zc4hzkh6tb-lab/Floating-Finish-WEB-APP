@@ -434,5 +434,37 @@ export async function createDocument(f: FormData) {
     data: { bookingId: id, type, title: `${DOC_TYPES[type]} ${data.job.eventName}`, note: opt(f, "note"), data: data as unknown as Prisma.InputJsonValue, supplierId, createdBy: user.name },
   });
   await log(id, `${DOC_TYPES[type]} D-${doc.number} erstellt${data.supplier ? ` (an ${data.supplier.name})` : ""}`);
+  // Zumietanfrage: Positionen ohne Lieferant gelten jetzt als bei diesem Lieferanten angefragt
+  if (type === "ZUMIETANFRAGE" && supplierId) await prisma.jobPosition.updateMany({ where: { bookingId: id, rentIn: true, OR: [{ supplierId: null }, { supplierId }], NOT: { rentStatus: "BESTAETIGT" } }, data: { supplierId, rentStatus: "ANGEFRAGT" } });
   redirect(`/backoffice/dokumente/${doc.id}`);
+}
+
+/** Angebot als weitere Variante kopieren (z. B. kleines und großes Paket zur Auswahl). */
+export async function duplicateOffer(f: FormData) {
+  await gate("angebote", "job.duplicateOffer", "Angebotsvariante anlegen", f);
+  await requireBackoffice();
+  const o = await prisma.offer.findUniqueOrThrow({ where: { id: str(f, "offerId") }, include: { items: true } });
+  const siblings = await prisma.offer.findMany({ where: { bookingId: o.bookingId }, select: { variant: true } });
+  const used = new Set(siblings.map((x) => x.variant).filter(Boolean));
+  if (!o.variant) { await prisma.offer.update({ where: { id: o.id }, data: { variant: "A" } }); used.add("A"); }
+  const next = "ABCDEFGH".split("").find((c) => !used.has(c)) ?? "X";
+  const copy = await prisma.offer.create({
+    data: {
+      bookingId: o.bookingId, title: o.title, intro: o.intro, outro: o.outro, vatRate: o.vatRate, validUntil: o.validUntil, variant: next,
+      items: { create: o.items.map(({ id: _i, offerId: _o, ...it }) => { void _i; void _o; return it; }) },
+    },
+  });
+  await log(o.bookingId, `Angebot A-${copy.number} als Variante ${next} von A-${o.number} angelegt`);
+  redirect(`/backoffice/angebote/${copy.id}`);
+}
+
+/** Online-Link für den Kunden erzeugen; Angebot gilt dann als versendet. */
+export async function shareOffer(f: FormData) {
+  await gate("angebote", "job.shareOffer", "Angebot online freigeben", f);
+  await requireBackoffice();
+  const o = await prisma.offer.findUniqueOrThrow({ where: { id: str(f, "offerId") } });
+  const token = o.publicToken ?? (await import("node:crypto")).randomBytes(18).toString("base64url");
+  await prisma.offer.update({ where: { id: o.id }, data: { publicToken: token, status: o.status === "ENTWURF" ? "VERSENDET" : o.status } });
+  if (!o.publicToken) await log(o.bookingId, `Angebot A-${o.number} online freigegeben`);
+  revalidatePath(`/backoffice/angebote/${o.id}`);
 }

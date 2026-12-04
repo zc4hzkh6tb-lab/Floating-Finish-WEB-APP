@@ -617,6 +617,9 @@ model JobPosition {
   discount    Float          @default(0) // Rabatt in Prozent (100 = komplett rausrabattiert)
   hidden      Boolean        @default(false) // nicht auf Kundendokumente drucken
   costPrice   Float          @default(0) // Einkauf je Einheit und Faktor (Zumiete, Fremdleistung)
+  rentStatus  String? // Zumiete: OFFEN | ANGEFRAGT | BESTAETIGT | ABGESAGT
+  supplierId  String?
+  supplier    Supplier?      @relation(fields: [supplierId], references: [id], onDelete: SetNull)
 }
 
 /// Nebenkosten eines Jobs für die Kalkulation (Fahrt, Hotel, Verpflegung …).
@@ -820,6 +823,13 @@ model Offer {
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   items      OfferItem[]
+  variant     String? // Variante A/B/… (mehrere Angebote zur Auswahl)
+  publicToken String?  @unique // Link für Online-Ansicht und Annahme
+  viewedAt    DateTime?
+  acceptedBy  String?
+  acceptedAt  DateTime?
+  signature   String? // Unterschrift als Bild (Data-URL)
+  customerNote String?
 }
 
 model OfferItem {
@@ -975,6 +985,7 @@ model Supplier {
   notes       String?
   active      Boolean    @default(true)
   documents   Document[]
+  positions   JobPosition[]
 }
 
 /// Selbst zusammengestelltes Dispo-Board (z. B. "Kameras"): Artikel und/oder ganze Kategorien.

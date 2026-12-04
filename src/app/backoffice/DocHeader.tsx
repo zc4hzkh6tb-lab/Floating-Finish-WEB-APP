@@ -49,9 +49,9 @@ export function DocHeader({
   meta: ReactNode;
   project: ProjectInfo;
   showProject: boolean;
-  back: string;
-  backLabel: string;
-  toggleHref: string;
+  back?: string;
+  backLabel?: string;
+  toggleHref?: string;
 }) {
   const p = project;
   const cell = (k: string, v: ReactNode) => (
@@ -66,7 +66,7 @@ export function DocHeader({
         <div className="text-xs text-neutral-600">{s.firma_name} · {s.firma_adresse.replace(/\n/g, " · ")}</div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <PrintButton back={back} backLabel={backLabel} />
-          <Link href={toggleHref} className="rounded border border-neutral-400 px-3 py-1.5 text-sm">{showProject ? "Projektkopf ausblenden" : "Projektkopf einblenden"}</Link>
+          {toggleHref && <Link href={toggleHref} className="rounded border border-neutral-400 px-3 py-1.5 text-sm">{showProject ? "Projektkopf ausblenden" : "Projektkopf einblenden"}</Link>}
         </div>
       </div>
       <div className="mt-8 flex justify-between">

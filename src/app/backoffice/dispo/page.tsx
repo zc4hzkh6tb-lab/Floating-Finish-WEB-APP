@@ -29,7 +29,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
     prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.jobPosition.findMany({
       where: { kind: "ARTICLE", articleId: { not: null }, article: { isBundle: false }, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
-      select: { articleId: true, quantity: true, rentIn: true, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true } }, days: { select: { date: true } } } } },
+      select: { articleId: true, quantity: true, rentIn: true, rentStatus: true, supplier: { select: { name: true } }, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true } }, days: { select: { date: true } } } } },
     }),
   ]);
   const board = boards.find((b) => b.id === sp.board) ?? null;
@@ -42,16 +42,16 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
   if (sp.q) rows = rows.filter((a) => `${a.number ?? ""} ${a.name}`.toLowerCase().includes(sp.q!.toLowerCase()));
 
   // Bedarf je Artikel und Tag
-  type Use = { own: number; rent: number; jobs: { id: string; number: number; name: string; qty: number; rent: boolean; team?: { name: string; color: string } | null; status: string; teamId: string | null }[] };
+  type Use = { own: number; rent: number; rentOpen: number; jobs: { id: string; number: number; name: string; qty: number; rent: boolean; rentInfo?: string; team?: { name: string; color: string } | null; status: string; teamId: string | null }[] };
   const grid = new Map<string, Map<string, Use>>();
   for (const p of positions) {
     for (const d of p.booking.days) {
       if (d.date < start || d.date >= end) continue;
       const k = iso(d.date);
       const byDay = grid.get(p.articleId!) ?? new Map<string, Use>();
-      const u = byDay.get(k) ?? { own: 0, rent: 0, jobs: [] };
-      if (p.rentIn) u.rent += p.quantity; else u.own += p.quantity;
-      u.jobs.push({ id: p.booking.id, number: p.booking.number, name: p.booking.eventName, qty: p.quantity, rent: p.rentIn, team: p.booking.team, status: STATUS_LABEL[p.booking.status], teamId: p.booking.teamId });
+      const u = byDay.get(k) ?? { own: 0, rent: 0, rentOpen: 0, jobs: [] };
+      if (p.rentIn) { u.rent += p.quantity; if (p.rentStatus !== "BESTAETIGT") u.rentOpen += p.quantity; } else u.own += p.quantity;
+      u.jobs.push({ id: p.booking.id, number: p.booking.number, name: p.booking.eventName, qty: p.quantity, rent: p.rentIn, rentInfo: p.rentIn ? `${p.supplier?.name ?? "Lieferant offen"}, ${p.rentStatus === "BESTAETIGT" ? "bestätigt" : p.rentStatus === "ANGEFRAGT" ? "angefragt" : p.rentStatus === "ABGESAGT" ? "abgesagt" : "noch nicht angefragt"}` : undefined, team: p.booking.team, status: STATUS_LABEL[p.booking.status], teamId: p.booking.teamId });
       byDay.set(k, u);
       grid.set(p.articleId!, byDay);
     }
@@ -162,12 +162,12 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
                     if (!u) return <td key={iso(d)} className={`border-l border-neutral-800 ${we ? "bg-neutral-900/60" : ""}`} />;
                     const over = u.own > h;
                     const bg = over ? "bg-red-600/60 text-white" : u.own === 0 ? "bg-sky-900/40" : u.own === h ? "bg-amber-600/50" : "bg-emerald-700/40";
-                    const title = `${d.toLocaleDateString("de-DE", { timeZone: "UTC" })}: ${u.own} von ${h} belegt${u.rent ? `, ${u.rent} Zumiete` : ""}\n` + u.jobs.map((j) => `#${j.number} ${j.name}: ${j.qty}${j.rent ? " (Zumiete)" : ""} · ${j.status}${j.team ? ` · ${j.team.name}` : ""}`).join("\n");
+                    const title = `${d.toLocaleDateString("de-DE", { timeZone: "UTC" })}: ${u.own} von ${h} belegt${u.rent ? `, ${u.rent} Zumiete` : ""}\n` + u.jobs.map((j) => `#${j.number} ${j.name}: ${j.qty}${j.rent ? ` (Zumiete: ${j.rentInfo})` : ""} · ${j.status}${j.team ? ` · ${j.team.name}` : ""}`).join("\n");
                     const jobIds = [...new Set(u.jobs.map((j) => j.id))];
                     const content = (
                       <>
                         <div className="flex h-1 gap-px">{u.jobs.slice(0, 4).map((j, i) => <span key={i} className="flex-1" style={{ background: j.team?.color ?? "#737373" }} />)}</div>
-                        <div className="py-1 text-center font-semibold">{u.own || ""}{u.rent ? <span className="text-sky-200">{u.own ? "+" : ""}{u.rent}Z</span> : null}</div>
+                        <div className="py-1 text-center font-semibold">{u.own || ""}{u.rent ? <span className={u.rentOpen ? "text-amber-300" : "text-sky-200"}>{u.own ? "+" : ""}{u.rent}Z{u.rentOpen ? "?" : "✓"}</span> : null}</div>
                       </>
                     );
                     return (
@@ -187,7 +187,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
         <span><span className="mr-1 inline-block size-3 bg-emerald-700/60 align-middle" />teilweise belegt</span>
         <span><span className="mr-1 inline-block size-3 bg-amber-600/60 align-middle" />voll belegt</span>
         <span><span className="mr-1 inline-block size-3 bg-red-600/70 align-middle" />überbucht</span>
-        <span><span className="mr-1 inline-block size-3 bg-sky-900/60 align-middle" />nur Zumiete (Z)</span>
+        <span><span className="mr-1 inline-block size-3 bg-sky-900/60 align-middle" />nur Zumiete (Z✓ bestätigt, <span className="text-amber-300">Z?</span> angefragt/offen)</span>
         {teams.map((t) => <span key={t.id}><span className="mr-1 inline-block h-1 w-4 align-middle" style={{ background: t.color }} />{t.name}</span>)}
         <span>Zelle anklicken öffnet den Job (bei einem Job), Maus darüber zeigt alle Jobs.</span>
       </div>

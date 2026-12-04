@@ -44,7 +44,11 @@ export async function saveStaffFee(f: FormData) {
 }
 export async function saveCostPrice(f: FormData) {
   await gate("angebote", "finance.saveCostPrice", "Einkaufspreis speichern", f);
-  await prisma.jobPosition.updateMany({ where: { id: str(f, "id"), bookingId: str(f, "bookingId") }, data: { costPrice: num(f, "costPrice") ?? 0 } });
+  const status = str(f, "rentStatus");
+  await prisma.jobPosition.updateMany({
+    where: { id: str(f, "id"), bookingId: str(f, "bookingId") },
+    data: { costPrice: num(f, "costPrice") ?? 0, ...(f.has("supplierId") ? { supplierId: str(f, "supplierId") || null } : {}), ...(["OFFEN", "ANGEFRAGT", "BESTAETIGT", "ABGESAGT"].includes(status) ? { rentStatus: status } : {}) },
+  });
   jobPage(str(f, "bookingId"));
 }
 

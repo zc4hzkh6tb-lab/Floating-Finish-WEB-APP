@@ -6,7 +6,7 @@ import { gross, paidSum } from "./pricing";
 /** Kalkulation eines Jobs: Erlös aus den Positionen gegen Zumiete, Honorare und Nebenkosten. */
 export async function jobCalc(bookingId: string) {
   const [positions, staff, costs, invoices] = await Promise.all([
-    prisma.jobPosition.findMany({ where: { bookingId }, orderBy: { sortOrder: "asc" } }),
+    prisma.jobPosition.findMany({ where: { bookingId }, orderBy: { sortOrder: "asc" }, include: { supplier: { select: { id: true, name: true } } } }),
     prisma.staffRequest.findMany({ where: { bookingId, status: { in: ["OFFEN", "ZUGESAGT"] } }, include: { user: { select: { name: true } }, days: true } }),
     prisma.jobCost.findMany({ where: { bookingId }, orderBy: { createdAt: "asc" } }),
     prisma.invoice.findMany({ where: { bookingId }, include: { payments: true }, orderBy: { number: "asc" } }),

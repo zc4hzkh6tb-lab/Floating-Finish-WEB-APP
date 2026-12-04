@@ -17,3 +17,4 @@ export const INVOICE_TYPES: Record<string, string> = { RECHNUNG: "Rechnung", ANZ
 export const INVOICE_STATUS: Record<string, string> = { OFFEN: "offen", BEZAHLT: "bezahlt", STORNIERT: "storniert" };
 export const gross = (i: { net: number; vatRate: number }) => Math.round(i.net * (1 + i.vatRate / 100) * 100) / 100;
 export const paidSum = (i: { payments: { amount: number }[] }) => i.payments.reduce((n, p) => n + p.amount, 0);
+export const RENT_STATUS: Record<string, string> = { OFFEN: "noch nicht angefragt", ANGEFRAGT: "angefragt", BESTAETIGT: "bestätigt", ABGESAGT: "abgesagt" };

@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import type { BookingStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
-import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, gross } from "@/lib/pricing";
+import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, RENT_STATUS, gross } from "@/lib/pricing";
 import { jobCalc } from "@/lib/calc";
+import { getSettings } from "@/lib/settings";
 import { crewConflicts } from "@/lib/crew";
 import { jobLoad, travelInfo, vehicleConflicts } from "@/lib/logistics";
 import { assignVehicle, removeJobVehicle, setDeparture } from "../../vehicle-actions";
@@ -379,12 +380,13 @@ async function TabAnforderungen({ b }: { b: Job }) {
 }
 
 async function TabPositionen({ b }: { b: Job }) {
-  const [positions, tree, articles, { level }, avail] = await Promise.all([
+  const [positions, tree, articles, { level, user }, avail, settings] = await Promise.all([
     prisma.jobPosition.findMany({ where: { bookingId: b.id }, orderBy: { sortOrder: "asc" } }),
     categoryTree(),
     prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, isBundle: true } }),
     requireArea("jobs"),
     availabilityFor(b.id),
+    getSettings(),
   ]);
   return (
     <div className="space-y-4">
@@ -395,6 +397,7 @@ async function TabPositionen({ b }: { b: Job }) {
         articles={articles}
         readOnly={level === "VIEW"}
         avail={avail}
+        discountLimit={user.role === "ADMIN" ? null : parseFloat(settings.rabatt_freigabe) || null}
       />
       <DocPanel b={b} />
     </div>
@@ -736,7 +739,7 @@ async function InvoiceForm({ b }: { b: Job }) {
 }
 
 async function TabKalkulation({ b }: { b: Job }) {
-  const [c, { level }] = await Promise.all([jobCalc(b.id), requireArea("angebote")]);
+  const [c, { level }, suppliers] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })]);
   const ro = level !== "EDIT" && level !== "REQUEST";
   const row = (k: string, v: number, cls = "") => <div className={`flex justify-between ${cls}`}><span>{k}</span><span>{eur(v)}</span></div>;
   return (
@@ -756,12 +759,18 @@ async function TabKalkulation({ b }: { b: Job }) {
         </div>
         <p className="mt-2 text-xs text-neutral-500">Eigenes Material ist hier nicht als Kosten gerechnet. Rabatte und Mietstaffel sind im Erlös schon berücksichtigt.</p>
       </Card>
-      <Card title="Einkaufspreise (Zumiete & Fremdleistung)">
+      <Card title="Zumiete & Fremdleistung (Lieferant, Status, Einkauf)">
         {c.rentIn.length === 0 && <p className="text-sm text-neutral-500">Keine Zumiet-Positionen. Markiere im Positionen-Editor „Zum.“, dann erscheinen sie hier.</p>}
         {c.rentIn.map((p) => (
           <form key={p.id} action={saveCostPrice} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
             <input type="hidden" name="id" value={p.id} /><input type="hidden" name="bookingId" value={b.id} />
             <span className="flex-1">{p.quantity.toLocaleString("de-DE")}× {p.name} <span className="text-xs text-neutral-500">Faktor {p.days.toLocaleString("de-DE")} · VK {eur(p.unitPrice)}</span></span>
+            {p.rentIn && (
+              <>
+                <select name="supplierId" defaultValue={p.supplierId ?? ""} disabled={ro} className="input !w-auto !py-1 text-xs"><option value="">Lieferant …</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                <select name="rentStatus" defaultValue={p.rentStatus ?? "OFFEN"} disabled={ro} className={`input !w-auto !py-1 text-xs ${p.rentStatus === "BESTAETIGT" ? "text-emerald-400" : p.rentStatus === "ANGEFRAGT" ? "text-amber-400" : p.rentStatus === "ABGESAGT" ? "text-red-400" : ""}`}>{Object.entries(RENT_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              </>
+            )}
             <label className="text-xs text-neutral-400">EK je Einheit</label>
             <input name="costPrice" defaultValue={p.costPrice || ""} disabled={ro} className="input !w-24 !py-1" />
             <span className="w-24 text-right">{eur(p.costPrice * p.quantity * p.days)}</span>

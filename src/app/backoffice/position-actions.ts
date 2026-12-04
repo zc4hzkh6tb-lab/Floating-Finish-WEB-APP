@@ -1,6 +1,6 @@
 "use server";
 
-import { gate } from "@/lib/gate";
+import { gate, queueApproval } from "@/lib/gate";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
@@ -126,6 +126,11 @@ export async function updatePosition(bookingId: string, id: string, patch: Parti
   if (typeof patch.rentIn === "boolean") data.rentIn = patch.rentIn;
   if (typeof patch.hidden === "boolean") data.hidden = patch.hidden;
   if (typeof data.discount === "number") data.discount = Math.min(100, Math.max(0, data.discount as number));
+  // Rabatt über der Grenze (Einstellungen) braucht die Freigabe durch den Admin
+  if (typeof data.discount === "number" && (data.discount as number) > (parseFloat((await getSettings()).rabatt_freigabe) || 100)) {
+    const pos = await prisma.jobPosition.findFirst({ where: { id, bookingId }, select: { name: true } });
+    if (await queueApproval("angebote", "position.updatePosition", `Rabatt ${data.discount} % auf „${pos?.name ?? "Position"}“`, bookingId, id, { discount: data.discount })) delete data.discount;
+  }
   if (typeof data.quantity === "number") {
     // Bundle-Menge geändert: Bestandteile mitziehen
     const old = await prisma.jobPosition.findFirst({ where: { id, bookingId }, include: { children: { where: { bundleChild: true } } } });
