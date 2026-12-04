@@ -2,13 +2,14 @@ import type { ReactNode } from "react";
 import type { Prisma } from "@prisma/client";
 import { eur, fmtDay, lineSum } from "@/lib/labels";
 import type { SettingKey } from "@/lib/settings";
+import type { MailDefaults } from "@/components/MailDoc";
 import { DocHeader, DocShell } from "../DocHeader";
 
 export const OFFER_INCLUDE = { items: { orderBy: { position: "asc" as const } }, booking: { include: { days: { orderBy: { date: "asc" as const } }, organizerRef: true, owner: true } } } satisfies Prisma.OfferInclude;
 export type OfferFull = Prisma.OfferGetPayload<{ include: typeof OFFER_INCLUDE }>;
 
 /** Angebot als Dokument – für Druckansicht im Backoffice und die Online-Ansicht für den Kunden. */
-export function OfferSheet({ o, s, showProject, controls, footer }: { o: OfferFull; s: Record<SettingKey, string>; showProject: boolean; controls?: { back: string; backLabel: string; toggleHref: string }; footer?: ReactNode }) {
+export function OfferSheet({ o, s, showProject, controls, footer }: { o: OfferFull; s: Record<SettingKey, string>; showProject: boolean; controls?: { back: string; backLabel: string; toggleHref: string; mail?: MailDefaults }; footer?: ReactNode }) {
   const b = o.booking;
   const org = b.organizerRef;
   const net = o.items.reduce((n, i) => n + lineSum(i), 0);
@@ -27,6 +28,7 @@ export function OfferSheet({ o, s, showProject, controls, footer }: { o: OfferFu
         back={controls?.back}
         backLabel={controls?.backLabel}
         toggleHref={controls?.toggleHref}
+        mail={controls?.mail}
       />
       <p className="mt-6">Sehr geehrte Damen und Herren,</p>
       <p className="mt-2 whitespace-pre-line">{o.intro}</p>

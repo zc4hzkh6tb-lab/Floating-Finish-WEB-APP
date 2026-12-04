@@ -5,6 +5,7 @@ import { DOC_TYPES, PRICED_DOCS, eur, lineSum } from "@/lib/labels";
 import { getSettings } from "@/lib/settings";
 import type { DocData, DocLine } from "@/lib/documents";
 import { PrintButton } from "../../PrintButton";
+import { mailTo } from "@/lib/project";
 import { DocHeader, DocShell } from "../../DocHeader";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,10 @@ export default async function DocumentPage({ params, searchParams }: { params: P
 
   const due = new Date(doc.createdAt.getTime() + (parseInt(s.rechnung_zahlungsziel, 10) || 14) * 864e5);
   const prefix = type === "RECHNUNG" ? "R" : "D";
+  const label = DOC_TYPES[type] ?? type;
+  const dm = await mailTo(doc.bookingId, type === "RECHNUNG");
+  const to = type === "ZUMIETANFRAGE" ? data.supplier?.email ?? "" : dm.to;
+  const mail = { bookingId: doc.bookingId, to, subject: `${label} ${prefix}-${doc.number}: ${data.job.eventName}`, filename: `${label} ${prefix}-${doc.number}.pdf`.replace(/\//g, "-"), body: `${type === "ZUMIETANFRAGE" ? "Hallo," : dm.greeting}\n\nanbei erhalten Sie ${label} ${prefix}-${doc.number} zu ${data.job.eventName}.` };
   return (
     <DocShell s={s}>
       <DocHeader
@@ -60,6 +65,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
         back={`/backoffice/anfragen/${doc.bookingId}?tab=positionen`}
         backLabel={`Projekt #${doc.booking.number}`}
         toggleHref={`/backoffice/dokumente/${doc.id}${showProject ? "?kopf=0" : ""}`}
+        mail={mail}
       />
 
       {type === "ANFRAGE" && <p className="mt-6">Sehr geehrte Damen und Herren,<br />vielen Dank für Ihre Anfrage. Wir haben folgende Leistungen für Sie aufgenommen und melden uns mit dem Angebot:</p>}

@@ -25,6 +25,7 @@ import { createStaffRequests, withdrawStaffRequest, addBookingAddon, addHistoryE
 import { loadJob, type Job } from "./data";
 import { Card, DayChecks, Hidden, R } from "./ui";
 import { PositionsEditor } from "./PositionsEditor";
+import { TASK_INCLUDE, TaskList } from "../../aufgaben/TaskList";
 import { categoryTree } from "@/lib/articles";
 import { availabilityFor, stockOverview } from "@/lib/stock";
 
@@ -56,7 +57,7 @@ const TABS = [
   ["team", "Team & Checklisten"],
   ["sendung", "Sendung & Kunde"],
   ["plaene", "Pläne & Dokumente"],
-  ["historie", "Historie"],
+  ["historie", "Wiedervorlagen & Historie"],
 ] as const;
 
 const fmtTime = (d: Date) => d.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -681,8 +682,29 @@ async function TabPlaene({ b }: { b: Job }) {
   );
 }
 
-function TabHistorie({ b }: { b: Job }) {
+async function TabHistorie({ b }: { b: Job }) {
+  const [tasks, mails] = await Promise.all([
+    prisma.task.findMany({ where: { bookingId: b.id }, include: TASK_INCLUDE, orderBy: [{ done: "asc" }, { dueAt: "asc" }] }),
+    prisma.mailLog.findMany({ where: { bookingId: b.id }, orderBy: { createdAt: "desc" }, take: 50 }),
+  ]);
   return (
+    <div className="space-y-4">
+    <section className="rounded-xl border border-neutral-800 p-4">
+      <h2 className="mb-2 font-semibold">Wiedervorlagen</h2>
+      <TaskList tasks={tasks} bookingId={b.id} />
+    </section>
+    {mails.length > 0 && (
+      <section className="rounded-xl border border-neutral-800 p-4">
+        <h2 className="mb-2 font-semibold">Gesendete E-Mails</h2>
+        <ul className="space-y-1 text-sm">{mails.map((m) => (
+          <li key={m.id} className="grid grid-cols-[130px_1fr_auto] gap-2 border-t border-neutral-900 pt-1">
+            <span className="text-neutral-500">{fmtTime(m.createdAt)}</span>
+            <details><summary className="cursor-pointer">{m.subject} <span className="text-neutral-500">→ {m.to}{m.attachment ? ` · 📎 ${m.attachment}` : ""}</span></summary><pre className="mt-1 whitespace-pre-wrap font-sans text-xs text-neutral-400">{m.body}</pre></details>
+            <span className={m.status === "GESENDET" ? "text-emerald-400" : "text-red-400"} title={m.error ?? ""}>{m.status === "GESENDET" ? "gesendet" : "Fehler"}</span>
+          </li>
+        ))}</ul>
+      </section>
+    )}
     <section className="rounded-xl border border-neutral-800 p-4">
       <form action={addHistoryEntry} className="mb-4 flex gap-2">
         <Hidden id={b.id} />
@@ -700,6 +722,7 @@ function TabHistorie({ b }: { b: Job }) {
         {b.events.length === 0 && <li className="text-neutral-500">Noch keine Einträge</li>}
       </ol>
     </section>
+    </div>
   );
 }
 

@@ -1,5 +1,7 @@
 "use server";
 
+import { closeOfferTasks, offerFollowUp } from "@/lib/tasks";
+
 import { POS_KINDS, billableQty, type PosKind } from "@/lib/positions";
 
 import { gate } from "@/lib/gate";
@@ -211,6 +213,9 @@ export async function setOfferStatus(f: FormData) {
   const status = str(f, "status") as OfferStatus;
   const o = await prisma.offer.update({ where: { id }, data: { status } });
   await log(o.bookingId, `Angebot A-${o.number}: ${OFFER_STATUS[status]}`);
+  const me = (await requireBackoffice()).name;
+  if (status === "VERSENDET") await offerFollowUp(o.id, me);
+  if (status === "ANGENOMMEN" || status === "ABGELEHNT") await closeOfferTasks(o.id, me);
   if (status === "ANGENOMMEN") await prisma.bookingRequest.update({ where: { id: o.bookingId }, data: { status: "BESTAETIGT" } });
   revalidatePath(`/backoffice/angebote/${id}`);
   page(o.bookingId);
@@ -465,6 +470,7 @@ export async function shareOffer(f: FormData) {
   const o = await prisma.offer.findUniqueOrThrow({ where: { id: str(f, "offerId") } });
   const token = o.publicToken ?? (await import("node:crypto")).randomBytes(18).toString("base64url");
   await prisma.offer.update({ where: { id: o.id }, data: { publicToken: token, status: o.status === "ENTWURF" ? "VERSENDET" : o.status } });
+  if (o.status === "ENTWURF") await offerFollowUp(o.id, (await requireBackoffice()).name);
   if (!o.publicToken) await log(o.bookingId, `Angebot A-${o.number} online freigegeben`);
   revalidatePath(`/backoffice/angebote/${o.id}`);
 }

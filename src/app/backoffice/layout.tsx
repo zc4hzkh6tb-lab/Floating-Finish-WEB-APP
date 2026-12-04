@@ -6,6 +6,7 @@ import { areaForPath, ROLE_KIND, type Perms } from "@/lib/perms";
 import { AccessFrame } from "./AccessFrame";
 import { dueMaintenanceCount } from "@/lib/maintenance";
 import { stockOverview } from "@/lib/stock";
+import { dueTaskCount } from "@/lib/tasks";
 
 type Item = [href: string, label: string];
 const groups: [string, Item[]][] = [
@@ -18,6 +19,7 @@ const groups: [string, Item[]][] = [
       ["/backoffice?phase=auftraege", "Aufträge"],
       ["/backoffice?phase=archiv", "Archiv"],
       ["/backoffice?phase=controlling", "Controlling"],
+      ["/backoffice/aufgaben", "Wiedervorlagen"],
       ["/backoffice/schnellanfrage", "+ Neue Anfrage"],
       ["/backoffice/plaene", "Plan-Vorlagen"],
       ["/backoffice/karte", "Karte"],
@@ -44,7 +46,7 @@ const groups: [string, Item[]][] = [
   ["System", [["/backoffice/einstellungen", "Einstellungen"], ["/backoffice/daten/plan-symbole", "Plan-Symbole"], ["/backoffice/plaene/sets", "Symbol-Sets"]]],
 ];
 
-function Nav({ admin, perms, pending, due, short, damages = 0 }: { admin: boolean; perms: Perms; pending: number; due: number; short: number; damages?: number }) {
+function Nav({ admin, perms, pending, due, short, damages = 0, tasks = 0 }: { admin: boolean; perms: Perms; pending: number; due: number; short: number; damages?: number; tasks?: number }) {
   const visible = ([href]: Item) => {
     const a = areaForPath(href);
     return a === null || (a === "system" ? admin : perms[a] !== "NONE");
@@ -61,6 +63,7 @@ function Nav({ admin, perms, pending, due, short, damages = 0 }: { admin: boolea
               <Link key={href} href={href} className="flex items-center justify-between rounded-md px-3 py-1.5 text-neutral-300 hover:bg-neutral-800 hover:text-white">
                 {label}
                 {href === "/backoffice/dispo" && short > 0 && <span className="rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white" title="Jobs mit Materialengpass (ab heute)">⚠ {short}</span>}
+                {href === "/backoffice/aufgaben" && tasks > 0 && <span className="rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-black" title="heute fällig oder überfällig">{tasks}</span>}
                 {href === "/backoffice/inventar/schaeden" && damages > 0 && <span className="rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white" title="offene Schadensmeldungen">{damages}</span>}
                 {href === "/backoffice/inventar/pruefungen" && due > 0 && <span className="rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white" title="fällig in den nächsten 7 Tagen oder überfällig">{due}</span>}
               </Link>
@@ -75,13 +78,14 @@ function Nav({ admin, perms, pending, due, short, damages = 0 }: { admin: boolea
 export default async function BackofficeLayout({ children }: { children: React.ReactNode }) {
   const user = await requireBackoffice();
   const admin = user.role === "ADMIN";
-  const [perms, pending, accessRole, due, stock, damages] = await Promise.all([
+  const [perms, pending, accessRole, due, stock, damages, tasks] = await Promise.all([
     permsOf(user),
     admin ? prisma.changeRequest.count({ where: { status: "OFFEN" } }) : 0,
     user.accessRoleId ? prisma.accessRole.findUnique({ where: { id: user.accessRoleId }, select: { name: true } }) : null,
     dueMaintenanceCount(),
     stockOverview(),
     prisma.damageReport.count({ where: { status: "OFFEN" } }),
+    dueTaskCount(user.id),
   ]);
   const today = new Date().toISOString().slice(0, 10);
   const short = [...stock.shortages.values()].filter((l) => l.some((x) => x.date >= today)).length;
@@ -99,9 +103,9 @@ export default async function BackofficeLayout({ children }: { children: React.R
         </div>
         <details className="px-2 pb-3 lg:hidden">
           <summary className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-amber-400">Menü</summary>
-          <div className="mt-2"><Nav admin={admin} perms={perms} pending={pending} due={perms.material === "NONE" ? 0 : due} short={perms.material === "NONE" ? 0 : short} damages={perms.material === "NONE" ? 0 : damages} /></div>
+          <div className="mt-2"><Nav admin={admin} perms={perms} pending={pending} due={perms.material === "NONE" ? 0 : due} short={perms.material === "NONE" ? 0 : short} damages={perms.material === "NONE" ? 0 : damages} tasks={perms.jobs === "NONE" ? 0 : tasks} /></div>
         </details>
-        <div className="hidden px-2 pb-6 lg:block"><Nav admin={admin} perms={perms} pending={pending} due={perms.material === "NONE" ? 0 : due} short={perms.material === "NONE" ? 0 : short} damages={perms.material === "NONE" ? 0 : damages} /></div>
+        <div className="hidden px-2 pb-6 lg:block"><Nav admin={admin} perms={perms} pending={pending} due={perms.material === "NONE" ? 0 : due} short={perms.material === "NONE" ? 0 : short} damages={perms.material === "NONE" ? 0 : damages} tasks={perms.jobs === "NONE" ? 0 : tasks} /></div>
       </aside>
       <div className="min-w-0 flex-1"><AccessFrame perms={perms}>{children}</AccessFrame></div>
     </div>

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { projectHead } from "@/lib/project";
+import { mailTo, projectHead } from "@/lib/project";
 import { RUNDOWN_KINDS } from "@/lib/show";
 import { DocHeader, DocShell } from "../../../DocHeader";
 
@@ -16,11 +16,13 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const showProject = (await searchParams).kopf !== "0";
   const [head, s, rundown] = await Promise.all([projectHead(id), getSettings(), prisma.rundownItem.findMany({ where: { bookingId: id }, orderBy: [{ date: "asc" }, { sortOrder: "asc" }] })]);
   if (!head) notFound();
+  const m = await mailTo(id);
+  const mail = { bookingId: id, to: m.to, subject: `Bericht: ${head.b.eventName}`, filename: `Bericht #${head.b.number}.pdf`, body: `${m.greeting}\n\nanbei erhalten Sie unseren Bericht zu ${head.b.eventName}.` };
   const b = head.b;
   const n = (x: number | null) => (x != null ? x.toLocaleString("de-DE") : "–");
   return (
     <DocShell s={s}>
-      <DocHeader s={s} recipient={head.recipient} title={`Bericht: ${b.eventName}`} meta={<>Projekt #{b.number}<br />Stand {new Date().toLocaleDateString("de-DE")}</>} project={head.project} showProject={showProject} back={`/backoffice/anfragen/${id}?tab=sendung`} backLabel={`Projekt #${b.number}`} toggleHref={`/backoffice/anfragen/${id}/bericht${showProject ? "?kopf=0" : ""}`} />
+      <DocHeader s={s} recipient={head.recipient} title={`Bericht: ${b.eventName}`} meta={<>Projekt #{b.number}<br />Stand {new Date().toLocaleDateString("de-DE")}</>} project={head.project} showProject={showProject} back={`/backoffice/anfragen/${id}?tab=sendung`} backLabel={`Projekt #${b.number}`} toggleHref={`/backoffice/anfragen/${id}/bericht${showProject ? "?kopf=0" : ""}`} mail={mail} />
       <p className="mt-6">Sehr geehrte Damen und Herren,<br />vielen Dank für die Zusammenarbeit. Hier die wichtigsten Zahlen und Eindrücke vom Livestream:</p>
       <div className="mt-6 grid grid-cols-2 gap-4">
         <div className="rounded border-2 border-black p-4 text-center"><div className="text-3xl font-bold">{n(b.reportViews)}</div><div className="text-sm">Aufrufe gesamt</div></div>

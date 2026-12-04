@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { SettingKey } from "@/lib/settings";
 import { PrintButton } from "./PrintButton";
+import { MailDoc, type MailDefaults } from "@/components/MailDoc";
 
 export type ProjectInfo = {
   number: number;
@@ -20,7 +21,7 @@ export type ProjectInfo = {
  */
 export function DocShell({ s, children }: { s: Record<SettingKey, string>; children: ReactNode }) {
   return (
-    <div className="relative mx-auto min-h-screen max-w-3xl bg-white px-10 py-10 text-[13px] text-black print:max-w-none print:p-0">
+    <div data-doc-sheet className="relative mx-auto min-h-screen max-w-3xl bg-white px-10 py-10 text-[13px] text-black print:max-w-none print:p-0">
       {s.briefpapier_url && (
         // Briefpapier als Hintergrund (beim Drucken „Hintergrundgrafiken“ aktivieren)
         // eslint-disable-next-line @next/next/no-img-element
@@ -42,6 +43,7 @@ export function DocHeader({
   back,
   backLabel,
   toggleHref,
+  mail,
 }: {
   s: Record<SettingKey, string>;
   recipient: string[];
@@ -52,6 +54,7 @@ export function DocHeader({
   back?: string;
   backLabel?: string;
   toggleHref?: string;
+  mail?: MailDefaults;
 }) {
   const p = project;
   const cell = (k: string, v: ReactNode) => (
@@ -66,6 +69,7 @@ export function DocHeader({
         <div className="text-xs text-neutral-600">{s.firma_name} · {s.firma_adresse.replace(/\n/g, " · ")}</div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <PrintButton back={back} backLabel={backLabel} />
+          {mail && <MailDoc d={mail} />}
           {toggleHref && <Link href={toggleHref} className="rounded border border-neutral-400 px-3 py-1.5 text-sm">{showProject ? "Projektkopf ausblenden" : "Projektkopf einblenden"}</Link>}
         </div>
       </div>

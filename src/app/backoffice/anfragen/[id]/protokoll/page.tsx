@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { projectHead } from "@/lib/project";
+import { mailTo, projectHead } from "@/lib/project";
 import { DocHeader, DocShell } from "../../../DocHeader";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +14,11 @@ export default async function TechProtocol({ params, searchParams }: { params: P
   const showProject = (await searchParams).kopf !== "0";
   const [head, s, checks] = await Promise.all([projectHead(id), getSettings(), prisma.techCheck.findMany({ where: { bookingId: id }, orderBy: { at: "asc" } })]);
   if (!head) notFound();
+  const m = await mailTo(id);
+  const mail = { bookingId: id, to: m.to, subject: `Technik-Protokoll: ${head.b.eventName}`, filename: `Technik-Protokoll #${head.b.number}.pdf`, body: `${m.greeting}\n\nanbei erhalten Sie das Technik-Protokoll zu ${head.b.eventName}.` };
   return (
     <DocShell s={s}>
-      <DocHeader s={s} recipient={head.recipient} title="Technik-Protokoll" meta={<>Projekt #{head.b.number}<br />Stand {new Date().toLocaleDateString("de-DE")}</>} project={head.project} showProject={showProject} back={`/backoffice/anfragen/${id}?tab=sendung`} backLabel={`Projekt #${head.b.number}`} toggleHref={`/backoffice/anfragen/${id}/protokoll${showProject ? "?kopf=0" : ""}`} />
+      <DocHeader s={s} recipient={head.recipient} title="Technik-Protokoll" meta={<>Projekt #{head.b.number}<br />Stand {new Date().toLocaleDateString("de-DE")}</>} project={head.project} showProject={showProject} back={`/backoffice/anfragen/${id}?tab=sendung`} backLabel={`Projekt #${head.b.number}`} toggleHref={`/backoffice/anfragen/${id}/protokoll${showProject ? "?kopf=0" : ""}`} mail={mail} />
       <p className="mt-6">Vor Ort wurden folgende Prüfungen durchgeführt und Messwerte festgehalten:</p>
       {checks.map((c) => {
         const items = (c.items as { label: string; ok: boolean }[] | null) ?? [];

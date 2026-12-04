@@ -7,6 +7,7 @@ import { getSettings } from "@/lib/settings";
 import type { DocData } from "@/lib/documents";
 import { INVOICE_STATUS, INVOICE_TYPES, gross, paidSum } from "@/lib/pricing";
 import { addPayment, deletePayment, setInvoiceStatus } from "../../finance-actions";
+import { mailTo } from "@/lib/project";
 import { DocHeader, DocShell } from "../../DocHeader";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,9 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const hasDiscount = lines.some((l) => (l.discount ?? 0) > 0);
   const cols = hasDiscount ? 6 : 5;
   const credit = inv.type === "GUTSCHRIFT";
+  const { to, greeting } = await mailTo(inv.bookingId, true);
+  const kind = credit ? "Gutschrift" : "Rechnung";
+  const mail = { bookingId: inv.bookingId, to, subject: `${kind} R-${inv.number}: ${d.job.eventName}`, filename: `${kind} R-${inv.number}.pdf`, body: `${greeting}\n\nanbei erhalten Sie unsere ${INVOICE_TYPES[inv.type]} R-${inv.number} für ${d.job.eventName}.${credit ? "" : ` Bitte überweisen Sie den Betrag bis zum ${inv.dueDate.toLocaleDateString("de-DE")}.`}\n\nVielen Dank für die Zusammenarbeit!` };
   return (
     <>
       <DocShell s={s}>
@@ -41,6 +45,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           back={`/backoffice/anfragen/${inv.bookingId}?tab=kalkulation`}
           backLabel={`Projekt #${inv.booking.number}`}
           toggleHref={`/backoffice/rechnungen/${inv.id}${showProject ? "?kopf=0" : ""}`}
+          mail={mail}
         />
         <p className="mt-6">Sehr geehrte Damen und Herren,<br />
           {inv.type === "ANZAHLUNG" ? `wie vereinbart berechnen wir Ihnen eine Anzahlung von ${n(inv.percent ?? 0)} % auf den Auftrag:` : credit ? `zu unserer Rechnung R-${d.ref?.number} schreiben wir Ihnen folgenden Betrag gut:` : s.rechnung_text}

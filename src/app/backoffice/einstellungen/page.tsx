@@ -2,6 +2,8 @@ import { requireArea } from "@/lib/gate";
 import { saveSettings } from "../system-actions";
 import { SETTINGS, getSettings, type SettingKey } from "@/lib/settings";
 import { Card, L, Page, SaveButton } from "../ui";
+import { mailConfigured } from "@/lib/mail";
+import { pushEnabled } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Einstellungen" };
@@ -20,6 +22,18 @@ export default async function SettingsPage() {
           ))}
           <div><SaveButton /></div>
         </form>
+      </Card>
+      <Card>
+        <h2 className="mb-2 font-semibold">Dienste (Umgebungsvariablen in Vercel)</h2>
+        <ul className="space-y-1 text-sm">
+          {[
+            ["E-Mail-Versand", mailConfigured(), "SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM (optional MAIL_BCC)"],
+            ["Push-Benachrichtigungen", pushEnabled(), "NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY"],
+            ["Tägliche Erinnerung an Wiedervorlagen", !!process.env.CRON_SECRET, "CRON_SECRET (beliebiger langer Zufallswert)"],
+          ].map(([l, ok, v]) => (
+            <li key={String(l)} className="flex flex-wrap justify-between gap-2"><span>{ok ? "✅" : "⚪"} {l}</span><span className="text-xs text-neutral-500">{ok ? "eingerichtet" : `fehlt: ${v}`}</span></li>
+          ))}
+        </ul>
       </Card>
     </Page>
   );

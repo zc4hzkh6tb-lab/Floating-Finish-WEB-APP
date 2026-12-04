@@ -220,6 +220,8 @@ model BookingRequest {
   rundown    RundownItem[]
   techChecks TechCheck[]
   files      CustomerFile[]
+  tasks      Task[]
+  mails      MailLog[]
   portalToken  String?   @unique // Kundenportal-Link
   // Bericht nach der Veranstaltung
   reportViews  Int?
@@ -362,6 +364,7 @@ model User {
   pushSubs           PushSub[]
   unavailable        Unavailability[]
   drives             JobVehicle[]
+  tasks              Task[] @relation("TaskAssignee")
   active             Boolean  @default(true)
   mustChangePassword Boolean  @default(true)
   // Steckbrief
@@ -1131,4 +1134,42 @@ model CustomerFile {
   data       Bytes
   uploadedBy String
   createdAt  DateTime       @default(now())
+}
+
+/// Wiedervorlage / Aufgabe (optional an einem Job), mit Fälligkeit und Erinnerung.
+model Task {
+  id         String          @id @default(cuid())
+  bookingId  String?
+  booking    BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  offerId    String? // automatisch: Angebot nachfassen
+  title      String
+  note       String?
+  dueAt      DateTime
+  assigneeId String?
+  assignee   User?           @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  done       Boolean         @default(false)
+  doneAt     DateTime?
+  doneBy     String?
+  remindedAt DateTime?
+  auto       String? // z. B. ANGEBOT_NACHFASSEN
+  createdBy  String
+  createdAt  DateTime        @default(now())
+
+  @@index([done, dueAt])
+}
+
+/// Aus dem System versendete E-Mails (Protokoll).
+model MailLog {
+  id         String          @id @default(cuid())
+  bookingId  String?
+  booking    BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  to         String
+  cc         String?
+  subject    String
+  body       String
+  attachment String? // Dateiname
+  status     String // GESENDET | FEHLER
+  error      String?
+  sentBy     String
+  createdAt  DateTime        @default(now())
 }

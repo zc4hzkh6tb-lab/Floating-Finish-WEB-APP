@@ -25,6 +25,8 @@ export async function respondOffer(f: FormData) {
       : { status: "ABGELEHNT", customerNote: note, acceptedBy: name || null },
   });
   await prisma.bookingEvent.create({ data: { bookingId: o.bookingId, text: `Angebot A-${o.number} online ${accept ? `angenommen von ${name}` : "abgelehnt"}${note ? `: „${note}“` : ""}`, actor: "Kunde (online)" } });
+  // Nachfass-Wiedervorlagen erledigen (bei Annahme alle Varianten des Jobs)
+  await prisma.task.updateMany({ where: { bookingId: o.bookingId, auto: "ANGEBOT_NACHFASSEN", done: false, ...(accept ? {} : { offerId: o.id }) }, data: { done: true, doneAt: new Date(), doneBy: "Kunde (online)" } });
   if (accept) {
     await prisma.bookingRequest.update({ where: { id: o.bookingId }, data: { status: "BESTAETIGT" } });
     // andere offene Varianten desselben Jobs sind damit erledigt
