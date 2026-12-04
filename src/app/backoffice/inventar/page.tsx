@@ -25,7 +25,7 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
   const articles = await prisma.article.findMany({ where, orderBy: [{ number: "asc" }, { name: "asc" }], include: { category: true, units: { select: { status: true } }, _count: { select: { rigItems: true } } } });
   const categories = tree.flat.map((c) => ({ id: c.id, name: c.path }));
   return (
-    <Page title="Inventar" intro="Alle Geräte, Kabel und Zubehörteile. Einzelne Geräte mit Seriennummer pflegst du im Artikel. Artikel fließen in Anlagen, Add-ons und Job-Positionen." actions={<Link href="/backoffice/inventar/kategorien" className="btn-ghost">Kategorien & Nummernkreise</Link>}>
+    <Page title="Inventar" intro="Alle Geräte, Kabel und Zubehörteile. Einzelne Geräte mit Seriennummer pflegst du im Artikel. Artikel fließen in Anlagen, Add-ons und Job-Positionen." actions={<><Link href="/backoffice/inventar/etiketten" className="btn-ghost">🏷 Alle QR-Etiketten</Link><Link href="/backoffice/inventar/kategorien" className="btn-ghost">Kategorien & Nummernkreise</Link></>}>
       <form className="flex flex-wrap items-end gap-3">
         <L label="Suche (Name, Nr., Hersteller, Seriennr.)" className="min-w-56 flex-1"><input name="q" defaultValue={sp.q} className="input" /></L>
         <L label="Kategorie">

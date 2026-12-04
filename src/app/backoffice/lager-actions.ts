@@ -36,6 +36,7 @@ export async function saveArticle(f: FormData) {
     quantity: int(f, "quantity", 1),
     unit: str(f, "unit") || "Stk",
     storage: opt(f, "storage"),
+    barcode: opt(f, "barcode"),
     weightKg: num(f, "weightKg"),
     lengthCm: num(f, "lengthCm"),
     widthCm: num(f, "widthCm"),
@@ -76,7 +77,8 @@ export async function saveUnit(f: FormData) {
   await requireBackoffice();
   const id = str(f, "id");
   const articleId = str(f, "articleId");
-  const data = { inventoryNo: opt(f, "inventoryNo"), serial: opt(f, "serial"), status: (str(f, "status") || "OK") as UnitStatus, purchaseDate: date(f, "purchaseDate"), note: opt(f, "note") };
+  const hours = parseFloat(str(f, "hours").replace(",", "."));
+  const data = { inventoryNo: opt(f, "inventoryNo"), serial: opt(f, "serial"), status: (str(f, "status") || "OK") as UnitStatus, purchaseDate: date(f, "purchaseDate"), note: opt(f, "note"), code: opt(f, "code"), ...(Number.isFinite(hours) ? { hours } : {}) };
   if (id) await prisma.inventoryUnit.update({ where: { id }, data });
   else await prisma.inventoryUnit.create({ data: { ...data, articleId } });
   revalidatePath(`/backoffice/inventar/${articleId}`);

@@ -463,6 +463,13 @@ async function seedV3() {
     // Beispielpreis, damit Zusatzmaterial über die Anlage hinaus berechnet wird
     await prisma.article.updateMany({ where: { name: "PTZ-Kamera (Beispiel)", rentalPrice: null }, data: { rentalPrice: 60 } });
   });
+  await once("seed_v13_geraete", async () => {
+    // Beispiel-Einzelgeräte zum Scannen
+    const cam = await prisma.article.findFirst({ where: { name: { startsWith: "Kamera bemannt" } }, include: { units: true } });
+    if (cam && !cam.units.length) {
+      await prisma.inventoryUnit.createMany({ data: [1, 2].map((n) => ({ articleId: cam.id, inventoryNo: `CAM-0${n}`, serial: `SN-DEMO-${n}` })) });
+    }
+  });
 }
 
 main().finally(() => prisma.$disconnect());

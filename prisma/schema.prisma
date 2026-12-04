@@ -212,6 +212,8 @@ model BookingRequest {
   team       CrewTeam?  @relation(fields: [teamId], references: [id], onDelete: SetNull)
   documents  Document[]
   positions  JobPosition[]
+  scans      ScanEvent[]
+  damages    DamageReport[]
   seriesEvents SeriesEvent[]
   times        BookingTime[]
   userNotes    Note[]
@@ -568,6 +570,9 @@ model Article {
   active          Boolean          @default(true)
   createdAt       DateTime         @default(now())
   units           InventoryUnit[]
+  barcode         String?          @unique // Barcode für Mengenartikel (Kabel etc.)
+  scans           ScanEvent[]
+  damages         DamageReport[]
   maintenance     MaintenanceTask[]
   isBundle        Boolean          @default(false) // Zusammenstellung aus anderen Artikeln
   bundleItems     BundleItem[]     @relation("BundleParent")
@@ -633,7 +638,47 @@ model InventoryUnit {
   status       UnitStatus @default(OK)
   purchaseDate DateTime?  @db.Date
   note         String?
+  code         String?    @unique // Barcode/QR-Inhalt zum Scannen
+  hours        Float      @default(0) // Laufzeit (Stunden im Einsatz)
   maintenance  MaintenanceTask[]
+  scans        ScanEvent[]
+  damages      DamageReport[]
+}
+
+/// Scan beim Packen (OUT) oder bei der Rückgabe (IN).
+model ScanEvent {
+  id        String         @id @default(cuid())
+  bookingId String
+  booking   BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  articleId String
+  article   Article        @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  unitId    String?
+  unit      InventoryUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  direction String // OUT | IN
+  quantity  Float          @default(1)
+  damaged   Boolean        @default(false)
+  by        String
+  at        DateTime       @default(now())
+}
+
+/// Schadensmeldung (aus Team-App oder Backoffice), führt zur Reparaturliste.
+model DamageReport {
+  id         String          @id @default(cuid())
+  number     Int             @unique @default(autoincrement())
+  articleId  String
+  article    Article         @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  unitId     String?
+  unit       InventoryUnit?  @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  bookingId  String?
+  booking    BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  text       String
+  photo      String? // verkleinertes JPEG als Data-URL
+  status     String          @default("OFFEN") // OFFEN | REPARATUR | ERLEDIGT | AUSGEMUSTERT
+  cost       Float?
+  resolution String?
+  reportedBy String
+  createdAt  DateTime        @default(now())
+  resolvedAt DateTime?
 }
 
 /// Wiederkehrende Prüfung/Wartung, z. B. Akku alle 90 Tage laden, DGUV V3 jährlich.

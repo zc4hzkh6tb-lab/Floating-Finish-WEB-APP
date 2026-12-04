@@ -420,6 +420,7 @@ function DocPanel({ b }: { b: Job }) {
         {docBtn("PACKLISTE", "📦")}
         {docBtn("RECHNUNG", "💶")}
         <Link href={`/backoffice/anfragen/${b.id}/material`} className="btn-ghost !py-1.5 text-sm">📋 Packliste (live, abhaken)</Link>
+        <Link href={`/backoffice/anfragen/${b.id}/scan`} className="btn-ghost !py-1.5 text-sm">📷 Packen / Rückgabe scannen</Link>
       </div>
       {(b.offers.length > 0 || b.documents.length > 0) && (
         <div className="mt-4 flex flex-wrap gap-2 border-t border-neutral-800 pt-3">

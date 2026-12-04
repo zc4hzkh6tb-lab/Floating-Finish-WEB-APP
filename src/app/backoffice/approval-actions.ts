@@ -15,10 +15,11 @@ import * as lager from "./lager-actions";
 import * as personal from "./personal/actions";
 import * as plaene from "./plaene/actions";
 import * as system from "./system-actions";
+import * as damage from "../damage-actions";
 import * as position from "./position-actions";
 
 type Fn = (...a: unknown[]) => Promise<unknown>;
-const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position, veranstalter, termine, dispo };
+const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position, veranstalter, termine, dispo, damage };
 
 export async function approveChange(f: FormData) {
   const admin = await requireAdmin();

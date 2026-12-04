@@ -36,6 +36,8 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
       <L label="Status"><select name="status" defaultValue={u?.status ?? "OK"} className="input">{Object.entries(UNIT_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></L>
       <L label="Kaufdatum"><input name="purchaseDate" type="date" defaultValue={u?.purchaseDate?.toISOString().slice(0, 10) ?? ""} className="input" /></L>
       <L label="Notiz"><input name="note" defaultValue={u?.note ?? ""} className="input" /></L>
+      <L label="Scan-Code (optional)"><input name="code" defaultValue={u?.code ?? ""} placeholder="leer = eigener QR" className="input" /></L>
+      <L label="Laufzeit (Std.)"><input name="hours" type="number" step="0.5" defaultValue={u?.hours ?? 0} className="input" /></L>
     </>
   );
   return (
@@ -50,6 +52,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           <L label="Hersteller"><input name="manufacturer" defaultValue={a.manufacturer ?? ""} className="input" /></L>
           <L label="Modell"><input name="model" defaultValue={a.model ?? ""} className="input" /></L>
           <L label="Lagerort"><input name="storage" defaultValue={a.storage ?? ""} className="input" /></L>
+          <L label="Barcode (Mengenartikel, optional)"><input name="barcode" defaultValue={a.barcode ?? ""} placeholder="z. B. EAN vom Hersteller" className="input" /></L>
           <L label="Bestand"><input name="quantity" type="number" defaultValue={a.quantity} className="input" /></L>
           <L label="Einheit"><input name="unit" defaultValue={a.unit} className="input" /></L>
           <L label={a.isBundle ? `Gewicht (kg) – leer = Summe ${fmt(bundle.weight)} kg` : "Gewicht (kg)"}><input name="weightKg" type="number" step="0.01" defaultValue={a.weightKg ?? ""} placeholder={a.isBundle ? fmt(bundle.weight) : ""} className="input" /></L>
@@ -116,12 +119,15 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
       </Card>
       {usedIn.length > 0 && <p className="text-sm text-neutral-400">Teil von: {usedIn.map((u, n) => <span key={u.id}>{n ? ", " : ""}<Link href={`/backoffice/inventar/${u.bundle.id}#bundle`} className="text-amber-400">{u.bundle.name}</Link> ({u.quantity}×)</span>)}</p>}
 
-      <h2 className="pt-4 text-lg font-semibold">Einzelgeräte ({a.units.length})</h2>
-      <p className="text-sm text-neutral-400">Für Geräte, die einzeln mit Inventar- oder Seriennummer geführt werden.</p>
+      <div className="flex items-end justify-between pt-4">
+        <h2 className="text-lg font-semibold">Einzelgeräte ({a.units.length})</h2>
+        <Link href={`/backoffice/inventar/etiketten?artikel=${a.id}`} className="btn-ghost !py-1.5 text-sm">🏷 QR-Etiketten drucken</Link>
+      </div>
+      <p className="text-sm text-neutral-400">Für Geräte, die einzeln mit Inventar- oder Seriennummer geführt werden. Jedes Gerät hat einen QR-Code zum Scannen beim Packen und bei der Rückgabe; Laufzeit wird bei der Rückgabe automatisch hochgezählt.</p>
       {a.units.map((u) => (
         <Card key={u.id}>
           <div className="flex flex-wrap items-end gap-3">
-            <form action={saveUnit} className="grid flex-1 gap-3 sm:grid-cols-6">
+            <form action={saveUnit} className="grid flex-1 gap-3 sm:grid-cols-4">
               <input type="hidden" name="id" value={u.id} />
               {unitFields(u)}
               <div className="flex items-end"><SaveButton /></div>
@@ -132,7 +138,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
       ))}
       <Card>
         <NewTitle>Gerät erfassen</NewTitle>
-        <form action={saveUnit} className="grid gap-3 sm:grid-cols-6">{unitFields()}<div className="flex items-end"><SaveButton label="Hinzufügen" /></div></form>
+        <form action={saveUnit} className="grid gap-3 sm:grid-cols-4">{unitFields()}<div className="flex items-end"><SaveButton label="Hinzufügen" /></div></form>
       </Card>
 
       <h2 id="pruefungen" className="pt-4 text-lg font-semibold">Prüfungen & Wartung ({a.maintenance.length})</h2>
