@@ -217,6 +217,16 @@ model BookingRequest {
   costs      JobCost[]
   invoices   Invoice[]
   vehicles   JobVehicle[]
+  rundown    RundownItem[]
+  techChecks TechCheck[]
+  files      CustomerFile[]
+  portalToken  String?   @unique // Kundenportal-Link
+  // Bericht nach der Veranstaltung
+  reportViews  Int?
+  reportPeak   Int?
+  reportText   String?
+  reportLinks  String?
+  copiedFromId String? // Job aus dem Vorjahr
   seriesEvents SeriesEvent[]
   times        BookingTime[]
   userNotes    Note[]
@@ -1078,4 +1088,47 @@ model JobVehicle {
   note      String?
 
   @@unique([bookingId, vehicleId])
+}
+
+/// Sendeablauf / Rundown für die Regie (Klassen, Werbung, Pausen, Interviews …).
+model RundownItem {
+  id          String         @id @default(cuid())
+  bookingId   String
+  booking     BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  date        DateTime?      @db.Date
+  sortOrder   Float          @default(0)
+  time        String? // "HH:MM"
+  durationMin Int?
+  kind        String         @default("KLASSE") // KLASSE | WERBUNG | PAUSE | INTERVIEW | SIEGEREHRUNG | SONSTIGES
+  title       String
+  note        String?
+  done        Boolean        @default(false)
+}
+
+/// Technik-Check vor Ort mit Messwerten (Protokoll für den Veranstalter).
+model TechCheck {
+  id           String         @id @default(cuid())
+  bookingId    String
+  booking      BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  at           DateTime       @default(now())
+  by           String
+  uploadMbps   Float?
+  downloadMbps Float?
+  pingMs       Float?
+  connection   String? // z. B. Glasfaser VA, Bonding 4G/5G, Starlink
+  items        Json? // [{ label, ok }]
+  notes        String?
+}
+
+/// Datei vom Kunden (Logo, Grafiken, Sponsorenliste) über das Kundenportal oder das Backoffice.
+model CustomerFile {
+  id         String         @id @default(cuid())
+  bookingId  String
+  booking    BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  name       String
+  mime       String
+  size       Int
+  data       Bytes
+  uploadedBy String
+  createdAt  DateTime       @default(now())
 }

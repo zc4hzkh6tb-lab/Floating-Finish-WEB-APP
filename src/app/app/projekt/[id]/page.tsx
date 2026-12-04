@@ -164,6 +164,8 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
       <div className="grid grid-cols-2 gap-2">
         <Link href={`/app/projekt/${b.id}/scan`} className="rounded-xl bg-amber-500 px-3 py-3 text-center text-sm font-semibold text-black">📷 Packen / Rückgabe</Link>
         <Link href={`/app/schaden?job=${b.id}`} className="rounded-xl border border-red-900 px-3 py-3 text-center text-sm text-red-300">⚠ Schaden melden</Link>
+        <Link href={`/app/projekt/${b.id}/ablauf`} className="rounded-xl border border-neutral-700 px-3 py-3 text-center text-sm">🎬 Sendeablauf</Link>
+        <Link href={`/app/projekt/${b.id}/technik`} className="rounded-xl border border-neutral-700 px-3 py-3 text-center text-sm">📶 Technik-Check</Link>
       </div>
       {b.materials.length > 0 && (
         <>

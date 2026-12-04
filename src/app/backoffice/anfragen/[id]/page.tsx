@@ -8,6 +8,9 @@ import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, RENT_STATUS, gross } from "@/
 import { jobCalc } from "@/lib/calc";
 import { getSettings } from "@/lib/settings";
 import { crewConflicts } from "@/lib/crew";
+import { RUNDOWN_KINDS, TECH_ITEMS } from "@/lib/show";
+import { copyJobNextYear, deleteCustomerFile, deleteRundownItem, disablePortal, enablePortal, importClasses, moveRundownItem, saveReport, saveRundownItem, uploadFileBackoffice } from "../../show-actions";
+import { headers } from "next/headers";
 import { jobLoad, travelInfo, vehicleConflicts } from "@/lib/logistics";
 import { assignVehicle, removeJobVehicle, setDeparture } from "../../vehicle-actions";
 import { createInvoice, deleteJobCost, saveCostPrice, saveJobCost, saveStaffFee } from "../../finance-actions";
@@ -51,6 +54,7 @@ const TABS = [
   ["kalkulation", "Kalkulation & Rechnungen"],
   ["personal", "Personal"],
   ["team", "Team & Checklisten"],
+  ["sendung", "Sendung & Kunde"],
   ["plaene", "Pläne & Dokumente"],
   ["historie", "Historie"],
 ] as const;
@@ -166,6 +170,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         {tab === "kalkulation" && <TabKalkulation b={b} />}
         {tab === "personal" && <TabPersonal b={b} />}
         {tab === "team" && <TabTeam b={b} />}
+        {tab === "sendung" && <TabSendung b={b} />}
         {tab === "plaene" && <TabPlaene b={b} />}
         {tab === "historie" && <TabHistorie b={b} />}
       </div>
@@ -812,6 +817,108 @@ async function TabKalkulation({ b }: { b: Job }) {
         )}
       </Card>
       <DocPanel b={b} />
+    </div>
+  );
+}
+
+async function TabSendung({ b }: { b: Job }) {
+  const [rundown, checks, files, h] = await Promise.all([
+    prisma.rundownItem.findMany({ where: { bookingId: b.id }, orderBy: [{ date: "asc" }, { sortOrder: "asc" }] }),
+    prisma.techCheck.findMany({ where: { bookingId: b.id }, orderBy: { at: "desc" } }),
+    prisma.customerFile.findMany({ where: { bookingId: b.id }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, size: true, mime: true, uploadedBy: true, createdAt: true } }),
+    headers(),
+  ]);
+  const full = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: b.id }, select: { portalToken: true, reportViews: true, reportPeak: true, reportText: true, reportLinks: true } });
+  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host") ?? ""}`;
+  const dayOpts = b.days.map((d) => d.date.toISOString().slice(0, 10));
+  const fields = (r?: (typeof rundown)[number]) => (
+    <>
+      <select name="date" defaultValue={r?.date?.toISOString().slice(0, 10) ?? dayOpts[0] ?? ""} className="input !w-auto !py-1 text-xs">{dayOpts.map((d) => <option key={d} value={d}>{new Date(d).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })}</option>)}<option value="">–</option></select>
+      <input name="time" type="time" defaultValue={r?.time ?? ""} className="input !w-24 !py-1" />
+      <input name="durationMin" type="number" placeholder="min" defaultValue={r?.durationMin ?? ""} className="input !w-16 !py-1" />
+      <select name="kind" defaultValue={r?.kind ?? "KLASSE"} className="input !w-auto !py-1 text-xs">{Object.entries(RUNDOWN_KINDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+      <input name="title" defaultValue={r?.title} placeholder="z. B. 3,5 t Standard" required className="input min-w-40 flex-1 !py-1" />
+      <input name="note" defaultValue={r?.note ?? ""} placeholder="Notiz (Sponsor, Gast …)" className="input !w-48 !py-1" />
+    </>
+  );
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className="lg:col-span-2">
+        <Card title="Sendeablauf (Rundown)">
+          <div className="mb-2 flex flex-wrap gap-2 text-sm">
+            <Link href={`/backoffice/anfragen/${b.id}/ablauf`} className="btn-ghost !py-1">🖨 Ablauf drucken (Regie)</Link>
+            {b.classes && <form action={importClasses}><Hidden id={b.id} /><button className="btn-ghost !py-1">Klassen aus Anfrage übernehmen</button></form>}
+            <span className="self-center text-xs text-neutral-500">Die Regie hakt die Punkte in der Team-App ab.</span>
+          </div>
+          <div className="space-y-1">
+            {rundown.map((r, i) => (
+              <div key={r.id} className={`flex flex-wrap items-center gap-1.5 rounded-lg border-l-4 bg-neutral-900/60 p-1.5 ${r.done ? "opacity-50" : ""}`} style={{ borderLeftColor: RUNDOWN_KINDS[r.kind]?.color }}>
+                <form action={saveRundownItem} className="flex flex-1 flex-wrap items-center gap-1.5">
+                  <Hidden id={b.id} /><input type="hidden" name="itemId" value={r.id} />
+                  {fields(r)}
+                  <button className="text-xs text-amber-400">speichern</button>
+                </form>
+                <form action={moveRundownItem}><Hidden id={b.id} /><input type="hidden" name="itemId" value={r.id} /><input type="hidden" name="dir" value="up" /><button disabled={i === 0} className="px-1 text-xs text-neutral-400">↑</button></form>
+                <form action={moveRundownItem}><Hidden id={b.id} /><input type="hidden" name="itemId" value={r.id} /><input type="hidden" name="dir" value="down" /><button disabled={i === rundown.length - 1} className="px-1 text-xs text-neutral-400">↓</button></form>
+                <form action={deleteRundownItem}><Hidden id={b.id} /><input type="hidden" name="itemId" value={r.id} /><button className="px-1 text-xs text-red-400">×</button></form>
+              </div>
+            ))}
+          </div>
+          <form action={saveRundownItem} className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-neutral-800 pt-2">
+            <Hidden id={b.id} />
+            {fields()}
+            <button className="btn-ghost !py-1">＋ Punkt</button>
+          </form>
+        </Card>
+      </div>
+      <Card title="Technik-Checks vor Ort">
+        {checks.length === 0 && <p className="text-sm text-neutral-500">Noch kein Check. Das Team füllt ihn in der Team-App unter „Technik-Check“ aus (mit Leitungstest).</p>}
+        {checks.map((c) => {
+          const items = (c.items as { label: string; ok: boolean }[] | null) ?? [];
+          return (
+            <div key={c.id} className="border-b border-neutral-800 py-2 text-sm">
+              <div className="flex justify-between"><span>{c.at.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })} · {c.by}</span><span className={items.every((x) => x.ok) ? "text-emerald-400" : "text-amber-400"}>{items.filter((x) => x.ok).length}/{items.length || TECH_ITEMS.length} ok</span></div>
+              <div className="text-xs text-neutral-400">{c.connection}{c.uploadMbps != null && ` · ↑ ${c.uploadMbps} / ↓ ${c.downloadMbps ?? "?"} Mbit/s · ${c.pingMs ?? "?"} ms`}</div>
+              {c.notes && <div className="text-xs">{c.notes}</div>}
+            </div>
+          );
+        })}
+        {checks.length > 0 && <Link href={`/backoffice/anfragen/${b.id}/protokoll`} className="mt-2 inline-block text-sm text-amber-400">🖨 Technik-Protokoll für den Veranstalter</Link>}
+      </Card>
+      <Card title="Kundenportal">
+        {full.portalToken ? (
+          <div className="space-y-2 text-sm">
+            <p>Der Kunde sieht Status, Termine, Zeiten, Sendeablauf, Angebote, Rechnungen und kann Logos und Grafiken hochladen.</p>
+            <a href={`/portal/${full.portalToken}`} target="_blank" className="block break-all font-mono text-xs text-amber-400">{origin}/portal/{full.portalToken}</a>
+            <form action={disablePortal}><Hidden id={b.id} /><button className="text-xs text-red-400">Link sperren</button></form>
+          </div>
+        ) : (
+          <form action={enablePortal}><Hidden id={b.id} /><button className="btn-primary !py-1.5">🔗 Kundenportal-Link erzeugen</button></form>
+        )}
+        <h3 className="mt-4 text-sm font-semibold">Dateien vom Kunden ({files.length})</h3>
+        {files.map((f) => (
+          <div key={f.id} className="flex items-center gap-2 border-b border-neutral-800 py-1 text-sm">
+            <a href={`/dateien/${f.id}`} target="_blank" className="flex-1 truncate text-amber-400">{f.mime.startsWith("image/") ? "🖼" : "📄"} {f.name}</a>
+            <span className="text-xs text-neutral-500">{(f.size / 1024).toFixed(0)} KB · {f.uploadedBy} · {f.createdAt.toLocaleDateString("de-DE")}</span>
+            <form action={deleteCustomerFile}><Hidden id={b.id} /><input type="hidden" name="fileId" value={f.id} /><button className="text-xs text-red-400">×</button></form>
+          </div>
+        ))}
+        <form action={uploadFileBackoffice} className="mt-2 flex gap-2 text-sm"><Hidden id={b.id} /><input type="file" name="file" className="flex-1 text-xs" /><button className="btn-ghost !py-1">Hochladen</button></form>
+      </Card>
+      <Card title="Bericht nach der Veranstaltung">
+        <form action={saveReport} className="grid gap-2 text-sm sm:grid-cols-2">
+          <Hidden id={b.id} />
+          <label>Aufrufe gesamt<input name="reportViews" type="number" defaultValue={full.reportViews ?? ""} className="input mt-1" /></label>
+          <label>Zuschauer gleichzeitig (Spitze)<input name="reportPeak" type="number" defaultValue={full.reportPeak ?? ""} className="input mt-1" /></label>
+          <label className="sm:col-span-2">Zusammenfassung / Highlights<textarea name="reportText" rows={3} defaultValue={full.reportText ?? ""} className="input mt-1" /></label>
+          <label className="sm:col-span-2">Links (Aufzeichnung, Clips, Fotos – eine Zeile je Link)<textarea name="reportLinks" rows={2} defaultValue={full.reportLinks ?? ""} className="input mt-1" /></label>
+          <div className="flex gap-2"><button className="btn-ghost">Speichern</button><Link href={`/backoffice/anfragen/${b.id}/bericht`} className="btn-ghost">🖨 Bericht drucken</Link></div>
+        </form>
+      </Card>
+      <Card title="Nächstes Jahr">
+        <p className="mb-2 text-sm text-neutral-400">Legt einen neuen Job mit gleichen Eckdaten an: Tage ein Jahr später (gleicher Wochentag), Add-ons, Positionen, Zeiten und Sendeablauf. Personal, Angebote und Rechnungen werden nicht kopiert.</p>
+        <form action={copyJobNextYear}><Hidden id={b.id} /><button className="btn-primary !py-1.5">⟳ Job fürs nächste Jahr kopieren</button></form>
+      </Card>
     </div>
   );
 }
