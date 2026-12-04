@@ -251,7 +251,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                 <th className="p-2 text-right">Menge</th>
                 <th className="p-2 text-right" title="Frei an den VA-Tagen (Bestand minus andere Jobs)">frei</th>
                 <th className="p-2">Einh.</th>
-                <th className="p-2 text-right">Tage</th>
+                <th className="p-2 text-right" title="Mietfaktor (Tage laut Staffel in den Einstellungen, z. B. 2 Tage = 1,5)">Faktor</th>
                 <th className="p-2 text-right">Einzelpreis</th>
                 <th className="p-2 text-right" title="Rabatt in Prozent, 100 = komplett rausrabattiert">Rab.%</th>
                 <th className="p-2 text-right">Gesamt</th>

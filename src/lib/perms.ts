@@ -64,6 +64,7 @@ export function areaForPath(path: string): Area | "system" | null {
   if (first === "daten") return entityArea(p.split("/")[2] ?? "");
   const map: Record<string, Area | "system"> = {
     angebote: "angebote",
+    rechnungen: "angebote",
     plaene: "plaene",
     inventar: "material",
     anlagen: "material",

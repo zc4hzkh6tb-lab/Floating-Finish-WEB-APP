@@ -146,7 +146,7 @@ export async function createOffer(f: FormData) {
       const rent = def.rent && p.days !== 1;
       const desc = [
         p.description,
-        rent ? `${(inRig && qty === 0 ? p.quantity : qty).toLocaleString("de-DE")} ${p.unit} × ${p.days.toLocaleString("de-DE")} Tage` : "",
+        rent ? `${(inRig && qty === 0 ? p.quantity : qty).toLocaleString("de-DE")} ${p.unit} × Faktor ${p.days.toLocaleString("de-DE")}` : "",
         bundleParts.length && !zero ? `enthält: ${bundleParts.map((c) => `${c.quantity.toLocaleString("de-DE")}× ${c.name}`).join(", ")}` : "",
         inRig && qty > 0 ? `Zusatzmaterial (${p.includedQty.toLocaleString("de-DE")} in der Anlage enthalten)` : "",
         inRig && qty === 0 ? "in der Anlage enthalten" : p.unitPrice === 0 ? "inklusive" : "",

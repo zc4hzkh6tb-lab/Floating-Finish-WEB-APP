@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
 import { DUMMY_NUMBER } from "@/lib/articles";
 import { POS_KINDS, type Pos, type PosKind } from "@/lib/positions";
+import { rentFactor } from "@/lib/pricing";
+import { getSettings } from "@/lib/settings";
 
 export type NewPos = { kind: string; articleId?: string; name?: string; quantity?: number; unitPrice?: number; description?: string; unit?: string; days?: number; includedQty?: number };
 
@@ -19,12 +21,20 @@ async function log(bookingId: string, text: string) {
 }
 
 async function build(bookingId: string, items: NewPos[]) {
-  const dayCount = Math.max(1, await prisma.bookingDay.count({ where: { bookingId } }));
+  const [dayCountRaw, settings, booking] = await Promise.all([
+    prisma.bookingDay.count({ where: { bookingId } }),
+    getSettings(),
+    prisma.bookingRequest.findUnique({ where: { id: bookingId }, select: { organizerRef: { select: { discount: true } } } }),
+  ]);
+  const dayCount = Math.max(1, dayCountRaw);
+  // Mietfaktor aus der Staffel (z. B. 2 Tage = 1,5) und Kundenrabatt als Vorschlag
+  const factor = rentFactor(dayCount, settings.miet_staffel);
+  const custDiscount = booking?.organizerRef?.discount ?? 0;
   const arts = await prisma.article.findMany({
     where: { id: { in: items.map((i) => i.articleId).filter(Boolean) as string[] } },
     include: { bundleItems: { orderBy: { sortOrder: "asc" }, include: { article: true } } },
   });
-  type Row = { kind: PosKind; articleId: string | null; number: string | null; name: string; description: string | null; quantity: number; unit: string; days: number; unitPrice: number; bundleChild: boolean; includedQty: number; children: Row[] };
+  type Row = { kind: PosKind; articleId: string | null; number: string | null; name: string; description: string | null; quantity: number; unit: string; days: number; unitPrice: number; bundleChild: boolean; includedQty: number; discount?: number; children: Row[] };
   return items
     .map((i): Row | null => {
       const kind = (i.kind in POS_KINDS ? i.kind : "RENT_FREE") as PosKind;
@@ -32,7 +42,7 @@ async function build(bookingId: string, items: NewPos[]) {
       const a = arts.find((x) => x.id === i.articleId);
       if (kind === "ARTICLE" && !a) return null;
       const quantity = i.quantity ?? (def.priced ? 1 : 0);
-      const days = i.days ?? (def.rent ? dayCount : 1);
+      const days = i.days ?? (def.rent ? factor : 1);
       return {
         kind,
         articleId: a?.id ?? null,
@@ -45,6 +55,7 @@ async function build(bookingId: string, items: NewPos[]) {
         unitPrice: i.unitPrice ?? (a ? (a.rentalPrice ?? 0) : 0),
         bundleChild: false,
         includedQty: i.includedQty ?? 0,
+        discount: def.priced && custDiscount > 0 ? custDiscount : 0,
         // Bundle: Bestandteile als Unterpositionen (Preis steckt im Bundle)
         children: a?.isBundle
           ? a.bundleItems.map((bi) => ({ kind: "ARTICLE" as PosKind, articleId: bi.articleId, number: bi.article.number, name: bi.article.name, description: null, quantity: bi.quantity * quantity, unit: bi.article.unit, days, unitPrice: 0, bundleChild: true, includedQty: (i.includedQty ?? 0) * bi.quantity, children: [] }))
@@ -106,12 +117,12 @@ export async function addPositions(bookingId: string, items: NewPos[], beforeId:
   return list(bookingId);
 }
 
-export async function updatePosition(bookingId: string, id: string, patch: Partial<Pick<Pos, "name" | "description" | "quantity" | "unit" | "days" | "unitPrice" | "rentIn" | "number" | "discount" | "hidden" | "includedQty">>) {
+export async function updatePosition(bookingId: string, id: string, patch: Partial<Pick<Pos, "name" | "description" | "quantity" | "unit" | "days" | "unitPrice" | "rentIn" | "number" | "discount" | "hidden" | "includedQty" | "costPrice">>) {
   await gate("jobs", "position.updatePosition", "Position ändern", bookingId, id, patch);
   await requireBackoffice();
   const data: Record<string, unknown> = {};
   for (const k of ["name", "description", "unit", "number"] as const) if (typeof patch[k] === "string") data[k] = patch[k];
-  for (const k of ["quantity", "days", "unitPrice", "discount", "includedQty"] as const) if (typeof patch[k] === "number" && Number.isFinite(patch[k])) data[k] = patch[k];
+  for (const k of ["quantity", "days", "unitPrice", "discount", "includedQty", "costPrice"] as const) if (typeof patch[k] === "number" && Number.isFinite(patch[k])) data[k] = patch[k];
   if (typeof patch.rentIn === "boolean") data.rentIn = patch.rentIn;
   if (typeof patch.hidden === "boolean") data.hidden = patch.hidden;
   if (typeof data.discount === "number") data.discount = Math.min(100, Math.max(0, data.discount as number));

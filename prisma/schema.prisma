@@ -214,6 +214,8 @@ model BookingRequest {
   positions  JobPosition[]
   scans      ScanEvent[]
   damages    DamageReport[]
+  costs      JobCost[]
+  invoices   Invoice[]
   seriesEvents SeriesEvent[]
   times        BookingTime[]
   userNotes    Note[]
@@ -393,6 +395,8 @@ model StaffRequest {
   responseNote String?
   createdAt    DateTime           @default(now())
   respondedAt  DateTime?
+  fee          Float? // Honorar (Freelancer) für diesen Einsatz
+  travelCost   Float? // Fahrtkosten-Erstattung
   days         StaffRequestDay[]
 }
 
@@ -457,6 +461,7 @@ model Organizer {
   country     String?
   vatId       String?
   notes       String?
+  discount    Float    @default(0) // Kundenrabatt in % (Vorschlag für neue Positionen)
   // Geschäftsdaten
   customerNo   String?
   billingName  String? // abweichender Rechnungsempfänger
@@ -608,6 +613,49 @@ model JobPosition {
   includedQty Float          @default(0) // in der Anlage/im Paket enthalten, wird nicht berechnet
   discount    Float          @default(0) // Rabatt in Prozent (100 = komplett rausrabattiert)
   hidden      Boolean        @default(false) // nicht auf Kundendokumente drucken
+  costPrice   Float          @default(0) // Einkauf je Einheit und Faktor (Zumiete, Fremdleistung)
+}
+
+/// Nebenkosten eines Jobs für die Kalkulation (Fahrt, Hotel, Verpflegung …).
+model JobCost {
+  id        String         @id @default(cuid())
+  bookingId String
+  booking   BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  category  String // FAHRT | HOTEL | VERPFLEGUNG | ZUMIETE | FREMDLEISTUNG | SONSTIGES
+  name      String
+  amount    Float
+  createdAt DateTime       @default(now())
+}
+
+/// Rechnung (Anzahlung, Schlussrechnung, Rechnung, Gutschrift) mit offenen Posten.
+model Invoice {
+  id        String         @id @default(cuid())
+  number    Int            @unique @default(autoincrement())
+  bookingId String
+  booking   BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  type      String // RECHNUNG | ANZAHLUNG | SCHLUSS | GUTSCHRIFT
+  title     String
+  date      DateTime       @default(now())
+  dueDate   DateTime
+  net       Float // netto (Gutschrift negativ)
+  vatRate   Float
+  percent   Float? // Anzahlung in %
+  refId     String? // Gutschrift zu Rechnung
+  data      Json? // eingefrorene Positionen und Kopfdaten
+  status    String         @default("OFFEN") // OFFEN | BEZAHLT | STORNIERT
+  note      String?
+  createdBy String
+  createdAt DateTime       @default(now())
+  payments  Payment[]
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  invoiceId String
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount    Float // brutto
+  date      DateTime @default(now())
+  note      String?
 }
 
 /// Bestandteil eines Bundles (z. B. Kamera-Set = Kamera + Stativ + Kabel).

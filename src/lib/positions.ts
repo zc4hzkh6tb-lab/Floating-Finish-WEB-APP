@@ -31,6 +31,7 @@ export type Pos = {
   includedQty: number;
   discount: number;
   hidden: boolean;
+  costPrice: number;
 };
 /** Berechnete Menge: was über die Anlage/das Paket hinausgeht. */
 export const billableQty = (p: Pick<Pos, "quantity" | "includedQty">) => Math.max(0, p.quantity - (p.includedQty || 0));

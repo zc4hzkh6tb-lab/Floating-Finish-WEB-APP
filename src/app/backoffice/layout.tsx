@@ -40,7 +40,7 @@ const groups: [string, Item[]][] = [
       ["/backoffice/fragen", "Eigene Fragen"],
     ],
   ],
-  ["Auswertung", [["/backoffice/auswertungen", "Auswertungen"]]],
+  ["Finanzen & Auswertung", [["/backoffice/rechnungen", "Rechnungen & offene Posten"], ["/backoffice/auswertungen", "Auswertungen"]]],
   ["System", [["/backoffice/einstellungen", "Einstellungen"], ["/backoffice/daten/plan-symbole", "Plan-Symbole"], ["/backoffice/plaene/sets", "Symbol-Sets"]]],
 ];
 

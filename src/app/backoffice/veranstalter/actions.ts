@@ -16,13 +16,14 @@ export async function saveOrganizer(f: FormData) {
   await gate("kontakte", "veranstalter.saveOrganizer", "Veranstalter speichern", f);
   await requireBackoffice();
   const id = String(f.get("id") ?? "");
-  const data: Record<string, string | null | boolean> = {};
+  const data: Record<string, string | null | boolean | number> = {};
   for (const k of FIELDS) if (f.has(k)) data[k] = String(f.get(k) ?? "").trim() || null;
+  if (f.has("discount")) data.discount = Math.min(100, Math.max(0, parseFloat(String(f.get("discount")).replace(",", ".")) || 0));
   if (f.has("active")) data.active = f.get("active") === "on";
   else if (id && f.has("_hasActive")) data.active = false;
   if (!id) {
     if (!data.name) return;
-    const o = await prisma.organizer.create({ data: { ...(data as Record<string, string | null>), name: String(data.name) } });
+    const o = await prisma.organizer.create({ data: { ...(data as Record<string, string | null>), name: String(data.name) } as never });
     redirect(`/backoffice/veranstalter/${o.id}`);
   }
   if (data.name === null) delete data.name;

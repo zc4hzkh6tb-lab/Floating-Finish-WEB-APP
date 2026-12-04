@@ -29,6 +29,7 @@ export default async function OrganizerPage({ params }: { params: Promise<{ id: 
               <L label="Name / Verein" className="sm:col-span-2"><input name="name" defaultValue={o.name} className="input" required /></L>
               <L label="Kundennummer"><input name="customerNo" defaultValue={v(o.customerNo)} className="input" /></L>
               <L label="USt-IdNr."><input name="vatId" defaultValue={v(o.vatId)} className="input" /></L>
+              <L label="Kundenrabatt %"><input name="discount" type="number" step="0.5" min="0" max="100" defaultValue={o.discount} className="input" title="Wird bei neuen Positionen in Jobs dieses Veranstalters als Rabatt vorgeschlagen" /></L>
               <L label="Ansprechpartner (Büro)"><input name="contactName" defaultValue={v(o.contactName)} className="input" /></L>
               <L label="Telefon"><input name="phone" defaultValue={v(o.phone)} className="input" /></L>
               <L label="E-Mail"><input name="email" defaultValue={v(o.email)} className="input" /></L>

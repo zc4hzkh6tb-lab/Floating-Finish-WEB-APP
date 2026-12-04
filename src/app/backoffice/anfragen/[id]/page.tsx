@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import type { BookingStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
+import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, gross } from "@/lib/pricing";
+import { jobCalc } from "@/lib/calc";
+import { createInvoice, deleteJobCost, saveCostPrice, saveJobCost, saveStaffFee } from "../../finance-actions";
 import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import {
   addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, printOfferFromPositions, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
@@ -41,6 +44,7 @@ const TABS = [
   ["allgemein", "Allgemein"],
   ["anforderungen", "Anforderungen Kunde"],
   ["positionen", "Positionen"],
+  ["kalkulation", "Kalkulation & Rechnungen"],
   ["personal", "Personal"],
   ["team", "Team & Checklisten"],
   ["plaene", "Pläne & Dokumente"],
@@ -155,6 +159,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         {tab === "allgemein" && <TabAllgemein b={b} />}
         {tab === "anforderungen" && <TabAnforderungen b={b} />}
         {tab === "positionen" && <TabPositionen b={b} />}
+        {tab === "kalkulation" && <TabKalkulation b={b} />}
         {tab === "personal" && <TabPersonal b={b} />}
         {tab === "team" && <TabTeam b={b} />}
         {tab === "plaene" && <TabPlaene b={b} />}
@@ -418,10 +423,10 @@ function DocPanel({ b }: { b: Job }) {
         {docBtn("AUFTRAGSBESTAETIGUNG", "✅")}
         {docBtn("LIEFERSCHEIN", "🚚")}
         {docBtn("PACKLISTE", "📦")}
-        {docBtn("RECHNUNG", "💶")}
         <Link href={`/backoffice/anfragen/${b.id}/material`} className="btn-ghost !py-1.5 text-sm">📋 Packliste (live, abhaken)</Link>
         <Link href={`/backoffice/anfragen/${b.id}/scan`} className="btn-ghost !py-1.5 text-sm">📷 Packen / Rückgabe scannen</Link>
       </div>
+      <InvoiceForm b={b} />
       {(b.offers.length > 0 || b.documents.length > 0) && (
         <div className="mt-4 flex flex-wrap gap-2 border-t border-neutral-800 pt-3">
           {b.offers.map((o) => (
@@ -631,5 +636,117 @@ function TabHistorie({ b }: { b: Job }) {
         {b.events.length === 0 && <li className="text-neutral-500">Noch keine Einträge</li>}
       </ol>
     </section>
+  );
+}
+
+async function InvoiceForm({ b }: { b: Job }) {
+  const invoices = await prisma.invoice.findMany({ where: { bookingId: b.id }, orderBy: { number: "asc" } });
+  const billable = invoices.filter((i) => i.type !== "GUTSCHRIFT" && i.status !== "STORNIERT");
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-emerald-800/60 bg-emerald-500/5 p-2">
+      <form action={createInvoice} className="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="bookingId" value={b.id} />
+        <span className="mr-1 text-sm font-semibold">💶 Rechnung</span>
+        <select name="type" className="input !w-auto !py-1.5" defaultValue={invoices.some((i) => i.type === "ANZAHLUNG") ? "SCHLUSS" : "RECHNUNG"}>
+          <option value="RECHNUNG">Rechnung (komplett)</option>
+          <option value="ANZAHLUNG">Anzahlung</option>
+          <option value="SCHLUSS">Schlussrechnung (abzgl. Anzahlungen)</option>
+        </select>
+        <label className="flex items-center gap-1 text-xs">Anzahlung<input name="percent" type="number" defaultValue={30} min={1} max={100} className="input !w-16 !py-1" />%</label>
+        <button className="btn-ghost !py-1.5 text-sm">Erstellen</button>
+      </form>
+      {billable.length > 0 && (
+        <form action={createInvoice} className="flex flex-wrap items-center gap-2 text-sm">
+          <input type="hidden" name="bookingId" value={b.id} />
+          <input type="hidden" name="type" value="GUTSCHRIFT" />
+          <span className="text-xs text-neutral-400">Gutschrift zu</span>
+          <select name="refId" className="input !w-auto !py-1">{billable.map((i) => <option key={i.id} value={i.id}>R-{i.number} ({eur(i.net)})</option>)}</select>
+          <input name="amount" placeholder="Betrag netto (leer = voll)" className="input !w-48 !py-1" />
+          <input name="note" placeholder="Grund" className="input !w-40 !py-1" />
+          <button className="btn-ghost !py-1 text-sm">Gutschrift</button>
+        </form>
+      )}
+      {invoices.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {invoices.map((i) => (
+            <Link key={i.id} href={`/backoffice/rechnungen/${i.id}`} className={`rounded-full border px-3 py-1 text-xs hover:border-amber-500 ${i.status === "STORNIERT" ? "border-neutral-800 text-neutral-600 line-through" : i.status === "BEZAHLT" ? "border-emerald-700" : "border-neutral-700"}`}>
+              R-{i.number} · {INVOICE_TYPES[i.type]} · {eur(gross(i))} · {INVOICE_STATUS[i.status]}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+async function TabKalkulation({ b }: { b: Job }) {
+  const [c, { level }] = await Promise.all([jobCalc(b.id), requireArea("angebote")]);
+  const ro = level !== "EDIT" && level !== "REQUEST";
+  const row = (k: string, v: number, cls = "") => <div className={`flex justify-between ${cls}`}><span>{k}</span><span>{eur(v)}</span></div>;
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Erlös (Positionen, netto)</div><div className="text-2xl font-bold">{eur(c.revenue)}</div></div>
+        <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Kosten</div><div className="text-2xl font-bold">{eur(c.cost)}</div></div>
+        <div className={`rounded-xl border p-4 ${c.margin < 0 ? "border-red-800" : "border-emerald-800"}`}><div className="text-xs text-neutral-400">Deckungsbeitrag</div><div className="text-2xl font-bold">{eur(c.margin)} <span className="text-sm font-normal text-neutral-400">{c.marginPct.toFixed(0)} %</span></div></div>
+        <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Berechnet / offen</div><div className="text-lg font-bold">{eur(c.invoiced)} <span className="text-sm font-normal text-neutral-400">netto</span></div><div className="text-sm text-amber-400">{eur(c.open)} offen</div></div>
+      </div>
+      <Card title="Kostenübersicht">
+        <div className="max-w-sm space-y-1 text-sm">
+          {row("Zumiete / Fremdleistung (EK)", c.rentCost)}
+          {row("Honorare & Fahrtkosten Crew", c.staffCost)}
+          {row("Nebenkosten", c.extra)}
+          {row("Summe Kosten", c.cost, "border-t border-neutral-700 pt-1 font-semibold")}
+        </div>
+        <p className="mt-2 text-xs text-neutral-500">Eigenes Material ist hier nicht als Kosten gerechnet. Rabatte und Mietstaffel sind im Erlös schon berücksichtigt.</p>
+      </Card>
+      <Card title="Einkaufspreise (Zumiete & Fremdleistung)">
+        {c.rentIn.length === 0 && <p className="text-sm text-neutral-500">Keine Zumiet-Positionen. Markiere im Positionen-Editor „Zum.“, dann erscheinen sie hier.</p>}
+        {c.rentIn.map((p) => (
+          <form key={p.id} action={saveCostPrice} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
+            <input type="hidden" name="id" value={p.id} /><input type="hidden" name="bookingId" value={b.id} />
+            <span className="flex-1">{p.quantity.toLocaleString("de-DE")}× {p.name} <span className="text-xs text-neutral-500">Faktor {p.days.toLocaleString("de-DE")} · VK {eur(p.unitPrice)}</span></span>
+            <label className="text-xs text-neutral-400">EK je Einheit</label>
+            <input name="costPrice" defaultValue={p.costPrice || ""} disabled={ro} className="input !w-24 !py-1" />
+            <span className="w-24 text-right">{eur(p.costPrice * p.quantity * p.days)}</span>
+            {!ro && <button className="btn-ghost !py-1 text-xs">✓</button>}
+          </form>
+        ))}
+      </Card>
+      <Card title="Honorare (Freelancer)">
+        {c.staff.length === 0 && <p className="text-sm text-neutral-500">Noch kein Personal angefragt.</p>}
+        {c.staff.map((s) => (
+          <form key={s.id} action={saveStaffFee} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
+            <input type="hidden" name="id" value={s.id} /><input type="hidden" name="bookingId" value={b.id} />
+            <span className="flex-1">{s.user.name} <span className="text-xs text-neutral-500">{s.task} · {s.days.length} Tag(e) · {s.status === "ZUGESAGT" ? "zugesagt" : "angefragt"}</span></span>
+            <label className="text-xs text-neutral-400">Honorar</label>
+            <input name="fee" defaultValue={s.fee ?? ""} disabled={ro} className="input !w-24 !py-1" />
+            <label className="text-xs text-neutral-400">Fahrt</label>
+            <input name="travelCost" defaultValue={s.travelCost ?? ""} disabled={ro} className="input !w-20 !py-1" />
+            {!ro && <button className="btn-ghost !py-1 text-xs">✓</button>}
+          </form>
+        ))}
+      </Card>
+      <Card title="Nebenkosten">
+        {c.costs.map((x) => (
+          <div key={x.id} className="flex items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
+            <span className="w-40 text-xs text-neutral-400">{COST_CATS[x.category] ?? x.category}</span>
+            <span className="flex-1">{x.name}</span>
+            <span>{eur(x.amount)}</span>
+            {!ro && <form action={deleteJobCost}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="bookingId" value={b.id} /><button className="text-red-400">×</button></form>}
+          </div>
+        ))}
+        {!ro && (
+          <form action={saveJobCost} className="mt-2 flex flex-wrap gap-2 text-sm">
+            <input type="hidden" name="bookingId" value={b.id} />
+            <select name="category" className="input !w-auto">{Object.entries(COST_CATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <input name="name" placeholder="Bezeichnung" className="input flex-1" />
+            <input name="amount" placeholder="Betrag €" required className="input !w-28" />
+            <button className="btn-ghost">Hinzufügen</button>
+          </form>
+        )}
+      </Card>
+      <DocPanel b={b} />
+    </div>
   );
 }
