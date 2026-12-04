@@ -1,6 +1,7 @@
 "use server";
 
 import { gate } from "@/lib/gate";
+import { sendPush } from "@/lib/push";
 
 import { revalidatePath } from "next/cache";
 import { Prisma, type AddonGroup, type BookingStatus, type QuestionType } from "@prisma/client";
@@ -324,10 +325,12 @@ export async function createStaffRequests(f: FormData) {
   const users = await prisma.user.findMany({ where: { id: { in: userIds }, active: true } });
   for (const u of users) {
     await prisma.staffRequest.create({
-      data: { bookingId: id, userId: u.id, task, message: optStr(f, "message"), days: { create: dayIds.map((dayId) => ({ dayId })) } },
+      // Honorar-Vorschlag: Tagessatz × Tage
+      data: { bookingId: id, userId: u.id, task, message: optStr(f, "message"), fee: u.dayRate ? u.dayRate * dayIds.length : null, days: { create: dayIds.map((dayId) => ({ dayId })) } },
     });
   }
   const days = await prisma.bookingDay.findMany({ where: { id: { in: dayIds } }, orderBy: { date: "asc" } });
+  await sendPush(users.map((u) => u.id), { title: "Neue Einsatzanfrage", body: `${task} · ${days.map((d) => fmtDay(d.date)).join(", ")}`, url: "/app", tag: `anfrage-${id}` }).catch(() => null);
   await log(id, `Personal angefragt (${task}, ${days.map((d) => fmtDay(d.date)).join(", ")}): ${users.map((u) => u.name).join(", ")}`);
 }
 

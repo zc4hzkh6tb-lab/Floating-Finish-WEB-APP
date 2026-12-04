@@ -25,8 +25,8 @@ const groups: [string, Item[]][] = [
     ],
   ],
   ["Kontakte", [["/backoffice/veranstalter", "Veranstalter"], ["/backoffice/daten/locations", "Locations"], ["/backoffice/daten/lieferanten", "Lieferanten"]]],
-  ["Lager & Technik", [["/backoffice/dispo", "Dispo"], ["/backoffice/inventar", "Inventar"], ["/backoffice/anlagen", "Anlagen"], ["/backoffice/inventar/pruefungen", "Prüfungen"], ["/backoffice/inventar/schaeden", "Schäden"], ["/backoffice/inventar/kategorien", "Artikelkategorien"]]],
-  ["Personal", [["/backoffice/personal", "Personal"], ["/backoffice/teams", "Kamerateams"], ["/backoffice/daten/positionen", "Positionen"], ["/backoffice/daten/qualifikationen", "Qualifikationen"], ["/backoffice/daten/fuehrerscheine", "Führerscheine"], ["/backoffice/daten/checklisten", "Checklisten-Vorlagen"]]],
+  ["Lager & Technik", [["/backoffice/dispo", "Dispo"], ["/backoffice/inventar", "Inventar"], ["/backoffice/anlagen", "Anlagen"], ["/backoffice/fahrzeuge", "Fahrzeuge"], ["/backoffice/inventar/pruefungen", "Prüfungen"], ["/backoffice/inventar/schaeden", "Schäden"], ["/backoffice/inventar/kategorien", "Artikelkategorien"]]],
+  ["Personal", [["/backoffice/personal", "Personal"], ["/backoffice/personal/planer", "Crew-Planer"], ["/backoffice/personal/honorare", "Honorare"], ["/backoffice/teams", "Kamerateams"], ["/backoffice/daten/positionen", "Positionen"], ["/backoffice/daten/qualifikationen", "Qualifikationen"], ["/backoffice/daten/fuehrerscheine", "Führerscheine"], ["/backoffice/daten/checklisten", "Checklisten-Vorlagen"]]],
   [
     "Buchungstool",
     [

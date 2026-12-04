@@ -8,6 +8,7 @@ import { createQuickRequest, quickSchema } from "@/lib/quick";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { sendPush } from "@/lib/push";
 import type { OfferStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
@@ -385,6 +386,9 @@ export async function saveTime(f: FormData) {
   const timeId = str(f, "timeId");
   if (timeId) await prisma.bookingTime.update({ where: { id: timeId }, data });
   else await prisma.bookingTime.create({ data: { ...data, bookingId: id } });
+  // Team informieren (nur zugesagte Leute)
+  const staff = await prisma.staffRequest.findMany({ where: { bookingId: id, status: "ZUGESAGT" }, select: { userId: true } });
+  await sendPush(staff.map((x) => x.userId), { title: `${timeId ? "Zeit geändert" : "Neue Zeit"}: ${data.label}`, body: `${data.date.toLocaleDateString("de-DE", { timeZone: "UTC" })} ${data.time}${data.endTime ? `–${data.endTime}` : ""} Uhr`, url: `/app/projekt/${id}`, tag: `zeit-${id}` }).catch(() => null);
   page(id);
   revalidatePath(`/app/projekt/${id}`);
 }

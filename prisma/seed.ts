@@ -470,6 +470,13 @@ async function seedV3() {
       await prisma.inventoryUnit.createMany({ data: [1, 2].map((n) => ({ articleId: cam.id, inventoryNo: `CAM-0${n}`, serial: `SN-DEMO-${n}` })) });
     }
   });
+  await once("seed_v14_fahrzeuge", async () => {
+    if (await prisma.vehicle.count()) return;
+    await prisma.vehicle.createMany({ data: [
+      { name: "Sprinter 1 (Beispiel)", plate: "XX-FF 101", payloadKg: 1100, volumeM3: 10.5, sortOrder: 1 },
+      { name: "Anhänger Regie (Beispiel)", plate: "XX-FF 201", payloadKg: 1300, volumeM3: 9, sortOrder: 2 },
+    ] });
+  });
 }
 
 main().finally(() => prisma.$disconnect());

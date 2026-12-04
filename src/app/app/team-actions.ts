@@ -85,3 +85,15 @@ export async function deleteNote(f: FormData) {
   revalidatePath("/app/notizen");
   if (n.bookingId) revalidatePath(`/app/projekt/${n.bookingId}`);
 }
+
+/** Eigene Verfügbarkeit: Tag sperren oder wieder freigeben. */
+export async function toggleUnavailable(f: FormData) {
+  const u = await requireUser();
+  const d = String(f.get("date") ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+  const date = new Date(d + "T00:00:00Z");
+  const ex = await prisma.unavailability.findUnique({ where: { userId_date: { userId: u.id, date } } });
+  if (ex) await prisma.unavailability.delete({ where: { id: ex.id } });
+  else await prisma.unavailability.create({ data: { userId: u.id, date, note: String(f.get("note") ?? "").trim() || null } });
+  revalidatePath("/app/verfuegbarkeit");
+}

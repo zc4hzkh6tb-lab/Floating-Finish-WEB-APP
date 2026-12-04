@@ -6,6 +6,9 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
 import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, gross } from "@/lib/pricing";
 import { jobCalc } from "@/lib/calc";
+import { crewConflicts } from "@/lib/crew";
+import { jobLoad, travelInfo, vehicleConflicts } from "@/lib/logistics";
+import { assignVehicle, removeJobVehicle, setDeparture } from "../../vehicle-actions";
 import { createInvoice, deleteJobCost, saveCostPrice, saveJobCost, saveStaffFee } from "../../finance-actions";
 import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import {
@@ -446,9 +449,10 @@ function DocPanel({ b }: { b: Job }) {
 }
 
 async function TabPersonal({ b }: { b: Job }) {
-  const [people, positions] = await Promise.all([
+  const [people, positions, conflicts] = await Promise.all([
     prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, include: { positions: true } }),
     prisma.position.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
+    crewConflicts(b.id),
   ]);
   const teamIds = new Set(b.team?.members.map((m) => m.id) ?? []);
   return (
@@ -486,15 +490,67 @@ async function TabPersonal({ b }: { b: Job }) {
               <label key={u.id} className={`flex items-center gap-1.5 text-xs ${teamIds.has(u.id) ? "text-sky-200" : ""}`}>
                 <input type="checkbox" name="userIds" value={u.id} className="size-3.5 accent-amber-500" />
                 {u.name}{u.positions.length > 0 && <span className="text-neutral-500">({u.positions.map((p) => p.name).join(", ")})</span>}{teamIds.has(u.id) && " ★"}
+                {conflicts.has(u.id) && <span className="text-red-400" title={conflicts.get(u.id)!.join("\n")}>⚠ {conflicts.get(u.id)![0]}{conflicts.get(u.id)!.length > 1 ? " …" : ""}</span>}
               </label>
             ))}
           </div>
           <DayChecks b={b} selected={new Set(b.days.map((d) => d.id))} />
           <input name="message" className="input" placeholder="Nachricht (optional)" />
           <button className="btn-ghost">Anfrage an Team senden</button>
+          <Link href="/backoffice/personal/planer" className="ml-3 text-xs text-amber-400">Crew-Planer öffnen</Link>
         </form>
       </Card>
+      <LogisticsCard b={b} people={people} />
     </div>
+  );
+}
+
+async function LogisticsCard({ b, people }: { b: Job; people: { id: string; name: string }[] }) {
+  const [vehicles, assigned, load, travel, conflicts] = await Promise.all([
+    prisma.vehicle.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    prisma.jobVehicle.findMany({ where: { bookingId: b.id }, include: { vehicle: true, driver: { select: { name: true } } } }),
+    jobLoad(b.id),
+    travelInfo(b.id),
+    vehicleConflicts(b.id),
+  ]);
+  const cap = assigned.reduce((n, a) => ({ kg: n.kg + (a.vehicle.payloadKg ?? 0), m3: n.m3 + (a.vehicle.volumeM3 ?? 0) }), { kg: 0, m3: 0 });
+  const f = (x: number, d = 0) => x.toLocaleString("de-DE", { maximumFractionDigits: d });
+  const over = assigned.length > 0 && ((cap.kg > 0 && load.weight > cap.kg) || (cap.m3 > 0 && load.volume > cap.m3));
+  return (
+    <div className="lg:col-span-2"><Card title="Fahrzeuge & Logistik">
+      <div className="grid gap-3 text-sm sm:grid-cols-3">
+        <div><div className="text-xs text-neutral-400">Ladung laut Packliste</div>{f(load.weight)} kg · {f(load.volume, 1)} m³{load.missing > 0 && <div className="text-xs text-amber-400">{load.missing} Artikel ohne Gewicht</div>}</div>
+        <div><div className="text-xs text-neutral-400">Kapazität eingeplant</div><span className={over ? "font-semibold text-red-400" : ""}>{f(cap.kg)} kg · {f(cap.m3, 1)} m³{over && " ⚠ reicht nicht"}</span></div>
+        <div>
+          <div className="text-xs text-neutral-400">Fahrt Lager → VA-Ort</div>
+          {travel.km != null ? <>ca. {travel.km} km · {Math.floor(travel.minutes! / 60)}:{String(travel.minutes! % 60).padStart(2, "0")} h</> : <span className="text-neutral-500">Ort noch nicht gefunden</span>}
+          {travel.km != null && (
+            <form action={setDeparture} className="mt-1"><Hidden id={b.id} /><button className="text-xs text-amber-400 underline">Abfahrtszeit eintragen & Team benachrichtigen</button></form>
+          )}
+        </div>
+      </div>
+      <div className="mt-3 space-y-1">
+        {assigned.map((a) => (
+          <div key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-800 px-3 py-1.5 text-sm">
+            <span className="font-medium">🚐 {a.vehicle.name}</span>
+            <span className="text-xs text-neutral-500">{a.vehicle.plate} · {a.vehicle.payloadKg ?? "?"} kg · {a.vehicle.volumeM3 ?? "?"} m³</span>
+            {a.driver && <span className="text-xs">Fahrer: {a.driver.name}</span>}
+            {conflicts.has(a.vehicleId) && <span className="text-xs text-red-400">⚠ auch bei {conflicts.get(a.vehicleId)!.join(", ")}</span>}
+            <form action={removeJobVehicle} className="ml-auto"><Hidden id={b.id} /><input type="hidden" name="jobVehicleId" value={a.id} /><button className="text-xs text-red-400">entfernen</button></form>
+          </div>
+        ))}
+      </div>
+      {vehicles.length === 0 ? (
+        <p className="mt-2 text-xs text-neutral-500">Noch keine Fahrzeuge. <Link href="/backoffice/fahrzeuge" className="text-amber-400">Fahrzeuge anlegen</Link></p>
+      ) : (
+        <form action={assignVehicle} className="mt-2 flex flex-wrap gap-2 text-sm">
+          <Hidden id={b.id} />
+          <select name="vehicleId" className="input !w-auto">{vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}{conflicts.has(v.id) ? " ⚠ belegt" : ""}</option>)}</select>
+          <select name="driverId" className="input !w-auto"><option value="">Fahrer …</option>{people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+          <button className="btn-ghost">Einplanen</button>
+        </form>
+      )}
+    </Card></div>
   );
 }
 

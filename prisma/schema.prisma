@@ -216,6 +216,7 @@ model BookingRequest {
   damages    DamageReport[]
   costs      JobCost[]
   invoices   Invoice[]
+  vehicles   JobVehicle[]
   seriesEvents SeriesEvent[]
   times        BookingTime[]
   userNotes    Note[]
@@ -349,6 +350,8 @@ model User {
   changeRequests     ChangeRequest[] @relation("ChangeRequester")
   notes              Note[]
   pushSubs           PushSub[]
+  unavailable        Unavailability[]
+  drives             JobVehicle[]
   active             Boolean  @default(true)
   mustChangePassword Boolean  @default(true)
   // Steckbrief
@@ -1027,4 +1030,41 @@ model PushSub {
   p256dh    String
   auth      String
   createdAt DateTime @default(now())
+}
+
+/// Tag, an dem eine Person nicht verfügbar ist (trägt sie selbst in der Team-App ein).
+model Unavailability {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   DateTime @db.Date
+  note   String?
+
+  @@unique([userId, date])
+}
+
+/// Fahrzeug (Transporter, Anhänger …) als buchbare Ressource.
+model Vehicle {
+  id        String       @id @default(cuid())
+  name      String
+  plate     String?
+  payloadKg Float? // Zuladung
+  volumeM3  Float? // Laderaum
+  notes     String?
+  active    Boolean      @default(true)
+  sortOrder Int          @default(0)
+  jobs      JobVehicle[]
+}
+
+model JobVehicle {
+  id        String         @id @default(cuid())
+  bookingId String
+  booking   BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  vehicleId String
+  vehicle   Vehicle        @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driverId  String?
+  driver    User?          @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  note      String?
+
+  @@unique([bookingId, vehicleId])
 }

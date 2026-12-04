@@ -26,7 +26,8 @@ export default async function AppStart() {
       <div className="mx-4 mt-4 grid grid-cols-2 gap-2">
         <Link href="/app/karte" className="btn-ghost text-center">🗺️ Karte</Link>
         <Link href="/app/notizen" className="btn-ghost text-center">📝 Notizen</Link>
-        <Link href="/app/schaden" className="btn-ghost col-span-2 text-center text-red-300">⚠ Schaden melden</Link>
+        <Link href="/app/verfuegbarkeit" className="btn-ghost text-center">📅 Verfügbarkeit</Link>
+        <Link href="/app/schaden" className="btn-ghost text-center text-red-300">⚠ Schaden melden</Link>
       </div>
       <H>Offene Anfragen {open.length > 0 && <span className="ml-1 rounded-full bg-amber-500 px-2 py-0.5 text-sm text-black">{open.length}</span>}</H>
       {open.length === 0 && <Empty>Keine offenen Anfragen.</Empty>}

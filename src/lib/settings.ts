@@ -20,6 +20,8 @@ export const SETTINGS = {
     def: "Für diese Kombination erstellen wir Ihnen ein individuelles Angebot. Bitte füllen Sie trotzdem alle Angaben aus, damit wir gut planen können.",
     long: true,
   },
+  lager_adresse: { label: "Lager-Adresse (Start für Fahrtzeiten, leer = Firmenadresse)", def: "", long: false },
+  puffer_vor_aufbau: { label: "Puffer vor Aufbau in Minuten (Laden, Pause)", def: "60", long: false },
   miet_staffel: { label: "Mietstaffel in % je Tag (Tag 1, Tag 2, …; der letzte Wert gilt für alle weiteren Tage)", def: "100,50,50,40", long: false },
   rabatt_freigabe: { label: "Rabatt über … % braucht Freigabe durch Admin", def: "20", long: false },
   rechnung_zahlungsziel: { label: "Rechnung: Zahlungsziel (Tage)", def: "14", long: false },
