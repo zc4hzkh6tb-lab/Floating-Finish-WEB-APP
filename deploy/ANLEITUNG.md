@@ -40,6 +40,7 @@ server {
 | Was | Befehl (in `/opt/floating-finish`) |
 |---|---|
 | Neueste Version einspielen | `bash deploy/update.sh` |
+| Automatisch alle 5 Min. aktualisieren | `bash deploy/auto-update.sh --install` (aus: `rm /etc/cron.d/floating-finish`) |
 | Status | `docker compose ps` |
 | Fehler ansehen | `docker compose logs --tail 100 app` |
 | Backup sofort | `docker compose exec cron /bin/sh /backup.sh` |
