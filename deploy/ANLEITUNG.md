@@ -24,7 +24,8 @@ Eigene Domain: beim Domain-Anbieter einen A-Eintrag auf die Server-IP setzen, da
 ## Läuft schon ein Webserver auf Port 80/443?
 
 Dann startet das Skript kein eigenes Caddy, sondern die App nur lokal auf `127.0.0.1:APP_PORT` (steht in `.env`, Standard 3010).
-Der vorhandene Webserver leitet die Domain weiter, z. B. nginx:
+Ist der vorhandene Webserver nginx, legt `deploy/nginx-site.sh` automatisch eine **eigene** Site-Datei nur für unsere Domain an
+(andere Sites bleiben unberührt), prüft mit `nginx -t`, lädt sanft neu und holt das HTTPS-Zertifikat per certbot. Von Hand sähe das so aus:
 
 ```nginx
 server {
