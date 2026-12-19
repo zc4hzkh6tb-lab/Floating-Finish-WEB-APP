@@ -13,6 +13,7 @@ exec 9>/tmp/floating-finish-update.lock
 flock -n 9 || exit 0
 cd "$DIR"
 git fetch -q origin main
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && exit 0
+# erneut versuchen, bis eine Version erfolgreich läuft (.deployed schreibt update.sh erst nach Erfolg)
+[ "$(cat .deployed 2>/dev/null)" = "$(git rev-parse origin/main)" ] && exit 0
 echo "== $(date '+%F %T') Update auf $(git rev-parse --short origin/main)"
 bash deploy/update.sh
