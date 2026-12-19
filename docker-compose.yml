@@ -1,0 +1,55 @@
+# Eigener Server: docker compose up -d   (Werte kommen aus der Datei .env, siehe deploy/ANLEITUNG.md)
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: floatingfinish
+      POSTGRES_USER: ff
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ff -d floatingfinish"]
+      interval: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://ff:${POSTGRES_PASSWORD}@db:5432/floatingfinish
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN fehlt in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+
+  # Nächtliches Backup der Datenbank (14 Tage aufbewahrt) und tägliche Wiedervorlage-Erinnerung
+  cron:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      CRON_SECRET: ${CRON_SECRET}
+      TZ: Europe/Berlin
+    volumes:
+      - ./deploy/crontab:/etc/crontabs/root:ro
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./deploy/backups:/backups
+    command: ["crond", "-f", "-l", "8"]
+
+volumes:
+  dbdata:
+  caddydata:

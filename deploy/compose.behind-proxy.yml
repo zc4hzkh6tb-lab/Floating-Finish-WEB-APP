@@ -1,0 +1,8 @@
+# Wenn auf dem Server schon ein Webserver Port 80/443 belegt: kein eigenes Caddy,
+# App nur lokal auf 127.0.0.1:${APP_PORT:-3010}; der vorhandene Webserver leitet die Domain dorthin.
+services:
+  caddy:
+    profiles: ["off"]
+  app:
+    ports:
+      - "127.0.0.1:${APP_PORT:-3010}:3000"
