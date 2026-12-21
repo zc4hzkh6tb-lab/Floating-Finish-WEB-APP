@@ -1139,7 +1139,10 @@ model CustomerFile {
   name       String
   mime       String
   size       Int
-  data       Bytes
+  data       Bytes? // nur ältere Dateien, neue liegen auf der Festplatte (path)
+  path       String? // relativ zu UPLOAD_DIR
+  received   Int            @default(0) // bisher hochgeladene Bytes
+  complete   Boolean        @default(true)
   uploadedBy String
   createdAt  DateTime       @default(now())
 }

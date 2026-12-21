@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { gate } from "@/lib/gate";
 import { requireBackoffice } from "@/lib/auth";
 import { RUNDOWN_KINDS } from "@/lib/show";
+import { removeCustomerFile } from "@/lib/uploads";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string) => { const v = parseInt(str(f, k), 10); return Number.isFinite(v) ? v : null; };
@@ -92,17 +93,8 @@ export async function disablePortal(f: FormData) {
 }
 export async function deleteCustomerFile(f: FormData) {
   await gate("jobs", "show.deleteCustomerFile", "Kundendatei löschen", f);
-  await prisma.customerFile.delete({ where: { id: str(f, "fileId") } });
+  await removeCustomerFile(str(f, "fileId"));
   page(str(f, "id"));
-}
-export async function uploadFileBackoffice(f: FormData) {
-  await gate("jobs", "show.uploadFileBackoffice", "Datei hochladen", f);
-  const u = await requireBackoffice();
-  const id = str(f, "id");
-  const file = f.get("file");
-  if (!(file instanceof File) || !file.size || file.size > 4 * 1024 * 1024) return;
-  await prisma.customerFile.create({ data: { bookingId: id, name: file.name.slice(0, 200), mime: file.type || "application/octet-stream", size: file.size, data: Buffer.from(await file.arrayBuffer()), uploadedBy: u.name } });
-  page(id);
 }
 
 /** Job fürs nächste Jahr kopieren: Eckdaten, Tage (+1 Jahr, gleicher Wochentag), Add-ons, Positionen, Zeiten, Sendeablauf. Ohne Personal, Angebote, Rechnungen. */
