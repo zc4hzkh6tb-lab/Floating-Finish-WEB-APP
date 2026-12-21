@@ -55,6 +55,7 @@ model Package {
   // Regeln für die Empfehlung aus Schritt 1
   maxPerspectives Int?
   maxSpeakers     Int?
+  includedCameras Int? // Kameras, die fest im Paket stecken (Kamera-Zähler)
   price           Float? // interner Preis pro VA-Tag (für Angebote)
   rigId           String?
   rig             Rig?     @relation(fields: [rigId], references: [id], onDelete: SetNull)
@@ -119,6 +120,8 @@ model VehicleClass {
 model LedSize {
   id        String  @id @default(cuid())
   label     String  @unique // z. B. "4 × 2,5 m"
+  power     String? // Strombedarf je Wand, z. B. "1 × CEE 16 A"
+  ballast   String? // Ballast je Wand, z. B. "800 kg"
   sortOrder Int     @default(0)
   active    Boolean @default(true)
 }
@@ -194,6 +197,7 @@ model BookingRequest {
   perspectives   Int?
   speakers       Int?
   ledPlayout     String? // NONE | STREAM | STREAM_ADS | OWN_MIX
+  ledWallSource  String? // VON_UNS | KUNDE | KEINE
   packageId      String?
   package        Package? @relation(fields: [packageId], references: [id])
 
@@ -293,6 +297,7 @@ model LedWallRequest {
   placements  String[] // START, ZIEL, SEITE_LI, SEITE_RE, ENDE_LI, ENDE_RE
   hasMount    Boolean
   mountInfo   String?
+  mountTerms  String? // vom Kunden bestätigter Hinweistext bei eigenem Ständerwerk
 }
 
 // Historie einer Anfrage
@@ -528,6 +533,7 @@ model Qualification {
 }
 
 model LicenseClass {
+  vehicles  Vehicle[]
   id        String  @id @default(cuid())
   name      String  @unique
   sortOrder Int     @default(0)
@@ -1074,6 +1080,8 @@ model Vehicle {
   plate     String?
   payloadKg Float? // Zuladung
   volumeM3  Float? // Laderaum
+  licenseId String? // benötigter Führerschein
+  license   LicenseClass? @relation(fields: [licenseId], references: [id], onDelete: SetNull)
   notes     String?
   active    Boolean      @default(true)
   sortOrder Int          @default(0)

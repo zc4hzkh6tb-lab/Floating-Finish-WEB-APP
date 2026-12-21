@@ -120,7 +120,7 @@ export async function copyJobNextYear(f: FormData) {
       status: "ANFRAGE", source: "INTERN", organizer: b.organizer, contactName: b.contactName, contactEmail: b.contactEmail, contactPhone: b.contactPhone,
       eventName: b.eventName.replace(/\b(20\d\d)\b/, (y) => String(Number(y) + 1)), eventLocation: b.eventLocation, expectedVisitors: b.expectedVisitors,
       classes: b.classes, otherSeries: b.otherSeries, catering: b.catering, accommodation: b.accommodation, internet: b.internet, notes: b.notes,
-      perspectives: b.perspectives, speakers: b.speakers, ledPlayout: b.ledPlayout, packageId: b.packageId, internalNotes: b.internalNotes,
+      perspectives: b.perspectives, speakers: b.speakers, ledPlayout: b.ledPlayout, ledWallSource: b.ledWallSource, packageId: b.packageId, internalNotes: b.internalNotes,
       organizerId: b.organizerId, locationId: b.locationId, ownerId: b.ownerId, teamId: b.teamId, copiedFromId: b.id,
       series: { create: b.series.map((s) => ({ seriesId: s.seriesId })) },
       ...(b.ledWall ? { ledWall: { create: { count: b.ledWall.count, size: b.ledWall.size, placements: b.ledWall.placements, hasMount: b.ledWall.hasMount, mountInfo: b.ledWall.mountInfo } } } : {}),

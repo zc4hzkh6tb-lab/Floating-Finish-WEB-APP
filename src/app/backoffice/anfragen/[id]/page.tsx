@@ -3,16 +3,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { BookingStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "@/lib/booking";
+import { LED_PLACEMENTS, LED_SOURCE, ledOnSiteNeeds, type LedPlacement, type LedSource } from "@/lib/booking";
 import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, RENT_STATUS, gross } from "@/lib/pricing";
 import { jobCalc } from "@/lib/calc";
+import { loadBookingTexts } from "@/lib/bookingTextsDb";
+import { driverBlock, jobDrivers } from "@/lib/drivers";
+import { VehicleForm } from "./VehicleForm";
 import { getSettings } from "@/lib/settings";
 import { crewConflicts } from "@/lib/crew";
 import { RUNDOWN_KINDS, TECH_ITEMS } from "@/lib/show";
 import { copyJobNextYear, deleteCustomerFile, deleteRundownItem, disablePortal, enablePortal, importClasses, moveRundownItem, saveReport, saveRundownItem, uploadFileBackoffice } from "../../show-actions";
 import { headers } from "next/headers";
 import { jobLoad, travelInfo, vehicleConflicts } from "@/lib/logistics";
-import { assignVehicle, removeJobVehicle, setDeparture } from "../../vehicle-actions";
+import { removeJobVehicle, setDeparture } from "../../vehicle-actions";
 import { createInvoice, deleteJobCost, saveCostPrice, saveJobCost, saveStaffFee } from "../../finance-actions";
 import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import {
@@ -210,7 +213,7 @@ async function TabAllgemein({ b }: { b: Job }) {
                 {series.map((s) => <label key={s.id} className="flex items-center gap-1.5"><input type="checkbox" name="seriesCodes" value={s.code} defaultChecked={b.series.some((x) => x.seriesId === s.id)} className="size-4 accent-amber-500" />{s.name}</label>)}
               </div>
             </div>
-            {inp("otherSeries", "Sonstige Serie / freie Klassen", b.otherSeries, "sm:col-span-2")}
+            {inp("otherSeries", "Andere Serie / Läufe ohne Serie", b.otherSeries, "sm:col-span-2")}
           </div>
         </Card>
         <Card title="Veranstalter & Kontakt">
@@ -319,10 +322,12 @@ async function TabAllgemein({ b }: { b: Job }) {
 }
 
 async function TabAnforderungen({ b }: { b: Job }) {
-  const [packages, categories, playouts] = await Promise.all([
+  const [packages, categories, playouts, texts, ledSize] = await Promise.all([
     prisma.package.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.addonCategory.findMany({ orderBy: { sortOrder: "asc" }, include: { addons: { where: { active: true }, orderBy: { sortOrder: "asc" } } } }),
     prisma.ledPlayoutOption.findMany(),
+    loadBookingTexts(),
+    b.ledWall ? prisma.ledSize.findUnique({ where: { label: b.ledWall.size } }) : null,
   ]);
   const answers = (Array.isArray(b.customAnswers) ? b.customAnswers : []) as { label: string; answer: string }[];
   return (
@@ -331,6 +336,7 @@ async function TabAnforderungen({ b }: { b: Job }) {
         <R k="Perspektiven" v={b.perspectives} />
         <R k="Sprecher" v={b.speakers} />
         <R k="LED-Bespielung" v={b.ledPlayout ? (playouts.find((o) => o.code === b.ledPlayout)?.name ?? b.ledPlayout) : null} />
+        <R k="LED-Wand" v={b.ledWallSource ? (LED_SOURCE[b.ledWallSource as LedSource] ?? b.ledWallSource) : null} />
         <R k="Im Paket" v={b.package?.includedAddons.map((i) => i.addon.name).join(", ") || "–"} />
         <form action={setBookingPackage} className="mt-3 flex gap-2">
           <Hidden id={b.id} />
@@ -378,7 +384,8 @@ async function TabAnforderungen({ b }: { b: Job }) {
           <R k="Anzahl / Größe" v={`${b.ledWall.count} × ${b.ledWall.size}`} />
           <R k="Platzierung" v={b.ledWall.placements.map((p) => LED_PLACEMENTS[p as LedPlacement] ?? p).join(", ")} />
           <R k="Vorrichtung" v={b.ledWall.hasMount ? b.ledWall.mountInfo || "Ja" : "Nein"} />
-          <ul className="mt-2 list-disc pl-5 text-neutral-400">{ledOnSiteNeeds(b.ledWall).map((n) => <li key={n}>{n}</li>)}</ul>
+          {b.ledWall.mountTerms && <details className="mt-2 text-sm"><summary className="cursor-pointer text-emerald-400">Hinweis zum eigenen Ständerwerk vom Kunden bestätigt</summary><p className="mt-1 whitespace-pre-line text-neutral-400">{b.ledWall.mountTerms}</p></details>}
+          <ul className="mt-2 list-disc pl-5 text-neutral-400">{ledOnSiteNeeds(b.ledWall, texts, ledSize).map((n) => <li key={n}>{n}</li>)}</ul>
         </Card>
       )}
     </div>
@@ -442,12 +449,12 @@ function DocPanel({ b }: { b: Job }) {
       {(b.offers.length > 0 || b.documents.length > 0) && (
         <div className="mt-4 flex flex-wrap gap-2 border-t border-neutral-800 pt-3">
           {b.offers.map((o) => (
-            <Link key={o.id} href={`/backoffice/angebote/${o.id}/druck`} className="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:border-amber-500">
+            <Link key={o.id} href={`/backoffice/angebote/${o.id}/druck`} target="_blank" className="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:border-amber-500">
               Angebot A-{o.number} · {eur(o.items.reduce((n, i) => n + lineSum(i), 0))} · {OFFER_STATUS[o.status]}
             </Link>
           ))}
           {b.documents.map((d) => (
-            <Link key={d.id} href={`/backoffice/dokumente/${d.id}`} className="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:border-amber-500">
+            <Link key={d.id} href={`/backoffice/dokumente/${d.id}`} target="_blank" className="rounded-full border border-neutral-700 px-3 py-1 text-xs hover:border-amber-500">
               {DOC_TYPES[d.type] ?? d.type} {d.type === "RECHNUNG" ? "R" : "D"}-{d.number} · {d.createdAt.toLocaleDateString("de-DE")}
             </Link>
           ))}
@@ -509,20 +516,22 @@ async function TabPersonal({ b }: { b: Job }) {
           <Link href="/backoffice/personal/planer" className="ml-3 text-xs text-amber-400">Crew-Planer öffnen</Link>
         </form>
       </Card>
-      <LogisticsCard b={b} people={people} />
+      <LogisticsCard b={b} />
     </div>
   );
 }
 
-async function LogisticsCard({ b, people }: { b: Job; people: { id: string; name: string }[] }) {
-  const [vehicles, assigned, load, travel, conflicts] = await Promise.all([
-    prisma.vehicle.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
-    prisma.jobVehicle.findMany({ where: { bookingId: b.id }, include: { vehicle: true, driver: { select: { name: true } } } }),
+async function LogisticsCard({ b }: { b: Job }) {
+  const [vehicles, assigned, load, travel, conflicts, drivers] = await Promise.all([
+    prisma.vehicle.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { license: true } }),
+    prisma.jobVehicle.findMany({ where: { bookingId: b.id }, include: { vehicle: { include: { license: true } }, driver: { select: { name: true } } } }),
     jobLoad(b.id),
     travelInfo(b.id),
     vehicleConflicts(b.id),
+    jobDrivers(b.id),
   ]);
   const cap = assigned.reduce((n, a) => ({ kg: n.kg + (a.vehicle.payloadKg ?? 0), m3: n.m3 + (a.vehicle.volumeM3 ?? 0) }), { kg: 0, m3: 0 });
+  const driverWarning = (id: string, license?: string) => { const d = drivers.find((x) => x.id === id); return d ? driverBlock(d, license) : "nicht mehr aktiv"; };
   const f = (x: number, d = 0) => x.toLocaleString("de-DE", { maximumFractionDigits: d });
   const over = assigned.length > 0 && ((cap.kg > 0 && load.weight > cap.kg) || (cap.m3 > 0 && load.volume > cap.m3));
   return (
@@ -544,6 +553,7 @@ async function LogisticsCard({ b, people }: { b: Job; people: { id: string; name
             <span className="font-medium">🚐 {a.vehicle.name}</span>
             <span className="text-xs text-neutral-500">{a.vehicle.plate} · {a.vehicle.payloadKg ?? "?"} kg · {a.vehicle.volumeM3 ?? "?"} m³</span>
             {a.driver && <span className="text-xs">Fahrer: {a.driver.name}</span>}
+            {a.driver && driverWarning(a.driverId!, a.vehicle.license?.name) && <span className="text-xs text-red-400">⚠ {driverWarning(a.driverId!, a.vehicle.license?.name)}</span>}
             {conflicts.has(a.vehicleId) && <span className="text-xs text-red-400">⚠ auch bei {conflicts.get(a.vehicleId)!.join(", ")}</span>}
             <form action={removeJobVehicle} className="ml-auto"><Hidden id={b.id} /><input type="hidden" name="jobVehicleId" value={a.id} /><button className="text-xs text-red-400">entfernen</button></form>
           </div>
@@ -552,12 +562,15 @@ async function LogisticsCard({ b, people }: { b: Job; people: { id: string; name
       {vehicles.length === 0 ? (
         <p className="mt-2 text-xs text-neutral-500">Noch keine Fahrzeuge. <Link href="/backoffice/fahrzeuge" className="text-amber-400">Fahrzeuge anlegen</Link></p>
       ) : (
-        <form action={assignVehicle} className="mt-2 flex flex-wrap gap-2 text-sm">
-          <Hidden id={b.id} />
-          <select name="vehicleId" className="input !w-auto">{vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}{conflicts.has(v.id) ? " ⚠ belegt" : ""}</option>)}</select>
-          <select name="driverId" className="input !w-auto"><option value="">Fahrer …</option>{people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-          <button className="btn-ghost">Einplanen</button>
-        </form>
+        <VehicleForm
+          bookingId={b.id}
+          vehicles={vehicles.map((v) => ({
+            id: v.id,
+            label: v.name + (conflicts.has(v.id) ? " ⚠ belegt" : ""),
+            license: v.license?.name ?? null,
+            drivers: drivers.map((d) => ({ id: d.id, name: d.name, status: d.status, blocked: driverBlock(d, v.license?.name), conflict: d.conflicts[0] ?? null })),
+          }))}
+        />
       )}
     </Card></div>
   );
@@ -644,12 +657,12 @@ async function TabPlaene({ b }: { b: Job }) {
       </Card>
       <Card title="Dokumente">
         {b.offers.map((o) => (
-          <Link key={o.id} href={`/backoffice/angebote/${o.id}/druck`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
+          <Link key={o.id} href={`/backoffice/angebote/${o.id}/druck`} target="_blank" className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
             <span>📄 Angebot A-{o.number}</span><span className="text-xs text-neutral-500">{OFFER_STATUS[o.status]}</span>
           </Link>
         ))}
         {b.documents.map((d) => (
-          <Link key={d.id} href={`/backoffice/dokumente/${d.id}`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
+          <Link key={d.id} href={`/backoffice/dokumente/${d.id}`} target="_blank" className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
             <span>📄 {DOC_TYPES[d.type] ?? d.type} D-{d.number}</span><span className="text-xs text-neutral-500">{d.createdAt.toLocaleDateString("de-DE")} · {d.createdBy}</span>
           </Link>
         ))}
@@ -869,7 +882,7 @@ async function TabSendung({ b }: { b: Job }) {
       <div className="lg:col-span-2">
         <Card title="Sendeablauf (Rundown)">
           <div className="mb-2 flex flex-wrap gap-2 text-sm">
-            <Link href={`/backoffice/anfragen/${b.id}/ablauf`} className="btn-ghost !py-1">🖨 Ablauf drucken (Regie)</Link>
+            <Link href={`/backoffice/anfragen/${b.id}/ablauf`} target="_blank" className="btn-ghost !py-1">🖨 Ablauf drucken (Regie)</Link>
             {b.classes && <form action={importClasses}><Hidden id={b.id} /><button className="btn-ghost !py-1">Klassen aus Anfrage übernehmen</button></form>}
             <span className="self-center text-xs text-neutral-500">Die Regie hakt die Punkte in der Team-App ab.</span>
           </div>
@@ -906,7 +919,7 @@ async function TabSendung({ b }: { b: Job }) {
             </div>
           );
         })}
-        {checks.length > 0 && <Link href={`/backoffice/anfragen/${b.id}/protokoll`} className="mt-2 inline-block text-sm text-amber-400">🖨 Technik-Protokoll für den Veranstalter</Link>}
+        {checks.length > 0 && <Link href={`/backoffice/anfragen/${b.id}/protokoll`} target="_blank" className="mt-2 inline-block text-sm text-amber-400">🖨 Technik-Protokoll für den Veranstalter</Link>}
       </Card>
       <Card title="Kundenportal">
         {full.portalToken ? (
@@ -935,7 +948,7 @@ async function TabSendung({ b }: { b: Job }) {
           <label>Zuschauer gleichzeitig (Spitze)<input name="reportPeak" type="number" defaultValue={full.reportPeak ?? ""} className="input mt-1" /></label>
           <label className="sm:col-span-2">Zusammenfassung / Highlights<textarea name="reportText" rows={3} defaultValue={full.reportText ?? ""} className="input mt-1" /></label>
           <label className="sm:col-span-2">Links (Aufzeichnung, Clips, Fotos – eine Zeile je Link)<textarea name="reportLinks" rows={2} defaultValue={full.reportLinks ?? ""} className="input mt-1" /></label>
-          <div className="flex gap-2"><button className="btn-ghost">Speichern</button><Link href={`/backoffice/anfragen/${b.id}/bericht`} className="btn-ghost">🖨 Bericht drucken</Link></div>
+          <div className="flex gap-2"><button className="btn-ghost">Speichern</button><Link href={`/backoffice/anfragen/${b.id}/bericht`} target="_blank" className="btn-ghost">🖨 Bericht drucken</Link></div>
         </form>
       </Card>
       <Card title="Nächstes Jahr">

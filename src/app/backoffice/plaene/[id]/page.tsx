@@ -31,8 +31,8 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       title={plan.name}
       actions={
         <div className="flex flex-wrap gap-2 print:hidden">
-          <Link href={`/backoffice/plaene/${plan.id}/liste?art=kabel`} className="btn-ghost !py-1.5 text-sm">Kabelliste</Link>
-          <Link href={`/backoffice/plaene/${plan.id}/liste?art=abschnitte`} className="btn-ghost !py-1.5 text-sm">Packliste je Abschnitt</Link>
+          <Link href={`/backoffice/plaene/${plan.id}/liste?art=kabel`} target="_blank" className="btn-ghost !py-1.5 text-sm">Kabelliste</Link>
+          <Link href={`/backoffice/plaene/${plan.id}/liste?art=abschnitte`} target="_blank" className="btn-ghost !py-1.5 text-sm">Packliste je Abschnitt</Link>
           {plan.bookingId && <form action={planToPositions}><input type="hidden" name="id" value={plan.id} /><button className="btn-ghost !py-1.5 text-sm" title="Geräte und Kabel aus dem Plan als Positionen in den Job übernehmen">→ In Positionen übernehmen</button></form>}
         </div>
       }

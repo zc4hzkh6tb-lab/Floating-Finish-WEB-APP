@@ -6,6 +6,7 @@ import { sendPush } from "@/lib/push";
 import { revalidatePath } from "next/cache";
 import { Prisma, type AddonGroup, type BookingStatus, type QuestionType } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { BOOKING_TEXTS, bookingTextDbKey, type BookingTextDef, type BookingTextKey } from "@/lib/bookingTexts";
 import { STATUS_LABEL, fmtDay } from "@/lib/labels";
 import { requireBackoffice } from "@/lib/auth";
 
@@ -53,6 +54,21 @@ async function deleteOrDeactivate(del: () => Promise<unknown>, deactivate: () =>
   }
 }
 
+// ---------- Texte der Buchungsseite ----------
+/** Speichert nur Abweichungen vom Standardtext. Leere Pflichttexte fallen auf den Standard zurück. */
+export async function saveBookingTexts(f: FormData) {
+  await gate("buchungstool", "actions.saveBookingTexts", "Buchungstexte ändern", f);
+  await requireBackoffice();
+  for (const [k, t] of Object.entries(BOOKING_TEXTS) as [BookingTextKey, BookingTextDef][]) {
+    if (!f.has(k)) continue;
+    const value = str(f, k).replace(/\r\n/g, "\n");
+    const key = bookingTextDbKey(k);
+    if (value === t.def || (!value && !t.optional)) await prisma.setting.deleteMany({ where: { key } });
+    else await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+  }
+  done("/backoffice/stammdaten/texte", "/", "/buchen/schnell", "/buchen/danke");
+}
+
 // ---------- Serien ----------
 export async function saveSeries(f: FormData) {
   await gate("buchungstool", "actions.saveSeries", "Serie speichern", f);
@@ -98,10 +114,10 @@ export async function saveLedSize(f: FormData) {
   await gate("buchungstool", "actions.saveLedSize", "LED-Größe speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
-  const data = { label: str(f, "label"), sortOrder: int(f, "sortOrder"), active: id ? bool(f, "active") : true };
+  const data = { label: str(f, "label"), power: optStr(f, "power"), ballast: optStr(f, "ballast"), sortOrder: int(f, "sortOrder"), active: id ? bool(f, "active") : true };
   if (!data.label) return;
   if (id) await prisma.ledSize.update({ where: { id }, data });
-  else await prisma.ledSize.upsert({ where: { label: data.label }, update: { active: true }, create: data });
+  else await prisma.ledSize.upsert({ where: { label: data.label }, update: { active: true, ...(data.power ? { power: data.power } : {}), ...(data.ballast ? { ballast: data.ballast } : {}) }, create: data });
   done("/backoffice/stammdaten/led-groessen");
 }
 export async function deleteLedSize(f: FormData) {
@@ -174,6 +190,7 @@ export async function savePackage(f: FormData) {
     priceCategory: str(f, "priceCategory") || "€",
     maxPerspectives: optInt(f, "maxPerspectives"),
     maxSpeakers: optInt(f, "maxSpeakers"),
+    includedCameras: optInt(f, "includedCameras"),
     price: optFloat(f, "price"),
     rigId: optStr(f, "rigId"),
     sortOrder: int(f, "sortOrder"),

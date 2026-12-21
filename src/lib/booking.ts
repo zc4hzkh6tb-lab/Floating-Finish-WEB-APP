@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fill, type BookingTexts } from "./bookingTexts";
 
 export const LED_PLAYOUT = {
   NONE: "Keine Bespielung",
@@ -15,6 +16,10 @@ export const LED_PLAYOUT_ADDON: Record<LedPlayout, string | null> = {
   STREAM_ADS: "LED_STREAM_ADS",
   OWN_MIX: "LED_OWN_MIX",
 };
+
+// Wer die LED-Wand stellt
+export const LED_SOURCE = { VON_UNS: "von uns", KUNDE: "vom Kunden", KEINE: "keine LED-Wand" } as const;
+export type LedSource = keyof typeof LED_SOURCE;
 
 export const LED_PLACEMENTS = {
   START: "Start",
@@ -61,6 +66,7 @@ export const setupSchema = z.object({
   speakers: z.coerce.number().int().min(0),
   ledPlayout: z.string().default(""),
   packageCode: z.string().default(""),
+  ledWallSource: z.enum(["VON_UNS", "KUNDE", "KEINE"]),
 });
 
 export const addonSelectionSchema = z.object({
@@ -74,7 +80,8 @@ export const ledWallSchema = z.object({
   placements: z.array(z.enum(["START", "ZIEL", "SEITE_LI", "SEITE_RE", "ENDE_LI", "ENDE_RE"])).min(1, "Bitte Platzierung wählen"),
   hasMount: z.boolean(),
   mountInfo: z.string().trim().optional(),
-});
+  termsAccepted: z.boolean().default(false),
+}).refine((l) => !l.hasMount || l.termsAccepted, { message: "Bitte den Hinweis bestätigen", path: ["termsAccepted"] });
 
 export const bookingSchema = z.object({
   event: eventSchema,
@@ -96,6 +103,7 @@ export type PackageInfo = {
   priceCategory: string;
   maxPerspectives: number | null;
   maxSpeakers: number | null;
+  includedCameras: number | null;
   includedAddonCodes: string[];
   excludedAddonCodes: string[];
 };
@@ -109,16 +117,36 @@ export function recommendPackage(packages: PackageInfo[], perspectives: number, 
   );
 }
 
-/** Was vor Ort für die LED-Wand gebraucht wird. PLATZHALTER-Werte, bis echte Daten aus den Stammdaten kommen. */
-export function ledOnSiteNeeds(led: { count: number; size: string; placements: string[]; hasMount: boolean }): string[] {
-  const needs = [
-    `${led.count} × Stromanschluss, je Wand einer (genaue Leistung folgt aus Wandgröße)`,
-    `Ebene, befahrbare Stellfläche je Wand für ${led.size} plus Anlieferung`,
-    "Kabelweg vom Regieplatz zu jeder Wand",
-  ];
-  if (!led.hasMount) needs.push("Wir bringen eine Ständerung mit: zusätzliche Stellfläche und Ballast einplanen");
-  if (led.placements.some((p) => p.startsWith("ENDE"))) needs.push("Sicherheitsabstand am Bahnende mit der Rennleitung abstimmen");
-  return needs;
+/** Was vor Ort für unsere LED-Wand gebraucht wird. Texte aus „Buchungstexte“, Strom und Ballast aus „LED-Größen“. */
+export function ledOnSiteNeeds(
+  led: { count: number; size: string; placements: string[]; hasMount: boolean },
+  texts: BookingTexts,
+  size?: { power: string | null; ballast: string | null } | null,
+): string[] {
+  const vars = { anzahl: led.count, groesse: led.size, strom: size?.power ?? "", ballast: size?.ballast ?? "" };
+  return [
+    size?.power ? texts.led_bedarf_strom : texts.led_bedarf_strom_offen,
+    led.hasMount ? texts.led_bedarf_eigenes_staenderwerk : size?.ballast ? texts.led_bedarf_ballast : texts.led_bedarf_ballast_offen,
+    texts.led_bedarf_flaeche,
+    texts.led_bedarf_kabel,
+    led.placements.some((p) => p.startsWith("ENDE")) ? texts.led_bedarf_bahnende : "",
+  ].filter(Boolean).map((t) => fill(t, vars));
+}
+
+/**
+ * Kamera-Zähler: gewünschte Perspektiven, davon fest im Paket, Rest dazubuchbar.
+ * Gezählt wird je VA-Tag; es gilt der Tag mit den meisten Zusatzkameras.
+ */
+export function cameraBudget(pkg: PackageInfo | undefined, wanted: number, cameraCodes: Set<string>, addons: { code: string; dayKeys: string[] }[]) {
+  const included = pkg ? (pkg.includedCameras ?? pkg.includedAddonCodes.filter((c) => cameraCodes.has(c)).length) : 0;
+  const perDay = new Map<string, number>();
+  for (const a of addons) if (cameraCodes.has(a.code)) for (const k of a.dayKeys) perDay.set(k, (perDay.get(k) ?? 0) + 1);
+  const extra = Math.max(0, ...perDay.values());
+  const packageMax = pkg?.maxPerspectives ?? null;
+  // Ohne Paket (eigenes Angebot) gibt es keine Obergrenze.
+  const limit = pkg ? Math.max(included, packageMax == null ? wanted : Math.min(wanted, packageMax)) : null;
+  const total = included + extra;
+  return { included, extra, total, limit, packageMax, maxExtra: limit == null ? null : limit - included, over: limit == null ? 0 : Math.max(0, total - limit) };
 }
 
 export type RuleInfo = { type: "MIN_PACKAGE" | "CUSTOM_OFFER"; seriesCodes: string[]; matchAll: boolean; packageCode: string | null; message: string };

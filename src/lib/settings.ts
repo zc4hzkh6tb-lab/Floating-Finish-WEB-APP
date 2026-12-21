@@ -10,16 +10,6 @@ export const SETTINGS = {
   angebot_gueltig_tage: { label: "Angebot gültig (Tage)", def: "30", long: false },
   angebot_einleitung: { label: "Angebot: Einleitung", def: "vielen Dank für Ihre Anfrage. Gerne bieten wir Ihnen den Livestream Ihrer Veranstaltung wie folgt an:", long: true },
   angebot_schluss: { label: "Angebot: Schlusstext", def: "Wir freuen uns auf die Zusammenarbeit. Bei Fragen melden Sie sich gerne jederzeit.", long: true },
-  led_hinweis: {
-    label: "Buchung: Hinweis zur LED-Wand",
-    def: "Die LED-Wand bringen wir mit: Wir liefern, bauen auf und vermieten sie für Ihre Veranstaltung. Sie müssen keine eigene Wand stellen.",
-    long: true,
-  },
-  eigenes_angebot_hinweis: {
-    label: "Buchung: Hinweis bei eigenem Angebot",
-    def: "Für diese Kombination erstellen wir Ihnen ein individuelles Angebot. Bitte füllen Sie trotzdem alle Angaben aus, damit wir gut planen können.",
-    long: true,
-  },
   lager_adresse: { label: "Lager-Adresse (Start für Fahrtzeiten, leer = Firmenadresse)", def: "", long: false },
   puffer_vor_aufbau: { label: "Puffer vor Aufbau in Minuten (Laden, Pause)", def: "60", long: false },
   miet_staffel: { label: "Mietstaffel in % je Tag (Tag 1, Tag 2, …; der letzte Wert gilt für alle weiteren Tage)", def: "100,50,50,40", long: false },
@@ -29,7 +19,6 @@ export const SETTINGS = {
   rechnung_zahlungsziel: { label: "Rechnung: Zahlungsziel (Tage)", def: "14", long: false },
   rechnung_text: { label: "Rechnung: Einleitung", def: "für unsere Leistungen bei der oben genannten Veranstaltung erlauben wir uns, wie folgt zu berechnen:", long: true },
   briefpapier_url: { label: "Briefpapier: Bild-URL (optional, A4-Hintergrund für alle Dokumente)", def: "", long: false },
-  schnellanfrage_text: { label: "Schnellanfrage: Einleitung", def: "Wenig Zeit? Schicken Sie uns die wichtigsten Eckdaten, wir melden uns mit allen Details.", long: true },
 } as const;
 export type SettingKey = keyof typeof SETTINGS;
 

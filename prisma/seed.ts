@@ -37,9 +37,9 @@ const addons: [string, string, string, boolean][] = [
 
 // PLATZHALTER – die echten Pakete besprechen wir noch
 const packages = [
-  { code: "BASIS", name: "Basis", description: "Platzhalter: kleiner Stream mit wenigen Perspektiven", priceCategory: "€", maxPerspectives: 2, maxSpeakers: 1, included: [] as string[] },
-  { code: "STANDARD", name: "Standard", description: "Platzhalter: typische VA mit mehreren Perspektiven", priceCategory: "€€", maxPerspectives: 4, maxSpeakers: 2, included: ["PTZ_START"] },
-  { code: "PREMIUM", name: "Premium", description: "Platzhalter: große VA, volle Abdeckung", priceCategory: "€€€", maxPerspectives: null, maxSpeakers: null, included: ["PTZ_START", "PTZ_ERDWALL", "CAM_MOBILE_DRONE"] },
+  { code: "BASIS", name: "Basis", description: "Platzhalter: kleiner Stream mit wenigen Perspektiven", priceCategory: "€", maxPerspectives: 2, maxSpeakers: 1, includedCameras: 2, included: [] as string[] },
+  { code: "STANDARD", name: "Standard", description: "Platzhalter: typische VA mit mehreren Perspektiven", priceCategory: "€€", maxPerspectives: 4, maxSpeakers: 2, includedCameras: 3, included: ["PTZ_START"] },
+  { code: "PREMIUM", name: "Premium", description: "Platzhalter: große VA, volle Abdeckung", priceCategory: "€€€", maxPerspectives: null, maxSpeakers: null, includedCameras: 4, included: ["PTZ_START", "PTZ_ERDWALL", "CAM_MOBILE_DRONE"] },
 ];
 
 // BEISPIELE – im Backoffice unter Stammdaten anpassbar

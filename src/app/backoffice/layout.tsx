@@ -40,6 +40,7 @@ const groups: [string, Item[]][] = [
       ["/backoffice/daten/led-bespielung", "LED-Bespielung"],
       ["/backoffice/stammdaten/led-groessen", "LED-Größen"],
       ["/backoffice/fragen", "Eigene Fragen"],
+      ["/backoffice/stammdaten/texte", "Buchungstexte"],
     ],
   ],
   ["Finanzen & Auswertung", [["/backoffice/rechnungen", "Rechnungen & offene Posten"], ["/backoffice/auswertungen", "Auswertungen"]]],

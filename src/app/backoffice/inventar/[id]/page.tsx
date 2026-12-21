@@ -121,7 +121,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
 
       <div className="flex items-end justify-between pt-4">
         <h2 className="text-lg font-semibold">Einzelgeräte ({a.units.length})</h2>
-        <Link href={`/backoffice/inventar/etiketten?artikel=${a.id}`} className="btn-ghost !py-1.5 text-sm">🏷 QR-Etiketten drucken</Link>
+        <Link href={`/backoffice/inventar/etiketten?artikel=${a.id}`} target="_blank" className="btn-ghost !py-1.5 text-sm">🏷 QR-Etiketten drucken</Link>
       </div>
       <p className="text-sm text-neutral-400">Für Geräte, die einzeln mit Inventar- oder Seriennummer geführt werden. Jedes Gerät hat einen QR-Code zum Scannen beim Packen und bei der Rückgabe; Laufzeit wird bei der Rückgabe automatisch hochgezählt.</p>
       {a.units.map((u) => (
