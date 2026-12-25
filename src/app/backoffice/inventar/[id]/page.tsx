@@ -12,7 +12,7 @@ import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 export const dynamic = "force-dynamic";
 
 export default async function ArticlePage({ params }: { params: Promise<{ id: string }> }) {
-  await requireArea("material");
+  const { perms } = await requireArea("material");
   const { id } = await params;
   const [a, categories] = await Promise.all([
     prisma.article.findUnique({
@@ -41,7 +41,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
     </>
   );
   return (
-    <Page title={a.name} intro={<Back href="/backoffice/inventar" label="Inventar" />}>
+    <Page title={a.name} intro={<Back href="/backoffice/inventar" label="Inventar" />} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/geraete/${a.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
       <Card>
         <form action={saveArticle} className="grid gap-3 sm:grid-cols-4">
           <input type="hidden" name="id" value={a.id} />
