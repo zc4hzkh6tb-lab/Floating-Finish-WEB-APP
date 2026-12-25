@@ -3,6 +3,7 @@ import { prisma } from "./db";
 import { categoryTree } from "./articles";
 import { stockOverview } from "./stock";
 import { POS_KINDS, type PosKind } from "./positions";
+import { inFixedUnit } from "./sets";
 
 export type DocLine = {
   number: string | null;
@@ -20,6 +21,9 @@ export type DocLine = {
   volumeL: number | null; // je Stück
   level?: number; // Unterposition
   bundle?: boolean;
+  fixed?: boolean; // feste Einheit
+  inSetWeight?: boolean; // Gewicht steckt schon im Set
+  inUnit?: boolean; // Teil einer festen Einheit
   hidden?: boolean; // nicht auf Kundendokumente
   includedQty?: number; // in der Anlage enthalten
   discount?: number; // Rabatt %
@@ -46,6 +50,10 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
   const catOf = (p: (typeof b.positions)[number]) => (p.article?.categoryId && tree.byId.get(p.article.categoryId)?.path) || (POS_KINDS[p.kind as PosKind]?.label ?? "Sonstiges");
   const hiddenSet = new Set<string>();
   for (const p of b.positions) if (p.hidden || (p.parentId && hiddenSet.has(p.parentId))) hiddenSet.add(p.id);
+  // Eigenes Gewicht/Maß eines Sets ersetzt die Angaben aller Teile darin
+  type P = (typeof b.positions)[number];
+  const inOwn = (p: P, has: (a: P["article"]) => boolean) => { for (let q: P | undefined = p, n = 0; q?.bundleChild && q.parentId && n < 10; n++) { q = byId.get(q.parentId); if (q?.article?.isBundle && has(q.article)) return true; } return false; };
+  const fixedIds = new Set(b.positions.filter((p) => p.article?.isBundle && p.article.bundleFixed).map((p) => p.articleId!));
   let lines: DocLine[] = b.positions.map((p) => {
     const parent = p.parentId ? byId.get(p.parentId) : undefined;
     const inBundle = p.bundleChild && parent?.article?.isBundle;
@@ -64,10 +72,13 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
       category: inBundle && parent ? catOf(parent) : catOf(p),
       storage: p.article?.storage ?? null,
       // Bundle mit eigenem (überschriebenem) Gewicht/Maß zählt selbst, sonst zählen die Teile
-      weightKg: isBundle ? (p.article?.weightKg ?? null) : inBundle && parent?.article?.weightKg != null ? null : (p.article?.weightKg ?? null),
-      volumeL: isBundle ? vol(p.article) : inBundle && parent && vol(parent.article) != null ? null : vol(p.article),
+      weightKg: inOwn(p, (a) => a?.weightKg != null) ? null : (p.article?.weightKg ?? null),
+      volumeL: inOwn(p, (a) => vol(a) != null) ? null : vol(p.article),
       level: lvl(p),
       bundle: isBundle,
+      fixed: isBundle && !!p.article?.bundleFixed,
+      inSetWeight: inOwn(p, (a) => a?.weightKg != null),
+      inUnit: inFixedUnit(p, byId, (id) => fixedIds.has(id)),
       hidden: hiddenSet.has(p.id),
       includedQty: p.includedQty,
       discount: p.discount,
@@ -91,7 +102,7 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
     const short = (await stockOverview()).shortages.get(bookingId) ?? [];
     const rent = lines.filter((l) => physical(l) && l.rentIn);
     for (const s of short) {
-      const base = lines.find((l) => l.kind === "ARTICLE" && l.number === s.number && !l.rentIn);
+      const base = lines.find((l) => l.kind === "ARTICLE" && l.number === s.number && !l.rentIn && !l.inUnit);
       if (base) rent.push({ ...base, quantity: s.need - s.have, rentIn: true, description: "Fehlmenge aus eigenem Bestand" });
     }
     lines = rent;

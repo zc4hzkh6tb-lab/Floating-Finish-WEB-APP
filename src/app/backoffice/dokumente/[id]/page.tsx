@@ -86,7 +86,7 @@ export default async function DocumentPage({ params, searchParams }: { params: P
                     <td className="w-6 py-1"><span className="inline-block size-3.5 border border-black" /></td>
                     <td className="w-12 text-right font-semibold">{n(l.quantity)}×</td>
                     <td className="pl-2 font-mono text-xs">{l.number}</td>
-                    <td className="pl-2" style={{ paddingLeft: 8 + (l.level ?? 0) * 16 }}>{(l.level ?? 0) > 0 && "└ "}{l.name}{l.bundle && <span className="ml-1 text-[10px] uppercase text-neutral-500">Set</span>}{l.rentIn && <span className="ml-1 rounded bg-black px-1 text-[10px] font-bold text-white">ZUMIETE</span>}</td>
+                    <td className="pl-2" style={{ paddingLeft: 8 + (l.level ?? 0) * 16 }}>{(l.level ?? 0) > 0 && "└ "}{l.name}{l.bundle && <span className="ml-1 text-[10px] uppercase text-neutral-500">{l.fixed ? "feste Einheit" : "Set"}</span>}{l.rentIn && <span className="ml-1 rounded bg-black px-1 text-[10px] font-bold text-white">ZUMIETE</span>}</td>
                     <td className="text-xs text-neutral-600">{l.storage}</td>
                     <td className="text-right text-xs">{l.weightKg != null ? `${n(l.weightKg * l.quantity)} kg` : ""}</td>
                   </tr>

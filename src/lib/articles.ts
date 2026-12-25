@@ -24,20 +24,25 @@ export async function categoryTree() {
   return { roots, flat, byId: nodes };
 }
 
-/** Nächste freie Artikelnummer im Nummernkreis der Kategorie (oder der nächsthöheren mit Nummernkreis). */
-export async function nextArticleNumber(categoryId: string | null) {
-  const { byId } = await categoryTree();
-  let range: [number, number] = [90000, 98999];
-  for (let c = categoryId ? byId.get(categoryId) : undefined; c; c = c.parentId ? byId.get(c.parentId) : undefined) {
-    if (c.numberFrom != null) {
-      range = [c.numberFrom, c.numberTo ?? c.numberFrom + 999];
-      break;
+/** Vergibt nacheinander freie Artikelnummern im Nummernkreis der Kategorie (oder der nächsthöheren mit Nummernkreis). */
+export async function articleNumbers() {
+  const [{ byId }, articles] = await Promise.all([categoryTree(), prisma.article.findMany({ select: { number: true } })]);
+  const used = new Set(articles.map((a) => Number(a.number)).filter(Number.isFinite));
+  const reserve = (number: string | null) => { if (number && Number.isFinite(Number(number))) used.add(Number(number)); };
+  const next = (categoryId: string | null) => {
+    let range: [number, number] = [90000, 98999];
+    for (let c = categoryId ? byId.get(categoryId) : undefined; c; c = c.parentId ? byId.get(c.parentId) : undefined) {
+      if (c.numberFrom != null) {
+        range = [c.numberFrom, c.numberTo ?? c.numberFrom + 999];
+        break;
+      }
     }
-  }
-  const used = new Set((await prisma.article.findMany({ select: { number: true } })).map((a) => Number(a.number)).filter(Number.isFinite));
-  for (let n = range[0]; n <= range[1]; n++) if (!used.has(n)) return String(n);
-  return null;
+    for (let n = range[0]; n <= range[1]; n++) if (!used.has(n)) { used.add(n); return String(n); }
+    return null;
+  };
+  return { next, reserve };
 }
+export const nextArticleNumber = async (categoryId: string | null) => (await articleNumbers()).next(categoryId);
 
 /** Nummer für freie Positionen und Pauschalen, liegt außerhalb aller Nummernkreise. */
 export const DUMMY_NUMBER = "99999";
