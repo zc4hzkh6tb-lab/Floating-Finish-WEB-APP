@@ -187,7 +187,7 @@ export const ENTITIES: Entity[] = [
     title: "Plan-Symbole",
     singular: "Symbol",
     intro:
-      "Symbole für den Plan-Editor. Symbole mit gleichem Kürzel werden gemeinsam durchnummeriert: Alle Kameras mit „K“ ergeben K1, K2, K3 … egal ob bemannt, fest oder PTZ. „Linie“ zeichnet Kabelwege, jede Kabelart mit eigener Farbe und Linienart. Welche Symbole ein Team im Editor sieht, legst du unter Plan-Vorlagen → Symbol-Sets fest.",
+      "Symbole für den Plan-Editor. Symbole mit gleichem Kürzel werden gemeinsam durchnummeriert: Alle Kameras mit „K“ ergeben K1, K2, K3 … egal ob bemannt, fest oder PTZ. „Linie“ zeichnet Kabelwege, jede Kabelart mit eigener Farbe und Linienart. Welche Symbole ein Team im Editor sieht, legst du unter Einstellungen → Symbol-Sets fest.",
     titleField: "name",
     orderBy: [{ sortOrder: "asc" }],
     hasActive: true,

@@ -17,6 +17,7 @@ import { requireBackoffice } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { DOC_TYPES, OFFER_STATUS } from "@/lib/labels";
 import { snapshot } from "@/lib/documents";
+import { applyEventTemplate } from "@/lib/eventTemplates";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const opt = (f: FormData, k: string) => str(f, k) || null;
@@ -423,6 +424,8 @@ export async function createInternalRequest(f: FormData) {
   });
   if (!parsed.success) redirect(`/backoffice/schnellanfrage?fehler=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Angaben prüfen")}`);
   const b = await createQuickRequest(parsed.data, "INTERN", user.name, f.get("quick") ? "SCHNELLANFRAGE" : "ANFRAGE");
+  const templateId = opt(f, "eventTemplateId");
+  if (templateId) await applyEventTemplate(b.id, templateId, user.name);
   redirect(`/backoffice/anfragen/${b.id}`);
 }
 

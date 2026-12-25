@@ -60,6 +60,7 @@ model Package {
   rigId           String?
   rig             Rig?     @relation(fields: [rigId], references: [id], onDelete: SetNull)
   minRules        BookingRule[]
+  eventTemplates  EventTemplate[]
   includedAddons  PackageAddon[]
   // Add-ons, die mit diesem Paket nicht funktionieren
   excludedAddons  PackageExcludedAddon[]
@@ -98,6 +99,7 @@ model Addon {
   playouts    LedPlayoutOption[]
   inPackages  PackageAddon[]
   notWith     PackageExcludedAddon[]
+  eventTemplates EventTemplate[]
   bookings    BookingAddon[]
 }
 
@@ -233,6 +235,8 @@ model BookingRequest {
   reportText   String?
   reportLinks  String?
   copiedFromId String? // Job aus dem Vorjahr
+  eventTemplateId String? // zuletzt übernommene Event-Vorlage
+  eventTemplate   EventTemplate? @relation(fields: [eventTemplateId], references: [id], onDelete: SetNull)
   seriesEvents SeriesEvent[]
   times        BookingTime[]
   userNotes    Note[]
@@ -606,6 +610,7 @@ model Article {
   partOf          BundleItem[]     @relation("BundlePart")
   rigItems        RigItem[]
   addonItems      AddonArticle[]
+  templateItems   EventTemplateItem[]
   materialItems   MaterialItem[]
   positions       JobPosition[]
 }
@@ -781,6 +786,7 @@ model Rig {
   active              Boolean   @default(true)
   items               RigItem[]
   packages            Package[]
+  eventTemplates      EventTemplate[]
 }
 
 model RigItem {
@@ -899,6 +905,7 @@ model Plan {
   booking       BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   data          Json
   visibleToTeam Boolean         @default(true)
+  eventTemplates EventTemplate[]
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 }
@@ -933,6 +940,7 @@ model ChecklistTemplate {
   items     String[]
   sortOrder Int      @default(0)
   active    Boolean  @default(true)
+  eventTemplates EventTemplate[]
 }
 
 model Checklist {
@@ -1183,4 +1191,53 @@ model MailLog {
   error      String?
   sentBy     String
   createdAt  DateTime        @default(now())
+}
+
+// ---------- Event-Vorlagen ----------
+
+/// Vorlage für einen ganzen Job, passend zu einer Anlage: Paket, Add-ons, Zeiten, Zusatzmaterial, Checklisten und Pläne.
+model EventTemplate {
+  id           String   @id @default(cuid())
+  name         String
+  description  String?
+  rigId        String? // Anlage, für die die Vorlage gedacht ist
+  rig          Rig?     @relation(fields: [rigId], references: [id], onDelete: SetNull)
+  packageId    String?
+  package      Package? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  perspectives Int?
+  speakers     Int?
+  sortOrder    Int      @default(0)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  addons       Addon[]
+  checklists   ChecklistTemplate[]
+  plans        Plan[]
+  times        EventTemplateTime[]
+  items        EventTemplateItem[]
+  bookings     BookingRequest[]
+}
+
+/// Zeit relativ zur Veranstaltung, z. B. Aufbau am Vortag um 14:00.
+model EventTemplateTime {
+  id         String        @id @default(cuid())
+  templateId String
+  template   EventTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  label      String
+  anchor     String        @default("START") // START = erster VA-Tag, ENDE = letzter VA-Tag, TAEGLICH = jeder VA-Tag
+  dayOffset  Int           @default(0) // Tage vor (negativ) oder nach dem Bezugstag
+  time       String // "HH:MM"
+  endTime    String?
+  note       String?
+}
+
+/// Zusatzmaterial einer Event-Vorlage (über die Anlage hinaus).
+model EventTemplateItem {
+  id         String        @id @default(cuid())
+  templateId String
+  template   EventTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  articleId  String
+  article    Article       @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  quantity   Float         @default(1)
+
+  @@unique([templateId, articleId])
 }

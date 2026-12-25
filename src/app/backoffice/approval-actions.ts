@@ -21,9 +21,10 @@ import * as vehicle from "./vehicle-actions";
 import * as show from "./show-actions";
 import * as task from "./task-actions";
 import * as position from "./position-actions";
+import * as template from "./vorlagen/actions";
 
 type Fn = (...a: unknown[]) => Promise<unknown>;
-const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position, veranstalter, termine, dispo, damage, finance, vehicle, show, task };
+const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position, veranstalter, termine, dispo, damage, finance, vehicle, show, task, template };
 
 export async function approveChange(f: FormData) {
   const admin = await requireAdmin();

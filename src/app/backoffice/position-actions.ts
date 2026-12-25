@@ -166,9 +166,9 @@ export async function reorderPositions(bookingId: string, ids: string[]) {
   return list(bookingId);
 }
 
-/** Anfrage importieren: Paket und Add-ons als Pauschalen, dazu das Material aus Anlage und Add-ons als Artikel. */
-export async function importRequest(bookingId: string) {
-  await gate("jobs", "position.importRequest", "Anfrage in Positionen importieren", bookingId);
+/** Anfrage importieren: Paket und Add-ons als Pauschalen, dazu das Material aus Anlage und Add-ons als Artikel. rigId ersetzt die Anlage des Pakets (Event-Vorlage). */
+export async function importRequest(bookingId: string, rigId: string | null = null) {
+  await gate("jobs", "position.importRequest", "Anfrage in Positionen importieren", bookingId, rigId);
   await requireBackoffice();
   const b = await prisma.bookingRequest.findUniqueOrThrow({
     where: { id: bookingId },
@@ -188,7 +188,8 @@ export async function importRequest(bookingId: string) {
   }
   items.push({ kind: "SUBTOTAL", name: "Zwischensumme Livestream" });
   const mat = new Map<string, number>();
-  for (const i of b.package?.rig?.items ?? []) mat.set(i.articleId, (mat.get(i.articleId) ?? 0) + i.quantity);
+  const rigItems = rigId ? await prisma.rigItem.findMany({ where: { rigId } }) : (b.package?.rig?.items ?? []);
+  for (const i of rigItems) mat.set(i.articleId, (mat.get(i.articleId) ?? 0) + i.quantity);
   for (const a of b.addons) for (const i of a.addon.articles) mat.set(i.articleId, (mat.get(i.articleId) ?? 0) + i.quantity);
   if (mat.size) {
     // Anlagenmenge ist im Paket enthalten; Preis kommt aus dem Artikel, berechnet wird nur die Mehrmenge

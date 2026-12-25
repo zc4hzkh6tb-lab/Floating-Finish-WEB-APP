@@ -54,4 +54,9 @@ Alternativ manuell:
 - **Buchungstool:** Pakete (Anlage, interner Preis), Add-ons in Bereichen (Kameras / Add-ons / Sonstiges / LED), Regeln (Mindestpaket je Serie, Kombination → eigenes Angebot), LED-Bespielung.
 - **Auswertungen** nach Jahr und Serie; **Einstellungen** für Firmendaten und Buchungstexte.
 
+### Menü und Event-Vorlagen (Stand 25.12.2026)
+
+- Der Menüaufbau steht in `src/lib/nav.ts`: Hauptmenü mit aufklappbaren Gruppen, dazu die Einstellungen als eigener Bereich (öffnet am Desktop ein eigenes Fenster).
+- **Event-Vorlagen** (`/backoffice/vorlagen`) bündeln je Anlage Paket, Add-ons, Zeiten, Zusatzmaterial, Checklisten und Pläne. Übernahme im Job oder bei einer neuen Anfrage (`src/lib/eventTemplates.ts`); Vorhandenes wird dabei nicht überschrieben.
+
 Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `Setting`). Danach gilt, was im Backoffice gepflegt wird.

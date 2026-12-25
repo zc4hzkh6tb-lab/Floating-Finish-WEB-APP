@@ -30,6 +30,7 @@ import { createStaffRequests, withdrawStaffRequest, addBookingAddon, addHistoryE
 import { loadJob, type Job } from "./data";
 import { Card, DayChecks, Hidden, R } from "./ui";
 import { PositionsEditor } from "./PositionsEditor";
+import { TemplatePanel } from "./TemplatePanel";
 import { TASK_INCLUDE, TaskList } from "../../aufgaben/TaskList";
 import { categoryTree } from "@/lib/articles";
 import { availabilityFor, stockOverview } from "@/lib/stock";
@@ -201,7 +202,8 @@ async function TabAllgemein({ b }: { b: Job }) {
       {b.status === "SCHNELLANFRAGE" && (
         <p className="rounded-lg border border-cyan-700 bg-cyan-950/30 p-3 text-sm">Schnellanfrage: Ergänze die fehlenden Angaben hier und unter „Anforderungen Kunde“, dann oben auf „Anfrage“ klicken.</p>
       )}
-      <form action={updateBasics} key={b.id + b.eventName} className="grid gap-4 lg:grid-cols-2">
+      <TemplatePanel b={b} />
+      <form action={updateBasics} key={b.id + b.eventName + b.perspectives + "/" + b.speakers} className="grid gap-4 lg:grid-cols-2">
         <Hidden id={b.id} />
         <Card title="Veranstaltung">
           <div className="grid gap-3 sm:grid-cols-2">

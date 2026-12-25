@@ -11,7 +11,7 @@ export default async function PlansPage() {
   await requireArea("plaene");
   const plans = await prisma.plan.findMany({ orderBy: { updatedAt: "desc" }, include: { booking: true } });
   return (
-    <Page title="Pläne" intro="Aufbaupläne mit Kamerapositionen, Kabelwegen und Anlage. Symbole pflegst du unter System → Plan-Symbole. Pläne, die für das Team sichtbar sind, erscheinen im Projekt in der Team-App.">
+    <Page title="Pläne" intro="Aufbaupläne mit Kamerapositionen, Kabelwegen und Anlage. Symbole pflegst du unter Einstellungen → Plan-Symbole. Pläne, die für das Team sichtbar sind, erscheinen im Projekt in der Team-App.">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {plans.map((p) => (
           <Link key={p.id} href={`/backoffice/plaene/${p.id}`} className="rounded-xl border border-neutral-700 p-4 hover:border-amber-500">
