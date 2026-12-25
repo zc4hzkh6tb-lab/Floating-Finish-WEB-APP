@@ -4,14 +4,9 @@ import { gate } from "@/lib/gate";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
+import { parseDay as d, parseEventRows } from "@/lib/eventRows";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const d = (v: string) => {
-  const m = v.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
-  const iso = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : v;
-  const x = new Date(iso + "T00:00:00Z");
-  return Number.isNaN(x.getTime()) ? null : x;
-};
 const done = () => { revalidatePath("/backoffice/termine"); revalidatePath("/backoffice/karte"); };
 
 export async function saveSeriesEvent(f: FormData) {
@@ -31,14 +26,7 @@ export async function importSeriesEvents(f: FormData) {
   await gate("jobs", "termine.importSeriesEvents", "Serientermine importieren", f);
   await requireBackoffice();
   const seriesId = s(f, "seriesId");
-  const rows = s(f, "rows").split("\n").map((l) => l.split(/[;\t]/).map((x) => x.trim())).filter((r) => r.length >= 2 && r[0]);
-  const data = rows
-    .map(([when, name, place]) => {
-      const [a, b] = when.split(/\s*[-–]\s*(?=\d{1,2}\.)/);
-      const date = d(a);
-      return date ? { seriesId, date, endDate: b ? d(b) : null, name, place: place || name } : null;
-    })
-    .filter((x): x is NonNullable<typeof x> => !!x);
+  const data = parseEventRows(s(f, "rows")).map((r) => ({ ...r, seriesId, place: r.place || r.name }));
   if (data.length) await prisma.seriesEvent.createMany({ data });
   done();
 }

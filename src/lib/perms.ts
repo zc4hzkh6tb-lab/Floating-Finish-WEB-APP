@@ -53,6 +53,7 @@ const DATEN: Record<string, Area> = {
   "led-bespielung": "buchungstool",
   "plan-symbole": "plaene",
   checklisten: "plaene",
+  kalendergruppen: "jobs",
 };
 export const entityArea = (key: string): Area => DATEN[key] ?? "einstellungen";
 
@@ -75,6 +76,7 @@ export function areaForPath(path: string): Area | "system" | null {
     karte: "jobs",
     dispo: "material",
     termine: "jobs",
+    kalender: "jobs",
     aufgaben: "jobs",
     personal: "personal",
     teams: "personal",

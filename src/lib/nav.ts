@@ -8,7 +8,7 @@ const g = (id: string, title: string, ...items: [href: string, label: string][])
 
 export const MAIN_NAV: NavGroup[] = [
   g("auftraege", "Aufträge", ["", "Alle offenen"], ["?phase=anfragen", "Anfragen"], ["?phase=angebote", "Angebote"], ["?phase=auftraege", "Aufträge"], ["/aufgaben", "Wiedervorlagen"], ["?phase=archiv", "Archiv"], ["?phase=controlling", "Controlling"]),
-  g("planung", "Planung", ["/dispo", "Dispo"], ["/personal/planer", "Crew-Planer"], ["/termine", "Serientermine"], ["/karte", "Karte"]),
+  g("planung", "Planung", ["/kalender", "Kalender"], ["/dispo", "Dispo"], ["/personal/planer", "Crew-Planer"], ["/termine", "Serientermine"], ["/karte", "Karte"]),
   g("material", "Material & Lager", ["/inventar", "Inventar"], ["/anlagen", "Anlagen"], ["/fahrzeuge", "Fahrzeuge"], ["/inventar/pruefungen", "Prüfungen"], ["/inventar/schaeden", "Schäden"], ["/inventar/kategorien", "Artikelkategorien"]),
   g("vorlagen", "Vorlagen", ["/vorlagen", "Event-Vorlagen"], ["/plaene", "Plan-Vorlagen"], ["/daten/checklisten", "Checklisten-Vorlagen"]),
   g("kontakte", "Kontakte", ["/veranstalter", "Veranstalter"], ["/daten/locations", "Locations"], ["/daten/lieferanten", "Lieferanten"]),
@@ -17,7 +17,7 @@ export const MAIN_NAV: NavGroup[] = [
 ];
 
 export const SETTINGS_NAV: NavGroup[] = [
-  g("firma", "Firma", ["/einstellungen", "Firmendaten & Texte"]),
+  g("firma", "Firma", ["/einstellungen", "Firmendaten & Texte"], ["/daten/kalendergruppen", "Kalendergruppen"]),
   g("mitarbeiter", "Mitarbeiter", ["/personal", "Mitarbeiterverwaltung"], ["/teams", "Kamerateams"], ["/daten/positionen", "Positionen"], ["/daten/qualifikationen", "Qualifikationen"], ["/daten/fuehrerscheine", "Führerscheine"]),
   g("zugaenge", "Zugänge", ["/nutzer", "Nutzer & Zugänge"], ["/nutzer?tab=genehmigungen", "Genehmigungen"]),
   g("buchung", "Buchungsseite", ["/stammdaten/pakete", "Pakete"], ["/stammdaten/addons", "Add-ons"], ["/daten/regeln", "Regeln"], ["/stammdaten/serien", "Serien"], ["/stammdaten/klassen", "Klassen"], ["/daten/led-bespielung", "LED-Bespielung"], ["/stammdaten/led-groessen", "LED-Größen"], ["/fragen", "Eigene Fragen"], ["/stammdaten/texte", "Buchungstexte"]),

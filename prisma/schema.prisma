@@ -36,6 +36,37 @@ model SeriesEvent {
   createdAt DateTime        @default(now())
 }
 
+/// Kalendergruppe für gemeinsame Termine (z. B. Büro, Veranstaltungen Niederlande), je Gruppe eine Farbe.
+model CalendarGroup {
+  id         String          @id @default(cuid())
+  name       String          @unique
+  color      String          @default("#3b82f6")
+  teamCanAdd Boolean         @default(false) // auch Mitarbeiter ohne Backoffice dürfen eintragen
+  external   Boolean         @default(false) // fremde Veranstaltungen: Blocker/Übersicht, kein eigener Termin
+  sortOrder  Int             @default(0)
+  active     Boolean         @default(true)
+  events     CalendarEvent[]
+}
+
+/// Selbst eingetragener Termin. Mit Gruppe für alle sichtbar, ohne Gruppe privat (nur für userId).
+model CalendarEvent {
+  id        String         @id @default(cuid())
+  title     String
+  date      DateTime       @db.Date
+  endDate   DateTime?      @db.Date
+  startTime String? // "HH:MM", leer = ganztägig
+  endTime   String?
+  place     String?
+  notes     String?
+  groupId   String?
+  group     CalendarGroup? @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  userId    String? // wer den Termin eingetragen hat
+  user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime       @default(now())
+
+  @@index([date])
+}
+
 /// Zwischenspeicher für Ortssuchen (Adresse → Koordinaten), damit jede Adresse nur einmal nachgeschlagen wird.
 model GeoCache {
   query     String   @id
@@ -397,6 +428,8 @@ model User {
   ownedBookings      BookingRequest[] @relation("BookingOwner")
   teams              CrewTeam[]
   icalToken          String   @unique @default(cuid())
+  calendarPrefs      Json? // Kalender-Anzeige: { view, hidden }
+  calendarEvents     CalendarEvent[]
   createdAt          DateTime @default(now())
   staffRequests      StaffRequest[]
 }

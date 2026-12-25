@@ -212,6 +212,24 @@ export const ENTITIES: Entity[] = [
     hasActive: true,
     fields: [nameF, sort, { name: "favorite", label: "★ Favorit", type: "bool" }, { name: "positionId", label: "Persönlich für Position", type: "relation", relation: "position", help: "jeder mit dieser Position bekommt sie automatisch in seinen Jobs" }, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
   },
+  {
+    key: "kalendergruppen",
+    model: "calendarGroup",
+    title: "Kalendergruppen",
+    singular: "Kalendergruppe",
+    intro: "Gruppen für gemeinsame Termine, jede mit eigener Farbe. Termine einer inaktiven Gruppe werden nirgends angezeigt. Eine Gruppe mit Terminen wird beim Löschen nur inaktiv gesetzt.",
+    titleField: "name",
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    hasActive: true,
+    compact: true,
+    fields: [
+      nameF,
+      { name: "color", label: "Farbe", type: "color" },
+      sort,
+      { name: "teamCanAdd", label: "Mitarbeiter dürfen eintragen", type: "bool" },
+      { name: "external", label: "Fremde Veranstaltungen (Blocker)", type: "bool" },
+    ],
+  },
 ];
 
 export const entityByKey = (k: string) => ENTITIES.find((e) => e.key === k);
