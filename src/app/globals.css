@@ -18,7 +18,8 @@
 
 /* Listen im Backoffice (TableTools.tsx): feste Titelzeile und verstellbare Spalten */
 @media screen {
-  [data-ff-table] > thead { position: sticky; top: var(--ff-top, 0px); z-index: 5; background-color: var(--color-neutral-900); }
+  [data-ff-table] > thead { position: relative; z-index: 5; background-color: var(--color-neutral-900); }
+  [data-ff-fits] > [data-ff-table] > thead { position: sticky; top: var(--ff-top, 0px); }
   [data-ff-fits] { overflow: clip; }
   [data-ff-table="resize"] > thead th { position: relative; }
   [data-ff-table="resize"] > thead th::after { content: ""; position: absolute; inset: 20% 0 20% auto; width: 8px; border-right: 2px solid var(--color-neutral-700); cursor: col-resize; }
