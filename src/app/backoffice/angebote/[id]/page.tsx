@@ -23,7 +23,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
     <Page
       title={`Angebot A-${o.number}`}
       intro={<Back href={`/backoffice/anfragen/${o.bookingId}?tab=positionen`} label={`Job #${o.booking.number} ${o.booking.eventName}`} />}
-      actions={<Link href={`/backoffice/angebote/${o.id}/druck`} className="btn-ghost">Druckansicht / PDF</Link>}
+      actions={<Link href={`/backoffice/angebote/${o.id}/druck`} target="_blank" className="btn-ghost">Druckansicht / PDF</Link>}
     >
       <Card>
         <div className="flex flex-wrap items-center gap-2 text-sm">

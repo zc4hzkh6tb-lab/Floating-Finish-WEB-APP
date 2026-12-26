@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { ARTICLE_KIND, UNIT_STATUS } from "@/lib/labels";
+import { SET_LABEL, setKind } from "@/lib/sets";
 import { addBundleItem, saveBundleItem, setBundle, deleteArticle, deleteMaintenance, deleteUnit, doneMaintenance, saveArticle, saveMaintenance, saveUnit } from "../../lager-actions";
 import { INTERVALS, daysUntil, intervalLabel } from "@/lib/maintenance";
 import { bundleStats } from "@/lib/bundles";
@@ -11,9 +12,10 @@ import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
 
-export default async function ArticlePage({ params }: { params: Promise<{ id: string }> }) {
-  await requireArea("material");
+export default async function ArticlePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ set?: string }> }) {
+  const { perms } = await requireArea("material");
   const { id } = await params;
+  const sp = await searchParams;
   const [a, categories] = await Promise.all([
     prisma.article.findUnique({
       where: { id },
@@ -25,8 +27,12 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
   const [bundle, allArticles, usedIn] = await Promise.all([
     bundleStats(a.id),
     prisma.article.findMany({ where: { active: true, NOT: { id: a.id } }, orderBy: { number: "asc" }, select: { id: true, number: true, name: true } }),
-    prisma.bundleItem.findMany({ where: { articleId: a.id }, include: { bundle: { select: { id: true, name: true, number: true } } } }),
+    prisma.bundleItem.findMany({ where: { articleId: a.id }, include: { bundle: { select: { id: true, name: true, isBundle: true, bundleFixed: true } } } }),
   ]);
+  const kind = setKind(a);
+  const level = bundle.stock.get(a.id);
+  // Teile, von denen mehr in festen Einheiten stecken als überhaupt da sind
+  const overTied = kind === "fixed" ? bundle.items.map((i) => ({ name: i.article.name, s: bundle.stock.get(i.articleId) })).filter((x) => x.s && x.s.tied > x.s.owned) : [];
   const fmt = (n: number, d = 1) => n.toLocaleString("de-DE", { maximumFractionDigits: d });
   const unitFields = (u?: (typeof a.units)[number]) => (
     <>
@@ -41,7 +47,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
     </>
   );
   return (
-    <Page title={a.name} intro={<Back href="/backoffice/inventar" label="Inventar" />}>
+    <Page title={a.name} intro={<Back href="/backoffice/inventar" label="Inventar" />} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/geraete/${a.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
       <Card>
         <form action={saveArticle} className="grid gap-3 sm:grid-cols-4">
           <input type="hidden" name="id" value={a.id} />
@@ -51,9 +57,14 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
           <L label="Art"><select name="kind" defaultValue={a.kind} className="input">{Object.entries(ARTICLE_KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></L>
           <L label="Hersteller"><input name="manufacturer" defaultValue={a.manufacturer ?? ""} className="input" /></L>
           <L label="Modell"><input name="model" defaultValue={a.model ?? ""} className="input" /></L>
+          <L label="Interne Bezeichnung"><input name="internalName" defaultValue={a.internalName ?? ""} className="input" /></L>
           <L label="Lagerort"><input name="storage" defaultValue={a.storage ?? ""} className="input" /></L>
           <L label="Barcode (Mengenartikel, optional)"><input name="barcode" defaultValue={a.barcode ?? ""} placeholder="z. B. EAN vom Hersteller" className="input" /></L>
-          <L label="Bestand"><input name="quantity" type="number" defaultValue={a.quantity} className="input" /></L>
+          {kind === "loose" ? (
+            <L label="Bestand"><input type="hidden" name="quantity" value={a.quantity} /><div className="input !bg-transparent text-neutral-400">{level?.have ?? 0}× aus Teilen möglich</div></L>
+          ) : (
+            <L label={level?.tied ? `Bestand gesamt – ${fmt(level.have)} einzeln buchbar, ${fmt(level.tied)} fest verbaut` : kind === "fixed" ? "Bestand (Anzahl Einheiten)" : "Bestand"}><input name="quantity" type="number" defaultValue={a.quantity} className="input" /></L>
+          )}
           <L label="Einheit"><input name="unit" defaultValue={a.unit} className="input" /></L>
           <L label={a.isBundle ? `Gewicht (kg) – leer = Summe ${fmt(bundle.weight)} kg` : "Gewicht (kg)"}><input name="weightKg" type="number" step="0.01" defaultValue={a.weightKg ?? ""} placeholder={a.isBundle ? fmt(bundle.weight) : ""} className="input" /></L>
           <L label="Länge (cm)"><input name="lengthCm" type="number" step="0.1" defaultValue={a.lengthCm ?? ""} className="input" /></L>
@@ -74,17 +85,29 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
         </form>
       </Card>
 
-      <h2 id="bundle" className="pt-4 text-lg font-semibold">Bundle {a.isBundle && <span className="ml-2 rounded bg-violet-900/60 px-2 py-0.5 text-xs text-violet-200">aktiv · {bundle.items.length} Teile</span>}</h2>
-      <p className="text-sm text-neutral-400">Ein Bundle fasst mehrere Artikel zusammen (z. B. Kamera-Set aus Kamera, Stativ, Kabel). Im Job wird es als eine Position mit den Teilen als Unterpositionen eingefügt; Bestand und Packliste rechnen mit den Teilen. Gewicht und Maße ergeben sich aus den Teilen, können oben aber überschrieben werden (z. B. weil das Set in einem Case steckt).</p>
+      <h2 id="set" className="pt-4 text-lg font-semibold">Zusammenstellung {a.isBundle && <span className={`ml-2 rounded px-2 py-0.5 text-xs ${a.bundleFixed ? "bg-sky-900/60 text-sky-200" : "bg-violet-900/60 text-violet-200"}`}>{SET_LABEL[kind]} · {bundle.items.length} Teile</span>}</h2>
       <Card>
-        <form action={setBundle} className="mb-3 flex items-center gap-3">
+        {sp.set && <p className="mb-3 rounded-lg border border-red-800 bg-red-950/40 px-3 py-2 text-sm text-red-200">{sp.set === "kreis" ? "Das geht nicht: Dieses Teil enthält das Set bereits selbst." : "Artikel nicht gefunden. Bitte einen Eintrag aus der Liste wählen."}</p>}
+        <form action={setBundle} className="mb-4 space-y-2">
           <input type="hidden" name="id" value={a.id} />
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isBundle" defaultChecked={a.isBundle} className="size-4 accent-violet-500" />Dieser Artikel ist ein Bundle</label>
-          <SaveButton />
+          {([
+            ["none", "Ein einzelner Artikel ohne Bestandteile."],
+            ["loose", "Zum schnellen Buchen, z. B. Kamera mit Stativ, Akku und Kabeln. Die Teile bleiben auch einzeln voll buchbar, der Bestand rechnet nur mit den Teilen."],
+            ["fixed", "Nur zusammen vermietbar, z. B. Kamerakoffer mit Kamera, Ladegerät und Monitor. Die Teile darin sind gebunden und fehlen im einzeln buchbaren Bestand."],
+          ] as const).map(([k, help]) => (
+            <label key={k} className="flex items-start gap-2 text-sm">
+              <input type="radio" name="setKind" value={k} defaultChecked={kind === k} className="mt-0.5 size-4 accent-amber-500" />
+              <span><span className="font-semibold">{SET_LABEL[k]}</span> <span className="text-neutral-400">{help}</span></span>
+            </label>
+          ))}
+          <div className="flex flex-wrap items-end gap-3">
+            <L label="Anzahl fester Einheiten (nur bei „Feste Einheit“)"><input name="quantity" type="number" min={0} defaultValue={Math.max(kind === "fixed" ? 0 : 1, a.quantity)} className="input !w-28" /></L>
+            <SaveButton />
+          </div>
         </form>
         {bundle.items.length > 0 && (
           <table className="mb-3 w-full text-sm">
-            <thead className="text-left text-xs text-neutral-400"><tr><th className="py-1">Menge</th><th>Artikel</th><th className="text-right">Gewicht</th><th /></tr></thead>
+            <thead className="text-left text-xs text-neutral-400"><tr><th className="py-1">Menge</th><th>Artikel</th><th className="text-right">einzeln buchbar</th><th className="text-right">Gewicht</th><th /></tr></thead>
             <tbody>
               {bundle.items.map((i) => (
                 <tr key={i.id} className="border-t border-neutral-800">
@@ -92,6 +115,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
                     <form action={saveBundleItem} className="flex items-center gap-1"><input type="hidden" name="itemId" value={i.id} /><input name="quantity" type="number" step="0.5" min={0.5} defaultValue={i.quantity} className="input !w-20 !py-1" /><button className="text-xs text-amber-400">✓</button></form>
                   </td>
                   <td><Link href={`/backoffice/inventar/${i.articleId}`} className="hover:text-amber-300"><span className="font-mono text-xs text-neutral-500">{i.article.number}</span> {i.article.name}</Link></td>
+                  <td className="text-right text-xs text-neutral-400">{fmt(bundle.stock.get(i.articleId)?.have ?? 0)}</td>
                   <td className="text-right text-xs text-neutral-400">{i.article.weightKg != null ? `${fmt(i.article.weightKg * i.quantity)} kg` : "–"}</td>
                   <td className="text-right"><form action={saveBundleItem}><input type="hidden" name="itemId" value={i.id} /><button name="delete" value="1" className="text-xs text-red-400">entfernen</button></form></td>
                 </tr>
@@ -99,6 +123,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
             </tbody>
           </table>
         )}
+        {overTied.length > 0 && <p className="mb-3 rounded-lg border border-red-800 bg-red-950/40 px-3 py-2 text-sm text-red-200">⚠ In den festen Einheiten stecken mehr Teile, als im Bestand sind: {overTied.map((x) => `${x.name} (${fmt(x.s!.tied)} verplant, ${fmt(x.s!.owned)} einsatzbereit)`).join(", ")}. Bitte Bestand der Teile oder Anzahl der Einheiten anpassen.</p>}
         <form action={addBundleItem} className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="id" value={a.id} />
           <L label="Teil hinzufügen" className="min-w-64 flex-1">
@@ -113,16 +138,17 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
             <div><div className="text-xs text-neutral-400">Gewicht</div>{a.weightKg != null ? <>{fmt(a.weightKg)} kg <span className="text-xs text-neutral-500">(überschrieben, Teile: {fmt(bundle.weight)} kg)</span></> : <>{fmt(bundle.weight)} kg <span className="text-xs text-neutral-500">aus Teilen</span></>}{bundle.missing > 0 && <div className="text-xs text-amber-300">{bundle.missing} Teile ohne Gewicht</div>}</div>
             <div><div className="text-xs text-neutral-400">Volumen</div>{a.lengthCm && a.widthCm && a.heightCm ? <>{fmt((a.lengthCm * a.widthCm * a.heightCm) / 1000)} l <span className="text-xs text-neutral-500">(eigene Maße)</span></> : <>{fmt(bundle.volume)} l <span className="text-xs text-neutral-500">aus Teilen</span></>}</div>
             <div><div className="text-xs text-neutral-400">Leistung</div>{a.powerW != null ? `${fmt(a.powerW, 0)} W` : `${fmt(bundle.power, 0)} W aus Teilen`}</div>
-            <div><div className="text-xs text-neutral-400">Aus Bestand möglich</div>{bundle.possible}×</div>
+            <div><div className="text-xs text-neutral-400">{kind === "fixed" ? "Einheiten einsatzbereit" : "Aus Bestand möglich"}</div>{level?.have ?? 0}×</div>
           </div>
         )}
       </Card>
-      {usedIn.length > 0 && <p className="text-sm text-neutral-400">Teil von: {usedIn.map((u, n) => <span key={u.id}>{n ? ", " : ""}<Link href={`/backoffice/inventar/${u.bundle.id}#bundle`} className="text-amber-400">{u.bundle.name}</Link> ({u.quantity}×)</span>)}</p>}
+      {usedIn.length > 0 && <p className="text-sm text-neutral-400">Steckt in: {usedIn.map((u, n) => <span key={u.id}>{n ? ", " : ""}<Link href={`/backoffice/inventar/${u.bundle.id}#set`} className="text-amber-400">{u.bundle.name}</Link> ({u.quantity}×, {SET_LABEL[setKind(u.bundle)]})</span>)}</p>}
 
       <div className="flex items-end justify-between pt-4">
         <h2 className="text-lg font-semibold">Einzelgeräte ({a.units.length})</h2>
-        <Link href={`/backoffice/inventar/etiketten?artikel=${a.id}`} className="btn-ghost !py-1.5 text-sm">🏷 QR-Etiketten drucken</Link>
+        <Link href={`/backoffice/inventar/etiketten?artikel=${a.id}`} target="_blank" className="btn-ghost !py-1.5 text-sm">🏷 QR-Etiketten drucken</Link>
       </div>
+      {kind === "fixed" && <p className="text-sm text-sky-200/80">Ist ein Teil im Koffer defekt, setze hier den Koffer auf „defekt“ und nicht das Teil. So zählt der Ausfall nur einmal.</p>}
       <p className="text-sm text-neutral-400">Für Geräte, die einzeln mit Inventar- oder Seriennummer geführt werden. Jedes Gerät hat einen QR-Code zum Scannen beim Packen und bei der Rückgabe; Laufzeit wird bei der Rückgabe automatisch hochgezählt.</p>
       {a.units.map((u) => (
         <Card key={u.id}>

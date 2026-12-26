@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "./db";
+import { countedPositions } from "./stock";
 
 export type ScanRow = { articleId: string; name: string; number: string | null; need: number; out: number; back: number; damaged: number; unitsOut: string[]; rentIn: boolean };
 export type ScanStatus = { rows: ScanRow[]; extra: ScanRow[]; last: { at: string; text: string; by: string; direction: string }[] };
@@ -34,8 +35,10 @@ export async function scanStatus(bookingId: string): Promise<ScanStatus> {
     prisma.scanEvent.findMany({ where: { bookingId }, include: { article: true, unit: true }, orderBy: { at: "asc" } }),
   ]);
   const map = new Map<string, ScanRow>();
-  for (const p of positions) {
-    if (!p.article || p.article.isBundle) continue; // Bundles werden über ihre Teile gepackt
+  // Lose Sets werden über ihre Teile gepackt, feste Einheiten als Ganzes
+  const articles = new Map(positions.flatMap((p) => (p.article ? [[p.article.id, p.article] as const] : [])));
+  for (const p of countedPositions(positions, articles)) {
+    if (!p.article) continue;
     const r = map.get(p.articleId!) ?? { articleId: p.articleId!, name: p.article.name, number: p.article.number, need: 0, out: 0, back: 0, damaged: 0, unitsOut: [], rentIn: p.rentIn };
     r.need += p.quantity;
     map.set(p.articleId!, r);

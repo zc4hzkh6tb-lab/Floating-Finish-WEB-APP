@@ -20,6 +20,7 @@ export async function loadJob(id: string) {
       chat: { include: { _count: { select: { messages: true } } } },
       documents: { orderBy: { createdAt: "desc" } },
       owner: true,
+      eventTemplate: { select: { id: true, name: true } },
       team: { include: { members: true } },
       organizerRef: true,
       locationRef: true,

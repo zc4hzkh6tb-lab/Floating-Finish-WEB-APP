@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import Link from "next/link";
-import { LED_PLACEMENTS, type LedPlacement } from "@/lib/booking";
+import { LED_PLACEMENTS, LED_SOURCE, type LedPlacement, type LedSource } from "@/lib/booking";
 import { deleteNote, saveNote, toggleChecklistItem, toggleMaterialPacked } from "../../team-actions";
 import { fmtDay } from "@/lib/labels";
 import { Box, H } from "../../ui";
@@ -86,6 +86,7 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
         <Row k="Paket" v={b.package?.name} />
         <Row k="Perspektiven" v={b.perspectives} />
         <Row k="Sprecher" v={b.speakers} />
+        <Row k="LED-Wand" v={b.ledWallSource ? (LED_SOURCE[b.ledWallSource as LedSource] ?? b.ledWallSource) : null} />
         <Row k="LED-Bespielung" v={playout?.name ?? b.ledPlayout} />
         <Row k="Klassen" v={b.classes} />
         {b.addons.length > 0 && (

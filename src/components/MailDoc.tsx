@@ -37,20 +37,56 @@ async function makePdf(): Promise<Blob> {
   return pdf.output("blob");
 }
 
+function save(pdf: Blob, filename: string) {
+  const url = URL.createObjectURL(pdf);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** Zeigt das PDF im neuen Tab, mit Speichern-Link, damit der Dateiname erhalten bleibt. Ohne PDF: Wartehinweis. */
+function showInTab(tab: Window & { URL?: typeof URL }, filename: string, pdf?: Blob) {
+  const doc = tab.document;
+  doc.title = filename;
+  doc.body.style.cssText = "margin:0;height:100vh;display:flex;flex-direction:column;font:14px system-ui;background:#fff;color:#000";
+  if (!pdf) {
+    doc.body.textContent = "PDF wird erstellt …";
+    return;
+  }
+  // Adresse im neuen Tab anlegen, damit das PDF auch nach dem Schließen des Backoffice-Tabs bleibt
+  const url = (tab.URL ?? URL).createObjectURL(pdf);
+  const bar = doc.createElement("div");
+  bar.style.cssText = "display:flex;justify-content:space-between;gap:12px;padding:8px 16px;border-bottom:1px solid #ccc";
+  const name = doc.createElement("span");
+  name.textContent = filename;
+  const link = doc.createElement("a");
+  link.href = url; link.download = filename; link.textContent = "Herunterladen";
+  bar.append(name, link);
+  const frame = doc.createElement("iframe");
+  frame.src = url; frame.title = filename;
+  frame.style.cssText = "flex:1;border:0;width:100%";
+  doc.body.replaceChildren(bar, frame);
+}
+
 export function MailDoc({ d }: { d: MailDefaults }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [attach, setAttach] = useState(true);
 
-  async function download() {
-    setBusy(true);
+  async function openPdf() {
+    // Tab sofort beim Klick öffnen, sonst greift der Popup-Blocker
+    const tab = window.open("", "_blank");
+    setBusy(true); setMsg(null);
+    if (tab) showInTab(tab, d.filename);
     try {
-      const url = URL.createObjectURL(await makePdf());
-      const a = document.createElement("a");
-      a.href = url; a.download = d.filename; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "PDF fehlgeschlagen" }); }
+      const pdf = await makePdf();
+      if (tab && !tab.closed) showInTab(tab, d.filename, pdf);
+      else if (!tab) save(pdf, d.filename); // Popup blockiert: herunterladen wie bisher
+    } catch (e) {
+      tab?.close();
+      setMsg({ ok: false, text: e instanceof Error ? e.message : "PDF fehlgeschlagen" });
+    }
     setBusy(false);
   }
 
@@ -70,7 +106,8 @@ export function MailDoc({ d }: { d: MailDefaults }) {
   const inp = "mt-1 w-full rounded border border-neutral-400 px-2 py-1.5 text-sm";
   return (
     <>
-      <button type="button" onClick={download} disabled={busy} className="rounded border border-neutral-400 px-3 py-1.5 text-sm">{busy && !open ? "PDF wird erstellt …" : "⤓ PDF"}</button>
+      <button type="button" onClick={openPdf} disabled={busy} className="rounded border border-neutral-400 px-3 py-1.5 text-sm">{busy && !open ? "PDF wird erstellt …" : "PDF öffnen ↗"}</button>
+      {msg && !msg.ok && !open && <span className="text-sm text-red-600">{msg.text}</span>}
       <button type="button" onClick={() => { setOpen(true); setMsg(null); }} className="rounded border border-neutral-400 px-3 py-1.5 text-sm">✉ Per E-Mail</button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 print:hidden" onClick={() => !busy && setOpen(false)}>

@@ -1,4 +1,5 @@
 import { requireArea } from "@/lib/gate";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { deleteRig, saveRig } from "../../lager-actions";
@@ -8,7 +9,7 @@ import { Components } from "../Components";
 export const dynamic = "force-dynamic";
 
 export default async function RigPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireArea("material");
+  const { perms } = await requireArea("material");
   const { id } = await params;
   const [rig, articles] = await Promise.all([
     prisma.rig.findUnique({ where: { id }, include: { packages: true, items: { include: { article: { include: { category: true } } }, orderBy: { article: { name: "asc" } } } } }),
@@ -16,7 +17,7 @@ export default async function RigPage({ params }: { params: Promise<{ id: string
   ]);
   if (!rig) notFound();
   return (
-    <Page title={rig.name} intro={<Back href="/backoffice/anlagen" label="Anlagen" />}>
+    <Page title={rig.name} intro={<Back href="/backoffice/anlagen" label="Anlagen" />} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/sets/r-${rig.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
       <Card>
         <form action={saveRig} className="grid gap-3 sm:grid-cols-4">
           <input type="hidden" name="id" value={rig.id} />
@@ -27,7 +28,7 @@ export default async function RigPage({ params }: { params: Promise<{ id: string
           <div className="flex items-center gap-4 sm:col-span-4">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={rig.active} className="size-4 accent-amber-500" />aktiv</label>
             <SaveButton />
-            <span className="text-xs text-neutral-500">Genutzt von: {rig.packages.map((p) => p.name).join(", ") || "keinem Paket (unter Pakete zuordnen)"}</span>
+            <span className="text-xs text-neutral-500">Genutzt von: {rig.packages.map((p) => p.name).join(", ") || "keinem Paket (unter Einstellungen → Pakete zuordnen)"}</span>
           </div>
         </form>
       </Card>

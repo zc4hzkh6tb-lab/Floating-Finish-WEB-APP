@@ -3,23 +3,25 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fmtDay } from "@/lib/labels";
 import { acceptStaffRequest, declineStaffRequest } from "./actions";
+import { calendarPrefs, loadCalendar, todayDe } from "@/lib/calendar";
+import { CalendarFilter } from "@/components/calendar/CalendarFilter";
+import { CalendarList } from "@/components/calendar/CalendarViews";
 import { Box, Empty, H } from "./ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppStart() {
   const user = await requireUser();
-  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
-  const requests = await prisma.staffRequest.findMany({
-    where: { userId: user.id, status: { in: ["OFFEN", "ZUGESAGT"] } },
+  const open = await prisma.staffRequest.findMany({
+    where: { userId: user.id, status: "OFFEN" },
     include: { booking: true, days: { include: { day: true } } },
     orderBy: { createdAt: "desc" },
   });
-  const sortedDays = (r: (typeof requests)[number]) => r.days.map((d) => d.day).sort((a, b) => +a.date - +b.date);
-  const open = requests.filter((r) => r.status === "OFFEN");
-  const upcoming = requests
-    .filter((r) => r.status === "ZUGESAGT" && sortedDays(r).some((d) => d.date >= today))
-    .sort((a, b) => +sortedDays(a)[0].date - +sortedDays(b)[0].date);
+  const sortedDays = (r: (typeof open)[number]) => r.days.map((d) => d.day).sort((a, b) => +a.date - +b.date);
+  const prefs = calendarPrefs(user);
+  const today = todayDe();
+  const upcoming = await loadCalendar(user, { from: today, to: new Date(+today + 365 * 86400000), ...prefs });
+  const shown = upcoming.slice(0, 15);
 
   return (
     <div>
@@ -51,16 +53,13 @@ export default async function AppStart() {
         </Box>
       ))}
 
-      <H>Meine nächsten Einsätze</H>
-      {upcoming.length === 0 && <Empty>Keine bestätigten Einsätze.</Empty>}
-      {upcoming.map((r) => (
-        <Link key={r.id} href={`/app/projekt/${r.bookingId}`}>
-          <Box className="border-l-4 border-l-emerald-500">
-            <div className="font-semibold">{r.booking.eventName}</div>
-            <div className="text-sm text-neutral-400">{r.task} · {sortedDays(r).map((d) => fmtDay(d.date)).join(", ")}</div>
-          </Box>
-        </Link>
-      ))}
+      <H>Kommende Termine</H>
+      <div className="mx-4 space-y-3">
+        <CalendarFilter {...prefs} />
+        {shown.length === 0 && <p className="text-sm text-neutral-500">Keine kommenden Termine in dieser Ansicht.</p>}
+        <CalendarList items={shown} base="/app" />
+        <Link href="/app/kalender" className="block text-center text-sm text-amber-400">{upcoming.length > shown.length ? `${upcoming.length - shown.length} weitere im Kalender` : "Zum Kalender"}</Link>
+      </div>
     </div>
   );
 }

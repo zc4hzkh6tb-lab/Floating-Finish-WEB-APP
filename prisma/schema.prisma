@@ -36,6 +36,37 @@ model SeriesEvent {
   createdAt DateTime        @default(now())
 }
 
+/// Kalendergruppe für gemeinsame Termine (z. B. Büro, Veranstaltungen Niederlande), je Gruppe eine Farbe.
+model CalendarGroup {
+  id         String          @id @default(cuid())
+  name       String          @unique
+  color      String          @default("#3b82f6")
+  teamCanAdd Boolean         @default(false) // auch Mitarbeiter ohne Backoffice dürfen eintragen
+  external   Boolean         @default(false) // fremde Veranstaltungen: Blocker/Übersicht, kein eigener Termin
+  sortOrder  Int             @default(0)
+  active     Boolean         @default(true)
+  events     CalendarEvent[]
+}
+
+/// Selbst eingetragener Termin. Mit Gruppe für alle sichtbar, ohne Gruppe privat (nur für userId).
+model CalendarEvent {
+  id        String         @id @default(cuid())
+  title     String
+  date      DateTime       @db.Date
+  endDate   DateTime?      @db.Date
+  startTime String? // "HH:MM", leer = ganztägig
+  endTime   String?
+  place     String?
+  notes     String?
+  groupId   String?
+  group     CalendarGroup? @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  userId    String? // wer den Termin eingetragen hat
+  user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime       @default(now())
+
+  @@index([date])
+}
+
 /// Zwischenspeicher für Ortssuchen (Adresse → Koordinaten), damit jede Adresse nur einmal nachgeschlagen wird.
 model GeoCache {
   query     String   @id
@@ -55,14 +86,17 @@ model Package {
   // Regeln für die Empfehlung aus Schritt 1
   maxPerspectives Int?
   maxSpeakers     Int?
+  includedCameras Int? // Kameras, die fest im Paket stecken (Kamera-Zähler)
   price           Float? // interner Preis pro VA-Tag (für Angebote)
   rigId           String?
   rig             Rig?     @relation(fields: [rigId], references: [id], onDelete: SetNull)
   minRules        BookingRule[]
+  eventTemplates  EventTemplate[]
   includedAddons  PackageAddon[]
   // Add-ons, die mit diesem Paket nicht funktionieren
   excludedAddons  PackageExcludedAddon[]
   bookings        BookingRequest[]
+  calculations    Calculation[]
 }
 
 enum AddonGroup {
@@ -97,6 +131,7 @@ model Addon {
   playouts    LedPlayoutOption[]
   inPackages  PackageAddon[]
   notWith     PackageExcludedAddon[]
+  eventTemplates EventTemplate[]
   bookings    BookingAddon[]
 }
 
@@ -119,6 +154,8 @@ model VehicleClass {
 model LedSize {
   id        String  @id @default(cuid())
   label     String  @unique // z. B. "4 × 2,5 m"
+  power     String? // Strombedarf je Wand, z. B. "1 × CEE 16 A"
+  ballast   String? // Ballast je Wand, z. B. "800 kg"
   sortOrder Int     @default(0)
   active    Boolean @default(true)
 }
@@ -194,6 +231,7 @@ model BookingRequest {
   perspectives   Int?
   speakers       Int?
   ledPlayout     String? // NONE | STREAM | STREAM_ADS | OWN_MIX
+  ledWallSource  String? // VON_UNS | KUNDE | KEINE
   packageId      String?
   package        Package? @relation(fields: [packageId], references: [id])
 
@@ -229,7 +267,10 @@ model BookingRequest {
   reportText   String?
   reportLinks  String?
   copiedFromId String? // Job aus dem Vorjahr
+  eventTemplateId String? // zuletzt übernommene Event-Vorlage
+  eventTemplate   EventTemplate? @relation(fields: [eventTemplateId], references: [id], onDelete: SetNull)
   seriesEvents SeriesEvent[]
+  calculations Calculation[]
   times        BookingTime[]
   userNotes    Note[]
   offers     Offer[]
@@ -293,6 +334,7 @@ model LedWallRequest {
   placements  String[] // START, ZIEL, SEITE_LI, SEITE_RE, ENDE_LI, ENDE_RE
   hasMount    Boolean
   mountInfo   String?
+  mountTerms  String? // vom Kunden bestätigter Hinweistext bei eigenem Ständerwerk
 }
 
 // Historie einer Anfrage
@@ -388,6 +430,8 @@ model User {
   ownedBookings      BookingRequest[] @relation("BookingOwner")
   teams              CrewTeam[]
   icalToken          String   @unique @default(cuid())
+  calendarPrefs      Json? // Kalender-Anzeige: { view, hidden }
+  calendarEvents     CalendarEvent[]
   createdAt          DateTime @default(now())
   staffRequests      StaffRequest[]
 }
@@ -528,6 +572,7 @@ model Qualification {
 }
 
 model LicenseClass {
+  vehicles  Vehicle[]
   id        String  @id @default(cuid())
   name      String  @unique
   sortOrder Int     @default(0)
@@ -542,6 +587,7 @@ model Position {
   active    Boolean @default(true)
   users     User[]
   checklistTemplates ChecklistTemplate[]
+  crewRate  CrewRate?
 }
 
 // ---------- Lager & Technik ----------
@@ -574,6 +620,7 @@ model Article {
   kind            ArticleKind      @default(GERAET)
   manufacturer    String?
   model           String?
+  internalName    String? // interne Bezeichnung, nicht auf Kundendokumenten
   quantity        Int              @default(1) // Bestand
   unit            String           @default("Stk")
   storage         String? // Lagerort
@@ -596,12 +643,15 @@ model Article {
   damages         DamageReport[]
   maintenance     MaintenanceTask[]
   isBundle        Boolean          @default(false) // Zusammenstellung aus anderen Artikeln
+  bundleFixed     Boolean          @default(false) // feste Einheit (Koffer): eigener Bestand, Teile nicht einzeln buchbar. Sonst loses Set
   bundleItems     BundleItem[]     @relation("BundleParent")
   partOf          BundleItem[]     @relation("BundlePart")
   rigItems        RigItem[]
   addonItems      AddonArticle[]
+  templateItems   EventTemplateItem[]
   materialItems   MaterialItem[]
   positions       JobPosition[]
+  costing         Costing?
 }
 
 /// Position im Job (wie in Veranstaltungstechnik-Software): Artikel, Pauschalen, freie Positionen, Überschriften, Zwischensummen, Notizen.
@@ -775,6 +825,8 @@ model Rig {
   active              Boolean   @default(true)
   items               RigItem[]
   packages            Package[]
+  eventTemplates      EventTemplate[]
+  costing             Costing?
 }
 
 model RigItem {
@@ -893,6 +945,7 @@ model Plan {
   booking       BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   data          Json
   visibleToTeam Boolean         @default(true)
+  eventTemplates EventTemplate[]
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 }
@@ -927,6 +980,7 @@ model ChecklistTemplate {
   items     String[]
   sortOrder Int      @default(0)
   active    Boolean  @default(true)
+  eventTemplates EventTemplate[]
 }
 
 model Checklist {
@@ -1074,6 +1128,8 @@ model Vehicle {
   plate     String?
   payloadKg Float? // Zuladung
   volumeM3  Float? // Laderaum
+  licenseId String? // benötigter Führerschein
+  license   LicenseClass? @relation(fields: [licenseId], references: [id], onDelete: SetNull)
   notes     String?
   active    Boolean      @default(true)
   sortOrder Int          @default(0)
@@ -1131,7 +1187,10 @@ model CustomerFile {
   name       String
   mime       String
   size       Int
-  data       Bytes
+  data       Bytes? // nur ältere Dateien, neue liegen auf der Festplatte (path)
+  path       String? // relativ zu UPLOAD_DIR
+  received   Int            @default(0) // bisher hochgeladene Bytes
+  complete   Boolean        @default(true)
   uploadedBy String
   createdAt  DateTime       @default(now())
 }
@@ -1172,4 +1231,101 @@ model MailLog {
   error      String?
   sentBy     String
   createdAt  DateTime        @default(now())
+}
+
+// ---------- Event-Vorlagen ----------
+
+/// Vorlage für einen ganzen Job, passend zu einer Anlage: Paket, Add-ons, Zeiten, Zusatzmaterial, Checklisten und Pläne.
+model EventTemplate {
+  id           String   @id @default(cuid())
+  name         String
+  description  String?
+  rigId        String? // Anlage, für die die Vorlage gedacht ist
+  rig          Rig?     @relation(fields: [rigId], references: [id], onDelete: SetNull)
+  packageId    String?
+  package      Package? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  perspectives Int?
+  speakers     Int?
+  sortOrder    Int      @default(0)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  addons       Addon[]
+  checklists   ChecklistTemplate[]
+  plans        Plan[]
+  times        EventTemplateTime[]
+  items        EventTemplateItem[]
+  bookings     BookingRequest[]
+}
+
+/// Zeit relativ zur Veranstaltung, z. B. Aufbau am Vortag um 14:00.
+model EventTemplateTime {
+  id         String        @id @default(cuid())
+  templateId String
+  template   EventTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  label      String
+  anchor     String        @default("START") // START = erster VA-Tag, ENDE = letzter VA-Tag, TAEGLICH = jeder VA-Tag
+  dayOffset  Int           @default(0) // Tage vor (negativ) oder nach dem Bezugstag
+  time       String // "HH:MM"
+  endTime    String?
+  note       String?
+}
+
+/// Zusatzmaterial einer Event-Vorlage (über die Anlage hinaus).
+model EventTemplateItem {
+  id         String        @id @default(cuid())
+  templateId String
+  template   EventTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  articleId  String
+  article    Article       @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  quantity   Float         @default(1)
+
+  @@unique([templateId, articleId])
+}
+
+// ---------- Kostenrechner ----------
+
+/// Kalkulationswerte zu einem Artikel (auch Bundle) oder einer Anlage. Leeres Feld = Vorschlag aus den Vorgaben.
+model Costing {
+  id            String   @id @default(cuid())
+  articleId     String?  @unique
+  article       Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  rigId         String?  @unique
+  rig           Rig?     @relation(fields: [rigId], references: [id], onDelete: Cascade)
+  newPrice      Float? // Neupreis je Stück, leer = Einkaufspreis aus dem Inventar
+  residualPct   Float? // Restwert in % vom Neupreis
+  lifeYears     Float? // erwartete Betriebszeit in Jahren
+  daysPerYear   Float? // vermietete Tage pro Jahr
+  care          Float? // Pflege, € pro Jahr
+  maintenance   Float? // Wartung, € pro Jahr
+  repair        Float? // Reparatur, € pro Jahr
+  other         Float? // Versicherung, Lager, Sonstiges, € pro Jahr
+  profitPct     Float? // Gewinnaufschlag auf die Kosten
+  // nur Sets und Anlagen
+  discountPct   Float? // Nachlass gegenüber der Summe der Einzelmieten
+  extraPurchase Float? // Rack, Case, Einbau: Neupreis zusätzlich zu den Teilen
+  price         Float? // Mietpreis je Tag einer Anlage (Artikel nutzen rentalPrice)
+  updatedAt     DateTime @updatedAt
+}
+
+/// Tagessätze je Position für die Kalkulation. Leer = Vorschlag (Ø aus den Personalakten bzw. Aufschlag aus den Vorgaben).
+model CrewRate {
+  id         String   @id @default(cuid())
+  positionId String   @unique
+  position   Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  dayCost    Float? // Einkauf je Tag
+  dayPrice   Float? // Verkauf je Tag
+}
+
+/// Gespeicherte Paketkalkulation (Technik, Personal, Fahrt, Verpflegung).
+model Calculation {
+  id        String          @id @default(cuid())
+  name      String
+  packageId String?
+  package   Package?        @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  bookingId String?
+  booking   BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  data      Json // Aufbau siehe PackageData in src/lib/costing.ts
+  createdBy String
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
 }

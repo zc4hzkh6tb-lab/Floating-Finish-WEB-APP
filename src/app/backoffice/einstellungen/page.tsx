@@ -12,7 +12,7 @@ export default async function SettingsPage() {
   await requireArea("einstellungen");
   const s = await getSettings();
   return (
-    <Page title="Einstellungen" intro="Firmendaten für Angebote und Texte, die in der Buchung erscheinen.">
+    <Page title="Einstellungen" intro={<>Firmendaten und Texte für Angebote, Rechnungen und E-Mails. Die Texte der Buchungsseite stehen unter <a href="/backoffice/stammdaten/texte" className="text-amber-400 hover:underline">Buchungstexte</a>.</>}>
       <Card>
         <form action={saveSettings} className="grid gap-3 sm:grid-cols-2">
           {(Object.keys(SETTINGS) as SettingKey[]).map((k) => (

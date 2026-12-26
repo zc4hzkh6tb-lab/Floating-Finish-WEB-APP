@@ -5,34 +5,48 @@ import { prisma } from "@/lib/db";
 import { ARTICLE_KIND } from "@/lib/labels";
 import { saveArticle } from "../lager-actions";
 import { categoryTree } from "@/lib/articles";
+import { SET_LABEL, setKind } from "@/lib/sets";
+import { stockLevels } from "@/lib/stock";
 import { RowLink } from "../RowLink";
 import { Card, L, NewTitle, Page, SaveButton } from "../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Inventar" };
 
-export default async function InventarPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; kat?: string; kind?: string }> }) {
+export default async function InventarPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; kat?: string; kind?: string; art?: string }> }) {
   await requireArea("material");
   const sp = await searchParams;
   const tree = await categoryTree();
   const catSel = sp.cat || sp.kat;
   const sub = (id: string): string[] => [id, ...(tree.byId.get(id)?.children.flatMap((c) => sub(c.id)) ?? [])];
   const where: Prisma.ArticleWhereInput = {
-    ...(sp.q ? { OR: [{ name: { contains: sp.q, mode: "insensitive" } }, { number: { contains: sp.q, mode: "insensitive" } }, { manufacturer: { contains: sp.q, mode: "insensitive" } }, { units: { some: { serial: { contains: sp.q, mode: "insensitive" } } } }] } : {}),
+    ...(sp.q ? { OR: [{ name: { contains: sp.q, mode: "insensitive" } }, { number: { contains: sp.q, mode: "insensitive" } }, { manufacturer: { contains: sp.q, mode: "insensitive" } }, { internalName: { contains: sp.q, mode: "insensitive" } }, { units: { some: { serial: { contains: sp.q, mode: "insensitive" } } } }] } : {}),
     ...(catSel ? { categoryId: { in: sub(catSel) } } : {}),
     ...(sp.kind ? { kind: sp.kind as ArticleKind } : {}),
+    ...(sp.art === "loose" ? { isBundle: true, bundleFixed: false } : sp.art === "fixed" ? { isBundle: true, bundleFixed: true } : sp.art === "none" ? { isBundle: false } : {}),
   };
-  const articles = await prisma.article.findMany({ where, orderBy: [{ number: "asc" }, { name: "asc" }], include: { category: true, units: { select: { status: true } }, _count: { select: { rigItems: true } } } });
+  const [articles, { stock }] = await Promise.all([
+    prisma.article.findMany({ where, orderBy: [{ number: "asc" }, { name: "asc" }], include: { units: { select: { status: true } } } }),
+    stockLevels(),
+  ]);
   const categories = tree.flat.map((c) => ({ id: c.id, name: c.path }));
+  const tiedNote = (id: string) => {
+    const s = stock.get(id);
+    if (!s?.tied) return null;
+    return <div className={`text-xs ${s.tied > s.owned ? "text-red-300" : "text-neutral-500"}`} title="Der Rest steckt fest in Einheiten, z. B. Koffern">{s.tied > s.owned ? `⚠ ${s.tied} in Einheiten verplant` : `${s.have} einzeln buchbar`}</div>;
+  };
   return (
-    <Page title="Inventar" intro="Alle Geräte, Kabel und Zubehörteile. Einzelne Geräte mit Seriennummer pflegst du im Artikel. Artikel fließen in Anlagen, Add-ons und Job-Positionen." actions={<><Link href="/backoffice/inventar/etiketten" className="btn-ghost">🏷 Alle QR-Etiketten</Link><Link href="/backoffice/inventar/kategorien" className="btn-ghost">Kategorien & Nummernkreise</Link></>}>
+    <Page title="Inventar" intro="Alle Geräte, Kabel und Zubehörteile. Einzelne Geräte mit Seriennummer pflegst du im Artikel. Artikel fließen in Anlagen, Add-ons und Job-Positionen." actions={<><Link href="/backoffice/inventar/tabelle" className="btn-ghost">▦ Artikeltabelle & CSV</Link><Link href="/backoffice/inventar/etiketten" className="btn-ghost">🏷 Alle QR-Etiketten</Link><Link href="/backoffice/inventar/kategorien" className="btn-ghost">Kategorien & Nummernkreise</Link></>}>
       <form className="flex flex-wrap items-end gap-3">
-        <L label="Suche (Name, Nr., Hersteller, Seriennr.)" className="min-w-56 flex-1"><input name="q" defaultValue={sp.q} className="input" /></L>
+        <L label="Suche (Name, Bezeichnung, Nr., Hersteller, Seriennr.)" className="min-w-56 flex-1"><input name="q" defaultValue={sp.q} className="input" /></L>
         <L label="Kategorie">
           <select name="cat" defaultValue={catSel ?? ""} className="input"><option value="">alle</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         </L>
         <L label="Art">
           <select name="kind" defaultValue={sp.kind ?? ""} className="input"><option value="">alle</option>{Object.entries(ARTICLE_KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </L>
+        <L label="Sets">
+          <select name="art" defaultValue={sp.art ?? ""} className="input"><option value="">alle</option><option value="none">Einzelartikel</option><option value="loose">Lose Sets</option><option value="fixed">Feste Einheiten</option></select>
         </L>
         <button className="btn-ghost">Filtern</button>
       </form>
@@ -47,10 +61,10 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
               return (
                 <RowLink key={a.id} href={`/backoffice/inventar/${a.id}`} className={`border-t border-neutral-800 ${a.active ? "" : "opacity-50"}`}>
                   <td className="p-2 font-mono text-xs text-neutral-400">{a.number ?? "–"}</td>
-                  <td className="p-2"><span className="font-medium text-amber-400">{a.name}</span>{a.isBundle && <span className="ml-2 rounded bg-violet-900/60 px-1.5 text-[10px] text-violet-200">Bundle</span>}<div className="text-xs text-neutral-500">{[a.manufacturer, a.model].filter(Boolean).join(" ")}</div></td>
+                  <td className="p-2"><span className="font-medium text-amber-400">{a.name}</span>{a.isBundle && <span className={`ml-2 whitespace-nowrap rounded px-1.5 text-[10px] ${a.bundleFixed ? "bg-sky-900/60 text-sky-200" : "bg-violet-900/60 text-violet-200"}`}>{SET_LABEL[setKind(a)]}</span>}<div className="text-xs text-neutral-500">{[[a.manufacturer, a.model].filter(Boolean).join(" "), a.internalName].filter(Boolean).join(" · ")}</div></td>
                   <td className="p-2 text-xs">{a.categoryId ? tree.byId.get(a.categoryId)?.path : "–"}</td>
                   <td className="p-2">{ARTICLE_KIND[a.kind]}</td>
-                  <td className="p-2 text-right">{a.quantity} {a.unit}</td>
+                  <td className="p-2 text-right">{setKind(a) === "loose" ? <span className="text-neutral-400" title="So oft lässt sich das Set aus dem Bestand der Teile zusammenstellen">{stock.get(a.id)?.have ?? 0}× möglich</span> : <>{a.quantity} {a.unit}</>}{tiedNote(a.id)}</td>
                   <td className="p-2">{a.units.length ? `${a.units.length} erfasst` : "–"}{defect > 0 && <span className="ml-1 rounded bg-red-900/60 px-1.5 text-xs text-red-300">{defect} defekt</span>}</td>
                   <td className="p-2">{a.storage ?? "–"}</td>
                   <td className="p-2">{a.customerVisible ? "ja" : "–"}</td>
@@ -71,6 +85,8 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
           <L label="Einheit"><input name="unit" defaultValue="Stk" className="input" /></L>
           <L label="Hersteller"><input name="manufacturer" className="input" /></L>
           <L label="Modell"><input name="model" className="input" /></L>
+          <L label="Interne Bezeichnung"><input name="internalName" className="input" /></L>
+          <L label="Zusammenstellung"><select name="setKind" className="input">{Object.entries(SET_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></L>
           <L label="Mietpreis / Tag (€)"><input name="rentalPrice" className="input" /></L>
           <L label="Verkaufspreis (€)"><input name="salePrice" className="input" /></L>
           <L label="Artikelnummer (leer = automatisch)"><input name="number" className="input" /></L>

@@ -47,4 +47,5 @@ server {
 | Backup zurückspielen | `bash deploy/restore.sh deploy/backups/ff-….sql.gz` |
 | E-Mail einrichten | SMTP-Werte in `.env` eintragen, dann `docker compose up -d` |
 
+Dateien der Kunden (Logos, Videos) liegen im Docker-Volume `uploads` und sind NICHT im Datenbank-Backup enthalten.
 Backups liegen in `deploy/backups/`. Zusätzlich empfohlen: Hetzner-Backups für den Server einschalten (ca. 20 % Aufpreis).

@@ -2,6 +2,7 @@
 
 import { Suspense } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { TableTools } from "./TableTools";
 import { areaForPath, AREA_LABEL, type Perms } from "@/lib/perms";
 
 const HINTS: Record<string, [string, string]> = {
@@ -34,7 +35,7 @@ export function AccessFrame({ perms, children }: { perms: Perms; children: React
           )}
         </div>
       )}
-      {children}
+      <TableTools>{children}</TableTools>
     </div>
   );
 }

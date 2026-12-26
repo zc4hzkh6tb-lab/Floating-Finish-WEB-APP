@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ZodError } from "zod";
 import {
   LED_PLACEMENTS,
+  cameraBudget,
   evaluateRules,
   eventSchema,
   ledOnSiteNeeds,
@@ -12,7 +13,10 @@ import {
   recommendPackage,
   setupSchema,
   type LedPlacement,
+  type LedSource,
 } from "@/lib/booking";
+import { fill } from "@/lib/bookingTexts";
+import { textOn } from "@/lib/color";
 import type { MasterData } from "@/lib/masterdata";
 import { AddressInput, ClassPicker } from "./inputs";
 
@@ -22,12 +26,19 @@ const newDay = (): Day => ({ key: Math.random().toString(36).slice(2, 10), date:
 
 const fmtDate = (iso: string) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }) : "ohne Datum");
 
+// Entwurf im Browser-Tab: bleibt beim Zurückgehen und Neuladen erhalten, wird nach dem Senden gelöscht.
+const DRAFT_KEY = "ff-buchung-entwurf-v1";
+const stepUrl = (i: number) => (i ? `/buchen?schritt=${i + 1}` : "/buchen");
+const stepFromUrl = () => Math.max(0, (parseInt(new URLSearchParams(window.location.search).get("schritt") ?? "1", 10) || 1) - 1);
+
+type StepId = "VA" | "SETUP" | "KAMERA" | "ADDON" | "SONSTIGES" | "LED" | "ENDE";
 type Errors = Record<string, string>;
 const toErrors = (e: ZodError, prefix = ""): Errors =>
   Object.fromEntries(e.issues.map((i) => [prefix + i.path.join("."), i.message]));
 
 export default function BookingWizard({ data }: { data: MasterData }) {
   const router = useRouter();
+  const t = data.texts;
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -41,11 +52,7 @@ export default function BookingWizard({ data }: { data: MasterData }) {
     contactPhone: "",
     eventName: "",
     eventLocation: "",
-    expectedVisitors: "",
     otherSeries: "",
-    catering: "",
-    accommodation: "",
-    internet: "",
     notes: "",
   });
   const [days, setDays] = useState<Day[]>([newDay()]);
@@ -56,14 +63,17 @@ export default function BookingWizard({ data }: { data: MasterData }) {
   // Schritt 1
   const [perspectives, setPerspectives] = useState("2");
   const [speakers, setSpeakers] = useState("1");
-  const [ledPlayout, setLedPlayoutState] = useState<string>(data.ledPlayouts[0]?.code ?? "");
   const [packageCode, setPackageCode] = useState<string | null>(null);
 
   // Schritt 2: Add-on-Code -> gewählte Tage
   const [addonDays, setAddonDays] = useState<Record<string, string[]>>({});
 
   // Schritt 3
-  const [led, setLed] = useState({ count: "1", size: "", placements: [] as LedPlacement[], hasMount: false, mountInfo: "" });
+  const [ledSourceChoice, setLedSource] = useState<LedSource | "">("");
+  const [ledPlayoutChoice, setLedPlayout] = useState("");
+  const [wallDayChoice, setWallDays] = useState<string[] | null>(null); // null = alle Tage
+  const [led, setLed] = useState({ count: "1", size: "", placements: [] as LedPlacement[], hasMount: false, mountInfo: "", termsAccepted: false });
+  const [cameraHint, setCameraHint] = useState(false);
 
   const rules = useMemo(() => evaluateRules(data.rules, seriesCodes, data.packages), [data.rules, seriesCodes, data.packages]);
   const allowedPackages = data.packages.filter((p) => p.sortOrder >= rules.minSort);
@@ -77,98 +87,188 @@ export default function BookingWizard({ data }: { data: MasterData }) {
   const included = new Set(pkg?.includedAddonCodes ?? []);
   const excluded = new Set(pkg?.excludedAddonCodes ?? []);
   const allAddons = data.addonCategories.flatMap((c) => c.addons);
-  const selectedAddons = Object.keys(addonDays).filter((c) => !included.has(c) && !excluded.has(c));
-  const ledWallBooked = selectedAddons.some((c) => allAddons.find((a) => a.code === c)?.isLedWall);
   const wallAddon = allAddons.find((a) => a.isLedWall);
-  const playout = data.ledPlayouts.find((o) => o.code === ledPlayout);
+  const playoutOptions = data.ledPlayouts.filter((o) => o.code !== "NONE");
   const playoutAddonCodes = new Set(data.ledPlayouts.map((o) => o.addonCode).filter(Boolean) as string[]);
   const ledExtras = data.addonCategories.filter((c) => c.group === "LED").flatMap((c) => c.addons).filter((a) => !a.isLedWall && !playoutAddonCodes.has(a.code));
 
-  const GROUP_STEPS = [["KAMERA", "Kameras"], ["ADDON", "Add-ons"], ["SONSTIGES", "Sonstiges"]] as const;
-  const groupSteps = GROUP_STEPS.filter(([g]) => data.addonCategories.some((c) => c.group === g && c.addons.length));
-  const hasLedStep = data.ledPlayouts.length > 0 || !!wallAddon;
-  const steps = ["Veranstaltung", "Grundsetup", ...groupSteps.map(([, l]) => l), ...(hasLedStep ? ["LED-Wand"] : []), "Zusammenfassung"];
-  const stepName = steps[step];
-  const stepGroup = groupSteps.find(([, l]) => l === stepName)?.[0];
+  // LED-Wand: Wand und Bespielung werden aus den Antworten abgeleitet, nicht einzeln angekreuzt
+  const wallPossible = !!wallAddon && !excluded.has(wallAddon.code);
+  const ledSource = ledSourceChoice === "VON_UNS" && !wallPossible ? "" : ledSourceChoice;
+  const wallFromUs = ledSource === "VON_UNS";
+  const hasWall = wallFromUs || ledSource === "KUNDE";
+  const playout = hasWall ? playoutOptions.find((o) => o.code === ledPlayoutChoice && !(o.addonCode && excluded.has(o.addonCode))) : undefined;
+  const ledPlayout = playout?.code ?? (data.ledPlayouts.some((o) => o.code === "NONE") ? "NONE" : "");
+  const allDays = days.map((d) => d.key);
+  const wallDays = wallDayChoice ? allDays.filter((k) => wallDayChoice.includes(k)) : allDays;
 
-  function setLedPlayout(code: string) {
-    setLedPlayoutState(code);
-    const add = data.ledPlayouts.find((o) => o.code === code)?.addonCode;
-    setAddonDays((prev) => {
-      const n = { ...prev };
-      for (const c of playoutAddonCodes) if (c !== add) delete n[c];
-      if (add && !n[add] && !excluded.has(add)) n[add] = days.map((d) => d.key);
-      if (!add && wallAddon) delete n[wallAddon.code];
-      return n;
-    });
+  // Alles, was gebucht wird: angekreuzte Add-ons plus LED-Wand und Bespielung
+  const booked: Record<string, string[]> = {};
+  for (const [c, keys] of Object.entries(addonDays)) if (!playoutAddonCodes.has(c) && c !== wallAddon?.code && !(ledExtras.some((a) => a.code === c) && !hasWall)) booked[c] = keys;
+  if (wallFromUs) booked[wallAddon!.code] = wallDays;
+  if (playout?.addonCode) booked[playout.addonCode] = wallFromUs ? wallDays : allDays;
+  const selectedAddons = Object.keys(booked).filter((c) => !included.has(c) && !excluded.has(c));
+
+  // Kamera-Zähler
+  const cameraCodes = new Set(data.addonCategories.filter((c) => c.group === "KAMERA").flatMap((c) => c.addons.map((a) => a.code)));
+  const budgetFor = (map: Record<string, string[]>) =>
+    cameraBudget(pkg, Number(perspectives) || 1, cameraCodes, Object.keys(map).filter((c) => !included.has(c) && !excluded.has(c)).map((code) => ({ code, dayKeys: map[code] })));
+  const cameras = budgetFor(addonDays);
+  const cameraVars = { gesamt: cameras.total, ziel: cameras.limit ?? cameras.total, paket: cameras.included, zusatz: cameras.extra, frei: Math.max(0, (cameras.limit ?? 0) - cameras.total) };
+  const packageFull = cameras.packageMax != null && (cameras.limit ?? 0) >= cameras.packageMax;
+  const cameraFullText = packageFull ? fill(t.kamera_paketgrenze, { paketname: pkg?.name ?? "", max: Math.max(cameras.packageMax ?? 0, cameras.included) }) : fill(t.kamera_voll, cameraVars);
+
+  const groupSteps = ([["KAMERA", t.kamera_schritt], ["ADDON", t.addon_schritt], ["SONSTIGES", t.sonst_schritt]] as const).filter(([g]) => data.addonCategories.some((c) => c.group === g && c.addons.length));
+  const hasLedStep = playoutOptions.length > 0 || !!wallAddon;
+  const steps: { id: StepId; label: string }[] = [
+    { id: "VA", label: t.va_schritt },
+    { id: "SETUP", label: t.setup_schritt },
+    ...groupSteps.map(([id, label]) => ({ id, label })),
+    ...(hasLedStep ? [{ id: "LED" as const, label: t.led_schritt }] : []),
+    { id: "ENDE", label: t.ende_schritt },
+  ];
+  const stepId = steps[step].id;
+  const stepGroup = groupSteps.find(([g]) => g === stepId)?.[0];
+
+  // ---------- Entwurf und Browser-Verlauf ----------
+  const [ready, setReady] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const sent = useRef(false);
+  const stepCount = steps.length;
+
+  useEffect(() => {
+    let found = false;
+    try {
+      const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null");
+      if (d) {
+        // Nur übernehmen, was es in den aktuellen Stammdaten noch gibt
+        const codes = new Set(data.addonCategories.flatMap((c) => c.addons.map((a) => a.code)));
+        const sizes = new Set(data.ledSizes.map((x) => x.label));
+        setEvent((p) => ({ ...p, ...d.event }));
+        setDays(d.days);
+        setSeriesCodes(d.seriesCodes.filter((c: string) => data.series.some((x) => x.code === c)));
+        setClassList(d.classList);
+        setAnswers(d.answers);
+        setPerspectives(d.perspectives);
+        setSpeakers(d.speakers);
+        setPackageCode(d.packageCode);
+        setAddonDays(Object.fromEntries(Object.entries(d.addonDays as Record<string, string[]>).filter(([c]) => codes.has(c))));
+        setLedSource(d.ledSource);
+        setLedPlayout(d.ledPlayout);
+        setWallDays(d.wallDays);
+        setLed((p) => ({ ...p, ...d.led, size: sizes.has(d.led.size) ? d.led.size : "" }));
+        found = true;
+      }
+    } catch {
+      sessionStorage.removeItem(DRAFT_KEY);
+    }
+    // Ohne Entwurf immer vorne anfangen, auch wenn die Adresse einen späteren Schritt nennt
+    if (found) setStep(Math.min(stepFromUrl(), stepCount - 1));
+    else if (stepFromUrl()) window.history.replaceState(null, "", stepUrl(0));
+    setRestored(found);
+    setReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => {
+      if (window.location.pathname !== "/buchen") return;
+      setErrors({});
+      setCameraHint(false);
+      setStep(Math.min(stepFromUrl(), stepCount - 1));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [stepCount]);
+
+  const draft = JSON.stringify({ event, days, seriesCodes, classList, answers, perspectives, speakers, packageCode, addonDays, ledSource: ledSourceChoice, ledPlayout: ledPlayoutChoice, wallDays: wallDayChoice, led });
+  const emptyDraft = useRef(draft);
+  useEffect(() => {
+    if (!ready || sent.current || draft === emptyDraft.current) return;
+    try {
+      sessionStorage.setItem(DRAFT_KEY, draft);
+    } catch {
+      /* Speicher voll oder gesperrt: Buchung geht trotzdem */
+    }
+  }, [draft, ready]);
+
+  function restart() {
+    sent.current = true;
+    sessionStorage.removeItem(DRAFT_KEY);
+    window.location.assign("/buchen");
   }
-  const setRentWall = (yes: boolean) =>
-    wallAddon &&
-    setAddonDays((prev) => {
-      const n = { ...prev };
-      if (yes) n[wallAddon.code] = n[wallAddon.code] ?? days.map((d) => d.key);
-      else delete n[wallAddon.code];
-      return n;
-    });
 
   const eventPayload = () => ({
     ...event,
-    expectedVisitors: event.expectedVisitors === "" ? undefined : event.expectedVisitors,
     classes: classList.join(", "),
     days,
     seriesCodes,
   });
 
-  function validate(): boolean {
-    let result: Errors = {};
-    if (stepName === "Veranstaltung") {
+  function check(id: StepId): Errors {
+    const result: Errors = {};
+    if (id === "VA") {
       const r = eventSchema.safeParse(eventPayload());
-      if (!r.success) result = toErrors(r.error);
+      if (!r.success) Object.assign(result, toErrors(r.error));
       if (!classList.length) result.classes = "Bitte mindestens eine Klasse wählen";
       for (const q of data.questions) if (q.required && !answers[q.id]?.trim()) result[`q.${q.id}`] = "Bitte beantworten";
-    } else if (stepName === "Grundsetup") {
-      const r = setupSchema.safeParse({ perspectives, speakers, ledPlayout, packageCode: pkg?.code ?? "" });
-      if (!r.success) result = toErrors(r.error);
+    } else if (id === "SETUP") {
+      const r = setupSchema.safeParse({ perspectives, speakers, ledPlayout, packageCode: pkg?.code ?? "", ledWallSource: "KEINE" });
+      if (!r.success) Object.assign(result, toErrors(r.error));
       if (!pkg && !rules.customOffer) result.packageCode = "Bitte ein Paket wählen";
-    } else if (stepGroup) {
-      const codes = new Set(data.addonCategories.filter((c) => c.group === stepGroup).flatMap((c) => c.addons.map((a) => a.code)));
-      for (const c of selectedAddons) if (codes.has(c) && !addonDays[c]?.length) result[`addon.${c}`] = "Mindestens einen Tag wählen";
-    } else if (stepName === "LED-Wand") {
-      if (ledWallBooked) {
+    } else if (id === "LED") {
+      if (!ledSource) result.ledSource = "Bitte wählen";
+      if (hasWall && playoutOptions.length > 0 && !playout) result.ledPlayout = "Bitte wählen";
+      if (wallFromUs) {
         const r = ledWallSchema.safeParse(led);
-        if (!r.success) result = toErrors(r.error, "led.");
+        if (!r.success) Object.assign(result, toErrors(r.error, "led."));
+        if (!wallDays.length) result.wallDays = "Mindestens einen Tag wählen";
       }
-      for (const a of ledExtras) if (selectedAddons.includes(a.code) && !addonDays[a.code]?.length) result[`addon.${a.code}`] = "Mindestens einen Tag wählen";
+      for (const a of ledExtras) if (selectedAddons.includes(a.code) && !booked[a.code]?.length) result[`addon.${a.code}`] = "Mindestens einen Tag wählen";
+    } else if (id !== "ENDE") {
+      const codes = new Set(data.addonCategories.filter((c) => c.group === id).flatMap((c) => c.addons.map((a) => a.code)));
+      for (const c of selectedAddons) if (codes.has(c) && !booked[c]?.length) result[`addon.${c}`] = "Mindestens einen Tag wählen";
+      if (id === "KAMERA" && cameras.over) result.cameras = cameras.over === 1 ? "Eine Kamera ist zu viel. Bitte eine abwählen oder die Anzahl erhöhen." : `${cameras.over} Kameras sind zu viel. Bitte abwählen oder die Anzahl erhöhen.`;
     }
-    setErrors(result);
-    return Object.keys(result).length === 0;
+    return result;
   }
 
   function next() {
-    if (!validate()) return;
-    if (step === 0 && ledPlayout) setLedPlayout(ledPlayout);
-    setStep((s) => s + 1);
+    const result = check(stepId);
+    setErrors(result);
+    setCameraHint(false);
+    if (Object.keys(result).length) return;
+    window.history.pushState(null, "", stepUrl(step + 1));
+    setStep(step + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  function back() {
-    setErrors({});
-    setStep((s) => Math.max(0, s - 1));
-  }
+  /** Zurück zu einem früheren Schritt über den Browser-Verlauf: Jeder Schritt hat genau einen Eintrag. */
+  const goBackTo = (target: number) => window.history.go(target - step);
 
   async function submit() {
+    // Mit den Browser-Tasten lassen sich Schritte überspringen, deshalb vor dem Senden alles noch einmal prüfen
+    const bad = steps.findIndex((x) => Object.keys(check(x.id)).length > 0);
+    if (bad >= 0) {
+      const result = check(steps[bad].id);
+      window.addEventListener("popstate", () => setErrors(result), { once: true });
+      goBackTo(bad);
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     const body = {
       event: eventPayload(),
       answers,
-      setup: { perspectives, speakers, ledPlayout, packageCode: pkg?.code ?? "" },
-      addons: selectedAddons.map((code) => ({ code, dayKeys: addonDays[code] })),
-      ledWall: ledWallBooked ? led : null,
+      setup: { perspectives, speakers, ledPlayout, packageCode: pkg?.code ?? "", ledWallSource: ledSource || "KEINE" },
+      addons: selectedAddons.map((code) => ({ code, dayKeys: booked[code] })),
+      ledWall: wallFromUs ? led : null,
     };
     try {
       const res = await fetch("/api/anfragen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Senden fehlgeschlagen");
+      sent.current = true;
+      sessionStorage.removeItem(DRAFT_KEY);
       router.push(`/buchen/danke?nr=${json.number}`);
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : "Senden fehlgeschlagen");
@@ -176,18 +276,31 @@ export default function BookingWizard({ data }: { data: MasterData }) {
     }
   }
 
-  const toggleAddon = (code: string) =>
-    setAddonDays((prev) => {
-      const n = { ...prev };
-      if (n[code]) delete n[code];
-      else n[code] = days.map((d) => d.key);
-      return n;
-    });
-  const toggleAddonDay = (code: string, key: string) =>
-    setAddonDays((prev) => {
-      const cur = prev[code] ?? [];
-      return { ...prev, [code]: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] };
-    });
+  /** Änderung an Add-ons übernehmen, außer sie sprengt die gewählte Kamerazahl. Dann Hinweis zeigen. */
+  function applyAddons(code: string, n: Record<string, string[]>) {
+    if (cameraCodes.has(code)) {
+      const b = budgetFor(n);
+      const blocked = b.over > 0 && b.total > cameras.total;
+      setCameraHint(blocked);
+      if (blocked) return;
+      setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => k !== "cameras")));
+    }
+    setAddonDays(n);
+  }
+  function toggleAddon(code: string) {
+    const n = { ...addonDays };
+    if (n[code]) delete n[code];
+    else n[code] = allDays;
+    applyAddons(code, n);
+  }
+  function toggleAddonDay(code: string, key: string) {
+    const cur = addonDays[code] ?? [];
+    applyAddons(code, { ...addonDays, [code]: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] });
+  }
+  function removeDay(key: string) {
+    setDays((p) => p.filter((x) => x.key !== key));
+    setAddonDays((p) => Object.fromEntries(Object.entries(p).map(([c, keys]) => [c, keys.filter((k) => k !== key)])));
+  }
 
   const setEv = (k: keyof typeof event) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setEvent((p) => ({ ...p, [k]: e.target.value }));
@@ -221,33 +334,44 @@ export default function BookingWizard({ data }: { data: MasterData }) {
                   );
   };
 
+  const ledSourceText = { VON_UNS: t.led_von_uns_text, KUNDE: t.led_vom_kunden_text, KEINE: t.led_keine_text, "": "" }[ledSource];
+  const needs = ledOnSiteNeeds({ count: Number(led.count) || 1, size: led.size, placements: led.placements, hasMount: led.hasMount }, t, data.ledSizes.find((x) => x.label === led.size));
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <ol className="mb-8 flex flex-wrap gap-2 text-sm">
         {steps.map((s, i) => (
           <li
-            key={s}
+            key={s.id}
             className={`rounded-full px-3 py-1 ${i === step ? "bg-amber-500 font-semibold text-black" : i < step ? "bg-neutral-700 text-neutral-200" : "bg-neutral-800 text-neutral-500"}`}
           >
-            {i + 1}. {s}
+            {i + 1}. {s.label}
           </li>
         ))}
       </ol>
 
-      {stepName === "Veranstaltung" && (
+      {restored && step === 0 && (
+        <p className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-700 bg-neutral-900 p-3 text-sm text-neutral-300">
+          Deine Angaben von vorhin sind noch da.
+          <button type="button" className="text-amber-400 hover:underline" onClick={restart}>Von vorne anfangen</button>
+        </p>
+      )}
+
+      {stepId === "VA" && (
         <section className="space-y-6">
-          <h2 className="text-2xl font-bold">Infos zur Veranstaltung</h2>
+          <h2 className="text-2xl font-bold">{t.va_titel}</h2>
+          <Intro text={t.va_einleitung} />
           <Grid>
-            <Field label="Veranstalter" error={errors.organizer}><input className="input" value={event.organizer} onChange={setEv("organizer")} /></Field>
-            <Field label="Ansprechpartner" error={errors.contactName}><input className="input" value={event.contactName} onChange={setEv("contactName")} /></Field>
-            <Field label="E-Mail" error={errors.contactEmail}><input className="input" type="email" value={event.contactEmail} onChange={setEv("contactEmail")} /></Field>
-            <Field label="Telefon (optional)"><input className="input" value={event.contactPhone} onChange={setEv("contactPhone")} /></Field>
-            <Field label="Name der VA" error={errors.eventName}><input className="input" value={event.eventName} onChange={setEv("eventName")} /></Field>
-            <div><span className="mb-1 block text-sm text-neutral-400">Ort / Adresse</span><AddressInput value={event.eventLocation} onChange={(v) => setEvent((p) => ({ ...p, eventLocation: v }))} />{errors.eventLocation && <p className="mt-1 text-sm text-red-400">{errors.eventLocation}</p>}</div>
+            <Field label={t.va_veranstalter} error={errors.organizer}><input className="input" value={event.organizer} onChange={setEv("organizer")} /></Field>
+            <Field label={t.va_ansprechpartner} error={errors.contactName}><input className="input" value={event.contactName} onChange={setEv("contactName")} /></Field>
+            <Field label={t.va_email} error={errors.contactEmail}><input className="input" type="email" value={event.contactEmail} onChange={setEv("contactEmail")} /></Field>
+            <Field label={t.va_telefon}><input className="input" value={event.contactPhone} onChange={setEv("contactPhone")} /></Field>
+            <Field label={t.va_name} error={errors.eventName}><input className="input" value={event.eventName} onChange={setEv("eventName")} /></Field>
+            <div><span className="mb-1 block text-sm text-neutral-400">{t.va_ort}</span><AddressInput value={event.eventLocation} onChange={(v) => setEvent((p) => ({ ...p, eventLocation: v }))} />{errors.eventLocation && <p className="mt-1 text-sm text-red-400">{errors.eventLocation}</p>}</div>
           </Grid>
 
           <div>
-            <h3 className="mb-2 font-semibold">VA-Tage und Uhrzeiten</h3>
+            <h3 className="mb-2 font-semibold">{t.va_tage}</h3>
             {errors.days && <p className="mb-2 text-sm text-red-400">{errors.days}</p>}
             <div className="space-y-3">
               {days.map((d, i) => (
@@ -263,7 +387,7 @@ export default function BookingWizard({ data }: { data: MasterData }) {
                   </Field>
                   <div className="flex items-end">
                     {days.length > 1 && (
-                      <button type="button" className="btn-ghost" onClick={() => setDays((p) => p.filter((x) => x.key !== d.key))}>Entfernen</button>
+                      <button type="button" className="btn-ghost" onClick={() => removeDay(d.key)}>Entfernen</button>
                     )}
                   </div>
                 </div>
@@ -272,13 +396,14 @@ export default function BookingWizard({ data }: { data: MasterData }) {
             <button type="button" className="btn-ghost mt-3" onClick={() => setDays((p) => [...p, newDay()])}>+ Tag hinzufügen</button>
           </div>
 
-          <Grid>
-            <Field label="Erwartete Zuschauer vor Ort"><input className="input" type="number" min={0} value={event.expectedVisitors} onChange={setEv("expectedVisitors")} /></Field>
-            <div><span className="mb-1 block text-sm text-neutral-400">Gefahrene Klassen</span><ClassPicker options={data.classes} value={classList} onChange={setClassList} />{errors.classes && <p className="mt-1 text-sm text-red-400">{errors.classes}</p>}</div>
-          </Grid>
+          <div>
+            <span className="mb-1 block text-sm text-neutral-400">{t.va_klassen}</span>
+            <ClassPicker options={data.classes} value={classList} onChange={setClassList} />
+            {errors.classes && <p className="mt-1 text-sm text-red-400">{errors.classes}</p>}
+          </div>
 
           <div>
-            <h3 className="mb-2 font-semibold">Wettkampfserien</h3>
+            <h3 className="mb-2 font-semibold">{t.va_serien}</h3>
             <div className="flex flex-wrap gap-2">
               {data.series.map((s) => (
                 <Chip key={s.code} color={s.color} active={seriesCodes.includes(s.code)} onClick={() => setSeriesCodes((p) => (p.includes(s.code) ? p.filter((c) => c !== s.code) : [...p, s.code]))}>
@@ -286,15 +411,8 @@ export default function BookingWizard({ data }: { data: MasterData }) {
                 </Chip>
               ))}
             </div>
-            <div className="mt-3"><Field label="Freie Klassen / sonstige Serie"><input className="input" value={event.otherSeries} onChange={setEv("otherSeries")} /></Field></div>
+            <div className="mt-3"><Field label={t.va_andere_serie}><input className="input" placeholder={t.va_andere_serie_beispiel} value={event.otherSeries} onChange={setEv("otherSeries")} /></Field></div>
           </div>
-
-          <Grid>
-            <Field label="Catering fürs Team"><textarea className="input" rows={2} placeholder="Wie ist das Catering geregelt?" value={event.catering} onChange={setEv("catering")} /></Field>
-            <Field label="Übernachtung"><textarea className="input" rows={2} placeholder="Wie ist die Übernachtung geregelt?" value={event.accommodation} onChange={setEv("accommodation")} /></Field>
-            <Field label="Internet vor Ort"><textarea className="input" rows={2} placeholder="Vorhanden? Art der Verbindung (Glasfaser, LTE/5G, Starlink …)" value={event.internet} onChange={setEv("internet")} /></Field>
-            <Field label="Sonstiges"><textarea className="input" rows={2} value={event.notes} onChange={setEv("notes")} /></Field>
-          </Grid>
 
           {data.questions.length > 0 && (
             <Grid>
@@ -332,22 +450,23 @@ export default function BookingWizard({ data }: { data: MasterData }) {
               })}
             </Grid>
           )}
+          <Field label={t.va_notizen}><textarea className="input" rows={3} placeholder={t.va_notizen_beispiel} value={event.notes} onChange={setEv("notes")} /></Field>
         </section>
       )}
 
-      {stepName === "Grundsetup" && (
+      {stepId === "SETUP" && (
         <section className="space-y-6">
-          <h2 className="text-2xl font-bold">Grundsetup</h2>
-          <p className="text-neutral-400">Aus deinen Angaben empfehlen wir ein Grundpaket. Du kannst auch ein anderes wählen.</p>
+          <h2 className="text-2xl font-bold">{t.setup_titel}</h2>
+          <Intro text={t.setup_einleitung} />
           <Grid>
-            <Field label="Wie viele Perspektiven?" error={errors.perspectives}><input className="input" type="number" min={1} value={perspectives} onChange={(e) => { setPerspectives(e.target.value); setPackageCode(null); }} /></Field>
-            <Field label="Wie viele Sprecher?" error={errors.speakers}><input className="input" type="number" min={0} value={speakers} onChange={(e) => { setSpeakers(e.target.value); setPackageCode(null); }} /></Field>
+            <Field label={t.setup_perspektiven} error={errors.perspectives}><input className="input" type="number" min={1} value={perspectives} onChange={(e) => { setPerspectives(e.target.value); setPackageCode(null); }} /></Field>
+            <Field label={t.setup_sprecher} error={errors.speakers}><input className="input" type="number" min={0} value={speakers} onChange={(e) => { setSpeakers(e.target.value); setPackageCode(null); }} /></Field>
           </Grid>
           <div className="rounded-lg bg-neutral-900 p-3 text-sm text-neutral-300">
             <div><span className="text-neutral-500">Klassen:</span> {classList.join(", ") || "–"}</div>
             <div><span className="text-neutral-500">Serie:</span> {[...data.series.filter((s) => seriesCodes.includes(s.code)).map((s) => s.name), event.otherSeries].filter(Boolean).join(", ") || "–"}</div>
           </div>
-          <RuleBanner rules={rules} note={data.texts.customOfferNote} />
+          <RuleBanner rules={rules} note={t.setup_eigenes_angebot} />
           <div>
             <h3 className="mb-2 font-semibold">Paket{rules.customOffer ? " (zur Orientierung, optional)" : ""}</h3>
             {errors.packageCode && <p className="mb-2 text-sm text-red-400">{errors.packageCode}</p>}
@@ -384,9 +503,41 @@ export default function BookingWizard({ data }: { data: MasterData }) {
       {stepGroup && (
         <section className="space-y-8">
           <div>
-            <h2 className="text-2xl font-bold">{stepGroup === "KAMERA" ? "Zusätzliche Kameraperspektiven" : stepGroup === "ADDON" ? "Add-ons" : "Sonstiges"}</h2>
-            <p className="text-neutral-400">Alles ist für einzelne VA-Tage buchbar. Was im Paket enthalten ist, ist markiert. Nichts gefunden? Einfach weiter.</p>
+            <h2 className="text-2xl font-bold">{stepGroup === "KAMERA" ? t.kamera_titel : stepGroup === "ADDON" ? t.addon_titel : t.sonst_titel}</h2>
+            <Intro text={stepGroup === "KAMERA" ? t.kamera_einleitung : stepGroup === "ADDON" ? t.addon_einleitung : t.sonst_einleitung} />
           </div>
+          {stepGroup === "KAMERA" && cameras.limit != null && (
+            <div className={`sticky top-2 z-20 rounded-xl border bg-neutral-900 p-4 shadow-lg ${cameraHint || cameras.over ? "border-amber-500" : "border-neutral-700"}`} role="status">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-semibold">{fill(t.kamera_zaehler, cameraVars)}</div>
+                  {t.kamera_zaehler_detail && <div className="text-sm text-neutral-400">{fill(t.kamera_zaehler_detail, cameraVars)}</div>}
+                </div>
+                {Math.max(cameras.limit, cameras.total) <= 16 && (
+                  <div className="flex flex-wrap gap-1.5" aria-hidden>
+                    {Array.from({ length: Math.max(cameras.limit, cameras.total) }, (_, i) => (
+                      <span key={i} className={`size-3.5 rounded-full border ${i >= cameras.limit! ? "border-red-500 bg-red-500" : i < cameras.included ? "border-emerald-500 bg-emerald-500" : i < cameras.total ? "border-amber-500 bg-amber-500" : "border-neutral-500"}`} />
+                    ))}
+                  </div>
+                )}
+              </div>
+              {errors.cameras && <p className="mt-2 text-sm text-red-400">{errors.cameras}</p>}
+              {(cameraHint || cameras.over > 0) && (
+                <div className="mt-3 border-t border-neutral-700 pt-3 text-sm text-amber-200">
+                  <p className="whitespace-pre-line">{cameraFullText}</p>
+                  <div className="mt-2">
+                    {packageFull ? (
+                      <button type="button" className="btn-ghost" onClick={() => goBackTo(1)}>Paket ändern</button>
+                    ) : (
+                      <button type="button" className="btn-ghost" onClick={() => { setPerspectives(String(Math.max(cameras.total, cameras.limit! + 1))); setCameraHint(false); setErrors({}); }}>
+                        Auf {Math.max(cameras.total, cameras.limit + 1)} Kameras erhöhen
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {data.addonCategories.filter((c) => c.group === stepGroup).map((cat) => (
             <div key={cat.code}>
               <h3 className="mb-3 font-semibold">{cat.name}</h3>
@@ -400,143 +551,141 @@ export default function BookingWizard({ data }: { data: MasterData }) {
         </section>
       )}
 
-      {stepName === "LED-Wand" && (
+      {stepId === "LED" && (
         <section className="space-y-8">
+          <h2 className="text-2xl font-bold">{t.led_titel}</h2>
           <div>
-            <h2 className="text-2xl font-bold">LED-Wand</h2>
-            <p className="text-neutral-400">Zwei kurze Fragen: Was soll auf der Wand laufen, und sollen wir die Wand mitbringen?</p>
-          </div>
-          <div>
-            <h3 className="mb-3 text-lg font-semibold">1. Was soll auf der LED-Wand laufen?</h3>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {data.ledPlayouts.map((o) => (
-                <button
-                  type="button"
-                  key={o.code}
-                  onClick={() => setLedPlayout(o.code)}
-                  className={`rounded-xl border p-4 text-left transition ${ledPlayout === o.code ? "border-amber-500 bg-amber-500/10" : "border-neutral-700 hover:border-neutral-500"}`}
-                >
-                  <div className="flex items-center gap-2 font-semibold">
-                    <span className={`inline-block size-4 rounded-full border-2 ${ledPlayout === o.code ? "border-amber-500 bg-amber-500" : "border-neutral-500"}`} />
-                    {o.name}
-                  </div>
-                  {o.description && <p className="mt-1 pl-6 text-sm text-neutral-400">{o.description}</p>}
-                </button>
-              ))}
+            <h3 className="mb-3 text-lg font-semibold">{t.led_frage_quelle}</h3>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {wallAddon && <Choice active={wallFromUs} disabled={!wallPossible} title={t.led_von_uns} sub={wallPossible ? wallAddon.priceHint : `nicht mit Paket ${pkg?.name}`} onClick={() => setLedSource("VON_UNS")} />}
+              <Choice active={ledSource === "KUNDE"} title={t.led_vom_kunden} onClick={() => setLedSource("KUNDE")} />
+              <Choice active={ledSource === "KEINE"} title={t.led_keine} onClick={() => setLedSource("KEINE")} />
             </div>
+            {errors.ledSource && !ledSource && <p className="mt-2 text-sm text-red-400">{errors.ledSource}</p>}
+            {ledSourceText && <p className="mt-3 whitespace-pre-line rounded-xl border border-neutral-700 bg-neutral-900 p-4 text-neutral-200">{ledSourceText}</p>}
           </div>
 
-          {wallAddon && playout?.addonCode && (
+          {hasWall && playoutOptions.length > 0 && (
             <div>
-              <h3 className="mb-3 text-lg font-semibold">2. Sollen wir die LED-Wand mitbringen?</h3>
-              <div className="mb-4 flex gap-3 rounded-xl border-2 border-amber-500 bg-amber-500/10 p-4">
-                <span className="text-2xl" aria-hidden>🚚</span>
-                <p className="text-amber-100"><strong className="block text-amber-300">Die LED-Wand kommt von uns</strong>{data.texts.ledNote}</p>
-              </div>
+              <h3 className="mb-3 text-lg font-semibold">{t.led_frage_inhalt}</h3>
               <div className="grid gap-3 sm:grid-cols-2">
-                <button type="button" onClick={() => setRentWall(true)} className={`rounded-xl border p-4 text-left ${ledWallBooked ? "border-amber-500 bg-amber-500/10" : "border-neutral-700 hover:border-neutral-500"}`}>
-                  <div className="font-semibold">Ja, bitte LED-Wand mieten</div>
-                  <p className="mt-1 text-sm text-neutral-400">{wallAddon.priceHint ?? "Preis je nach Größe"}</p>
-                </button>
-                <button type="button" onClick={() => setRentWall(false)} className={`rounded-xl border p-4 text-left ${!ledWallBooked ? "border-amber-500 bg-amber-500/10" : "border-neutral-700 hover:border-neutral-500"}`}>
-                  <div className="font-semibold">Nein, vor Ort gibt es schon eine Wand</div>
-                  <p className="mt-1 text-sm text-neutral-400">Wir bespielen die vorhandene Wand.</p>
-                </button>
+                {playoutOptions.map((o) => {
+                  const blocked = !!o.addonCode && excluded.has(o.addonCode);
+                  return <Choice key={o.code} active={playout?.code === o.code} disabled={blocked} title={o.name} sub={blocked ? `nicht mit Paket ${pkg?.name}` : o.description} onClick={() => setLedPlayout(o.code)} />;
+                })}
               </div>
+              {errors.ledPlayout && !playout && <p className="mt-2 text-sm text-red-400">{errors.ledPlayout}</p>}
             </div>
           )}
 
-          {ledWallBooked && (
+          {wallFromUs && (
             <div className="space-y-6 rounded-xl border border-neutral-700 p-4">
-              <h3 className="text-lg font-semibold">3. Details zur gemieteten Wand</h3>
+              <h3 className="text-lg font-semibold">{t.led_details}</h3>
               <div>
-                <span className="mb-1 block text-sm text-neutral-400">An welchen Tagen?</span>
+                <span className="mb-1 block text-sm text-neutral-400">{t.led_tage}</span>
                 <div className="flex flex-wrap gap-2">
                   {days.map((d) => (
-                    <Chip key={d.key} small active={addonDays[wallAddon!.code]?.includes(d.key)} onClick={() => toggleAddonDay(wallAddon!.code, d.key)}>{fmtDate(d.date)}</Chip>
+                    <Chip key={d.key} small active={wallDays.includes(d.key)} onClick={() => setWallDays(wallDays.includes(d.key) ? wallDays.filter((k) => k !== d.key) : [...wallDays, d.key])}>{fmtDate(d.date)}</Chip>
                   ))}
                 </div>
+                {errors.wallDays && <p className="mt-2 text-sm text-red-400">{errors.wallDays}</p>}
               </div>
-          <Grid>
-            <Field label="Wie viele Wände?" error={errors["led.count"]}><input className="input" type="number" min={1} value={led.count} onChange={(e) => setLed((p) => ({ ...p, count: e.target.value }))} /></Field>
-            <Field label="Größe" error={errors["led.size"]}>
-              <select className="input" value={led.size} onChange={(e) => setLed((p) => ({ ...p, size: e.target.value }))}>
-                <option value="">Bitte wählen</option>
-                {data.ledSizes.map((s) => <option key={s}>{s}</option>)}
-              </select>
-            </Field>
-          </Grid>
-          <div>
-            <h3 className="mb-2 font-semibold">Wo soll die Wand stehen?</h3>
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(LED_PLACEMENTS) as LedPlacement[]).map((k) => (
-                <Chip key={k} active={led.placements.includes(k)} onClick={() => setLed((p) => ({ ...p, placements: p.placements.includes(k) ? p.placements.filter((x) => x !== k) : [...p.placements, k] }))}>
-                  {LED_PLACEMENTS[k]}
-                </Chip>
-              ))}
-            </div>
-            {errors["led.placements"] && <p className="mt-2 text-sm text-red-400">{errors["led.placements"]}</p>}
-          </div>
-          <div>
-            <h3 className="mb-2 font-semibold">Gibt es vor Ort eine Vorrichtung zum Aufständern?</h3>
-            <div className="flex gap-2">
-              <Chip active={led.hasMount} onClick={() => setLed((p) => ({ ...p, hasMount: true }))}>Ja</Chip>
-              <Chip active={!led.hasMount} onClick={() => setLed((p) => ({ ...p, hasMount: false }))}>Nein</Chip>
-            </div>
-            {led.hasMount && <div className="mt-3"><Field label="Welche Vorrichtung?"><input className="input" value={led.mountInfo} onChange={(e) => setLed((p) => ({ ...p, mountInfo: e.target.value }))} /></Field></div>}
-          </div>
-          {led.size && led.placements.length > 0 && (
-            <div className="rounded-xl border border-sky-700 bg-sky-950/40 p-4">
-              <h3 className="mb-2 font-semibold text-sky-300">Das wird vor Ort benötigt</h3>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-sky-100">
-                {ledOnSiteNeeds({ count: Number(led.count) || 1, size: led.size, placements: led.placements, hasMount: led.hasMount }).map((n) => <li key={n}>{n}</li>)}
-              </ul>
-            </div>
-          )}
+              <Grid>
+                <Field label={t.led_anzahl} error={errors["led.count"]}><input className="input" type="number" min={1} value={led.count} onChange={(e) => setLed((p) => ({ ...p, count: e.target.value }))} /></Field>
+                <Field label={t.led_groesse} error={errors["led.size"]}>
+                  <select className="input" value={led.size} onChange={(e) => setLed((p) => ({ ...p, size: e.target.value }))}>
+                    <option value="">Bitte wählen</option>
+                    {data.ledSizes.map((x) => <option key={x.label}>{x.label}</option>)}
+                  </select>
+                </Field>
+              </Grid>
+              <div>
+                <h3 className="mb-2 font-semibold">{t.led_platz}</h3>
+                <div className="flex flex-wrap gap-2">
+                  {(Object.keys(LED_PLACEMENTS) as LedPlacement[]).map((k) => (
+                    <Chip key={k} active={led.placements.includes(k)} onClick={() => setLed((p) => ({ ...p, placements: p.placements.includes(k) ? p.placements.filter((x) => x !== k) : [...p.placements, k] }))}>
+                      {LED_PLACEMENTS[k]}
+                    </Chip>
+                  ))}
+                </div>
+                {errors["led.placements"] && <p className="mt-2 text-sm text-red-400">{errors["led.placements"]}</p>}
+              </div>
+              <div>
+                <h3 className="mb-2 font-semibold">{t.led_staenderwerk}</h3>
+                <div className="flex gap-2">
+                  <Chip active={led.hasMount} onClick={() => setLed((p) => ({ ...p, hasMount: true }))}>Ja</Chip>
+                  <Chip active={!led.hasMount} onClick={() => setLed((p) => ({ ...p, hasMount: false, termsAccepted: false }))}>Nein</Chip>
+                </div>
+                {led.hasMount && (
+                  <div className="mt-3 space-y-3">
+                    <Field label={t.led_staenderwerk_welches}><input className="input" value={led.mountInfo} onChange={(e) => setLed((p) => ({ ...p, mountInfo: e.target.value }))} /></Field>
+                    <div className="rounded-xl border border-amber-600 bg-amber-950/30 p-4 text-sm text-amber-100">
+                      <h4 className="mb-1 font-semibold text-amber-300">{t.led_haftung_titel}</h4>
+                      <p className="whitespace-pre-line">{t.led_haftung}</p>
+                      <label className="mt-3 flex cursor-pointer items-start gap-3 font-medium">
+                        <input type="checkbox" className="mt-0.5 size-4 accent-amber-500" checked={led.termsAccepted} onChange={(e) => setLed((p) => ({ ...p, termsAccepted: e.target.checked }))} />
+                        {t.led_haftung_ok}
+                      </label>
+                      {errors["led.termsAccepted"] && !led.termsAccepted && <p className="mt-2 text-red-400">{errors["led.termsAccepted"]}</p>}
+                    </div>
+                  </div>
+                )}
+              </div>
+              {led.size && needs.length > 0 && (
+                <div className="rounded-xl border border-sky-700 bg-sky-950/40 p-4">
+                  <h3 className="mb-2 font-semibold text-sky-300">{t.led_bedarf_titel}</h3>
+                  <ul className="list-disc space-y-1 pl-5 text-sm text-sky-100">{needs.map((n) => <li key={n}>{n}</li>)}</ul>
+                </div>
+              )}
             </div>
           )}
 
-          {ledExtras.length > 0 && (
+          {hasWall && ledExtras.length > 0 && (
             <div>
-              <h3 className="mb-3 text-lg font-semibold">Weitere LED-Optionen</h3>
+              <h3 className="mb-3 text-lg font-semibold">{t.led_weitere}</h3>
               <div className="space-y-2">{ledExtras.map((a) => renderAddon(a))}</div>
             </div>
           )}
         </section>
       )}
 
-      {stepName === "Zusammenfassung" && (
+      {stepId === "ENDE" && (
         <section className="space-y-6">
-          <h2 className="text-2xl font-bold">Zusammenfassung</h2>
-          <RuleBanner rules={rules} note={data.texts.customOfferNote} />
+          <h2 className="text-2xl font-bold">{t.ende_titel}</h2>
+          <Intro text={t.ende_einleitung} />
+          <RuleBanner rules={rules} note={t.setup_eigenes_angebot} />
           <Summary title="Veranstaltung">
             <Row k="VA" v={`${event.eventName}, ${event.eventLocation}`} />
             <Row k="Veranstalter" v={`${event.organizer} (${event.contactName}, ${event.contactEmail})`} />
             <Row k="Tage" v={days.map((d) => `${fmtDate(d.date)} ${d.startTime}–${d.endTime}`).join(" · ")} />
-            <Row k="Zuschauer" v={event.expectedVisitors || "–"} />
             <Row k="Klassen" v={classList.join(", ")} />
             <Row k="Serien" v={[...data.series.filter((s) => seriesCodes.includes(s.code)).map((s) => s.name), event.otherSeries].filter(Boolean).join(", ") || "–"} />
             {data.questions.filter((q) => answers[q.id]).map((q) => (
               <Row key={q.id} k={q.label} v={q.type === "YESNO" ? (answers[q.id] === "ja" ? "Ja" : "Nein") : answers[q.id]} />
             ))}
+            {event.notes && <Row k="Nachricht" v={event.notes} />}
           </Summary>
           <Summary title="Grundsetup">
             <Row k="Paket" v={pkg ? `${pkg.name} (${pkg.priceCategory})` : "Individuelles Angebot"} />
             <Row k="Perspektiven / Sprecher" v={`${perspectives} / ${speakers}`} />
-            <Row k="LED-Bespielung" v={playout?.name ?? "–"} />
-            <Row k="LED-Wand von uns" v={ledWallBooked ? "Ja, wird geliefert und vermietet" : "Nein"} />
           </Summary>
           <Summary title="Add-ons">
             {selectedAddons.length === 0 && <p className="text-neutral-400">Keine</p>}
             {selectedAddons.map((c) => (
-              <Row key={c} k={allAddons.find((a) => a.code === c)?.name ?? c} v={days.filter((d) => addonDays[c]?.includes(d.key)).map((d) => fmtDate(d.date)).join(", ")} />
+              <Row key={c} k={allAddons.find((a) => a.code === c)?.name ?? c} v={days.filter((d) => booked[c]?.includes(d.key)).map((d) => fmtDate(d.date)).join(", ")} />
             ))}
           </Summary>
-          {ledWallBooked && (
+          {hasLedStep && (
             <Summary title="LED-Wand">
-              <Row k="Anzahl / Größe" v={`${led.count} × ${led.size}`} />
-              <Row k="Platzierung" v={led.placements.map((p) => LED_PLACEMENTS[p]).join(", ")} />
-              <Row k="Vorrichtung" v={led.hasMount ? led.mountInfo || "Ja" : "Nein"} />
+              <Row k="Wand" v={{ VON_UNS: t.ende_led_von_uns, KUNDE: t.ende_led_vom_kunden, KEINE: t.ende_led_keine, "": "–" }[ledSource]} />
+              {playout && <Row k="Inhalt" v={playout.name} />}
+              {wallFromUs && (
+                <>
+                  <Row k="Anzahl / Größe" v={`${led.count} × ${led.size}`} />
+                  <Row k="Platzierung" v={led.placements.map((p) => LED_PLACEMENTS[p]).join(", ")} />
+                  <Row k="Eigenes Ständerwerk" v={led.hasMount ? `${led.mountInfo || "Ja"} (Hinweis bestätigt)` : "Nein"} />
+                </>
+              )}
             </Summary>
           )}
           {submitError && <p className="text-red-400">{submitError}</p>}
@@ -544,9 +693,9 @@ export default function BookingWizard({ data }: { data: MasterData }) {
       )}
 
       <div className="mt-10 flex justify-between">
-        <button type="button" className="btn-ghost" onClick={back} disabled={step === 0}>Zurück</button>
-        {stepName === "Zusammenfassung" ? (
-          <button type="button" className="btn-primary" onClick={submit} disabled={submitting}>{submitting ? "Wird gesendet …" : "Anfrage senden"}</button>
+        <button type="button" className="btn-ghost" onClick={() => goBackTo(step - 1)} disabled={step === 0}>Zurück</button>
+        {stepId === "ENDE" ? (
+          <button type="button" className="btn-primary" onClick={submit} disabled={submitting}>{submitting ? "Wird gesendet …" : t.ende_senden}</button>
         ) : (
           <button type="button" className="btn-primary" onClick={next}>Weiter</button>
         )}
@@ -572,7 +721,7 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 }
 
 function Chip({ active, onClick, children, small, color }: { active?: boolean; onClick: () => void; children: React.ReactNode; small?: boolean; color?: string }) {
-  const glow = active && color ? { backgroundColor: color, borderColor: color, color: "#fff", boxShadow: `0 0 18px ${color}99` } : undefined;
+  const glow = active && color ? { backgroundColor: color, borderColor: color, color: textOn(color), boxShadow: `0 0 18px ${color}99` } : undefined;
   return (
     <button
       type="button"
@@ -581,6 +730,28 @@ function Chip({ active, onClick, children, small, color }: { active?: boolean; o
       className={`rounded-full border ${small ? "px-3 py-1 text-xs" : "px-4 py-2 text-sm"} transition ${active ? "border-amber-500 bg-amber-500 font-semibold text-black" : "border-neutral-600 text-neutral-300 hover:border-neutral-400"}`}
     >
       {children}
+    </button>
+  );
+}
+
+function Intro({ text }: { text: string }) {
+  return text ? <p className="whitespace-pre-line text-neutral-400">{text}</p> : null;
+}
+
+function Choice({ active, disabled, title, sub, onClick }: { active: boolean; disabled?: boolean; title: string; sub?: string | null; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={active}
+      onClick={onClick}
+      className={`rounded-xl border p-4 text-left transition ${disabled ? "cursor-not-allowed border-neutral-800 opacity-40" : active ? "border-amber-500 bg-amber-500/10" : "border-neutral-700 hover:border-neutral-500"}`}
+    >
+      <span className="flex items-center gap-2 font-semibold">
+        <span className={`inline-block size-4 shrink-0 rounded-full border-2 ${active ? "border-amber-500 bg-amber-500" : "border-neutral-500"}`} />
+        {title}
+      </span>
+      {sub && <span className="mt-1 block pl-6 text-sm text-neutral-400">{sub}</span>}
     </button>
   );
 }

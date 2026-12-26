@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { gate } from "@/lib/gate";
 import { requireBackoffice } from "@/lib/auth";
 import { travelInfo } from "@/lib/logistics";
+import { driverBlock, jobDrivers } from "@/lib/drivers";
 import { getSettings } from "@/lib/settings";
 import { sendPush } from "@/lib/push";
 
@@ -15,7 +16,7 @@ const num = (f: FormData, k: string) => { const v = parseFloat(str(f, k).replace
 export async function saveVehicle(f: FormData) {
   await gate("material", "vehicle.saveVehicle", "Fahrzeug speichern", f);
   const id = str(f, "id");
-  const data = { name: str(f, "name"), plate: str(f, "plate") || null, payloadKg: num(f, "payloadKg"), volumeM3: num(f, "volumeM3"), notes: str(f, "notes") || null, active: id ? f.get("active") === "on" : true };
+  const data = { name: str(f, "name"), plate: str(f, "plate") || null, payloadKg: num(f, "payloadKg"), volumeM3: num(f, "volumeM3"), licenseId: str(f, "licenseId") || null, notes: str(f, "notes") || null, active: id ? f.get("active") === "on" : true };
   if (!data.name) return;
   if (id) await prisma.vehicle.update({ where: { id }, data });
   else await prisma.vehicle.create({ data });
@@ -33,6 +34,11 @@ export async function assignVehicle(f: FormData) {
   const vehicleId = str(f, "vehicleId");
   if (!vehicleId) return;
   const driverId = str(f, "driverId") || null;
+  if (driverId) {
+    const [vehicle, drivers] = await Promise.all([prisma.vehicle.findUnique({ where: { id: vehicleId }, include: { license: true } }), jobDrivers(bookingId)]);
+    const d = drivers.find((x) => x.id === driverId);
+    if (!d || driverBlock(d, vehicle?.license?.name)) return; // steht im Formular schon als „nicht möglich“
+  }
   await prisma.jobVehicle.upsert({ where: { bookingId_vehicleId: { bookingId, vehicleId } }, create: { bookingId, vehicleId, driverId, note: str(f, "note") || null }, update: { driverId, note: str(f, "note") || null } });
   revalidatePath(`/backoffice/anfragen/${bookingId}`);
 }

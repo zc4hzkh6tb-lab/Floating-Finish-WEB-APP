@@ -37,9 +37,9 @@ const addons: [string, string, string, boolean][] = [
 
 // PLATZHALTER – die echten Pakete besprechen wir noch
 const packages = [
-  { code: "BASIS", name: "Basis", description: "Platzhalter: kleiner Stream mit wenigen Perspektiven", priceCategory: "€", maxPerspectives: 2, maxSpeakers: 1, included: [] as string[] },
-  { code: "STANDARD", name: "Standard", description: "Platzhalter: typische VA mit mehreren Perspektiven", priceCategory: "€€", maxPerspectives: 4, maxSpeakers: 2, included: ["PTZ_START"] },
-  { code: "PREMIUM", name: "Premium", description: "Platzhalter: große VA, volle Abdeckung", priceCategory: "€€€", maxPerspectives: null, maxSpeakers: null, included: ["PTZ_START", "PTZ_ERDWALL", "CAM_MOBILE_DRONE"] },
+  { code: "BASIS", name: "Basis", description: "Platzhalter: kleiner Stream mit wenigen Perspektiven", priceCategory: "€", maxPerspectives: 2, maxSpeakers: 1, includedCameras: 2, included: [] as string[] },
+  { code: "STANDARD", name: "Standard", description: "Platzhalter: typische VA mit mehreren Perspektiven", priceCategory: "€€", maxPerspectives: 4, maxSpeakers: 2, includedCameras: 3, included: ["PTZ_START"] },
+  { code: "PREMIUM", name: "Premium", description: "Platzhalter: große VA, volle Abdeckung", priceCategory: "€€€", maxPerspectives: null, maxSpeakers: null, includedCameras: 4, included: ["PTZ_START", "PTZ_ERDWALL", "CAM_MOBILE_DRONE"] },
 ];
 
 // BEISPIELE – im Backoffice unter Stammdaten anpassbar
@@ -475,6 +475,16 @@ async function seedV3() {
     await prisma.vehicle.createMany({ data: [
       { name: "Sprinter 1 (Beispiel)", plate: "XX-FF 101", payloadKg: 1100, volumeM3: 10.5, sortOrder: 1 },
       { name: "Anhänger Regie (Beispiel)", plate: "XX-FF 201", payloadKg: 1300, volumeM3: 9, sortOrder: 2 },
+    ] });
+  });
+  await once("seed_v15_kalendergruppen", async () => {
+    if (await prisma.calendarGroup.count()) return;
+    await prisma.calendarGroup.createMany({ data: [
+      { name: "Team", color: "#3b82f6", teamCanAdd: true, sortOrder: 1 },
+      { name: "Büro", color: "#a855f7", sortOrder: 2 },
+      { name: "Fremde Veranstaltungen Deutschland", color: "#ef4444", external: true, sortOrder: 3 },
+      { name: "Fremde Veranstaltungen Niederlande", color: "#f97316", external: true, sortOrder: 4 },
+      { name: "Fremde Veranstaltungen Europa", color: "#14b8a6", external: true, sortOrder: 5 },
     ] });
   });
 }

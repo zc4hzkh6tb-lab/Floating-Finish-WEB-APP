@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { textOn } from "@/lib/color";
 import { AddressInput } from "../inputs";
 
 export default function QuickForm({ series }: { series: { code: string; name: string; color: string }[] }) {
@@ -46,8 +47,8 @@ export default function QuickForm({ series }: { series: { code: string; name: st
             const on = codes.includes(s.code);
             return (
               <button type="button" key={s.code} onClick={() => setCodes((p) => (on ? p.filter((c) => c !== s.code) : [...p, s.code]))}
-                style={on ? { backgroundColor: s.color, borderColor: s.color, boxShadow: `0 0 18px ${s.color}99` } : undefined}
-                className={`rounded-full border px-4 py-2 text-sm ${on ? "font-semibold text-white" : "border-neutral-600 text-neutral-300"}`}>{s.name}</button>
+                style={on ? { backgroundColor: s.color, borderColor: s.color, color: textOn(s.color), boxShadow: `0 0 18px ${s.color}99` } : undefined}
+                className={`rounded-full border px-4 py-2 text-sm ${on ? "font-semibold" : "border-neutral-600 text-neutral-300"}`}>{s.name}</button>
             );
           })}
         </div>

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { gate } from "@/lib/gate";
 import { requireBackoffice } from "@/lib/auth";
 import { RUNDOWN_KINDS } from "@/lib/show";
+import { removeCustomerFile } from "@/lib/uploads";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string) => { const v = parseInt(str(f, k), 10); return Number.isFinite(v) ? v : null; };
@@ -92,17 +93,8 @@ export async function disablePortal(f: FormData) {
 }
 export async function deleteCustomerFile(f: FormData) {
   await gate("jobs", "show.deleteCustomerFile", "Kundendatei löschen", f);
-  await prisma.customerFile.delete({ where: { id: str(f, "fileId") } });
+  await removeCustomerFile(str(f, "fileId"));
   page(str(f, "id"));
-}
-export async function uploadFileBackoffice(f: FormData) {
-  await gate("jobs", "show.uploadFileBackoffice", "Datei hochladen", f);
-  const u = await requireBackoffice();
-  const id = str(f, "id");
-  const file = f.get("file");
-  if (!(file instanceof File) || !file.size || file.size > 4 * 1024 * 1024) return;
-  await prisma.customerFile.create({ data: { bookingId: id, name: file.name.slice(0, 200), mime: file.type || "application/octet-stream", size: file.size, data: Buffer.from(await file.arrayBuffer()), uploadedBy: u.name } });
-  page(id);
 }
 
 /** Job fürs nächste Jahr kopieren: Eckdaten, Tage (+1 Jahr, gleicher Wochentag), Add-ons, Positionen, Zeiten, Sendeablauf. Ohne Personal, Angebote, Rechnungen. */
@@ -120,7 +112,7 @@ export async function copyJobNextYear(f: FormData) {
       status: "ANFRAGE", source: "INTERN", organizer: b.organizer, contactName: b.contactName, contactEmail: b.contactEmail, contactPhone: b.contactPhone,
       eventName: b.eventName.replace(/\b(20\d\d)\b/, (y) => String(Number(y) + 1)), eventLocation: b.eventLocation, expectedVisitors: b.expectedVisitors,
       classes: b.classes, otherSeries: b.otherSeries, catering: b.catering, accommodation: b.accommodation, internet: b.internet, notes: b.notes,
-      perspectives: b.perspectives, speakers: b.speakers, ledPlayout: b.ledPlayout, packageId: b.packageId, internalNotes: b.internalNotes,
+      perspectives: b.perspectives, speakers: b.speakers, ledPlayout: b.ledPlayout, ledWallSource: b.ledWallSource, packageId: b.packageId, internalNotes: b.internalNotes,
       organizerId: b.organizerId, locationId: b.locationId, ownerId: b.ownerId, teamId: b.teamId, copiedFromId: b.id,
       series: { create: b.series.map((s) => ({ seriesId: s.seriesId })) },
       ...(b.ledWall ? { ledWall: { create: { count: b.ledWall.count, size: b.ledWall.size, placements: b.ledWall.placements, hasMount: b.ledWall.hasMount, mountInfo: b.ledWall.mountInfo } } } : {}),

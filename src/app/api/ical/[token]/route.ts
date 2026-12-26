@@ -1,57 +1,48 @@
 import { prisma } from "@/lib/db";
+import { loadCalendar, todayDe } from "@/lib/calendar";
+import { CAL_VIEWS, SERIES_KEY, type CalView } from "@/lib/calendarShared";
+import { buildIcs, type IcsEvent } from "@/lib/ics";
 
 export const dynamic = "force-dynamic";
 
-const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
-const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-const local = (date: Date, hhmm: string) => `${date.toISOString().slice(0, 10).replace(/-/g, "")}T${hhmm.replace(":", "")}00`;
+const NAMES: Record<CalView, string> = { jobs: "Einsätze", meine: "Meine Termine", alle: "Alle Termine" };
 
-const VTIMEZONE = [
-  "BEGIN:VTIMEZONE", "TZID:Europe/Berlin",
-  "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
-  "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
-  "END:VTIMEZONE",
-];
-
-export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
+/** Kalender-Abo. Ohne Angabe nur die eigenen Einsätze; ?umfang=meine|alle erweitert, ?gruppe=<id> liefert eine einzelne Gruppe. */
+export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const user = await prisma.user.findUnique({ where: { icalToken: token } });
   if (!user || !user.active) return new Response("Nicht gefunden", { status: 404 });
-  const days = await prisma.staffRequestDay.findMany({
-    where: { staffRequest: { userId: user.id, status: "ZUGESAGT" } },
-    include: { day: true, staffRequest: { include: { booking: true } } },
-  });
-  const now = stamp(new Date());
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Floating Finish//Team-App//DE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${esc(`Einsätze ${user.name}`)}`, "X-WR-TIMEZONE:Europe/Berlin", ...VTIMEZONE];
-  for (const d of days) {
-    const b = d.staffRequest.booking;
-    lines.push(
-      "BEGIN:VEVENT",
-      `UID:${d.staffRequestId}-${d.dayId}@floating-finish`,
-      `DTSTAMP:${now}`,
-      `DTSTART;TZID=Europe/Berlin:${local(d.day.date, d.day.startTime)}`,
-      `DTEND;TZID=Europe/Berlin:${local(d.day.date, d.day.endTime)}`,
-      `SUMMARY:${esc(`${b.eventName} – ${d.staffRequest.task}`)}`,
-      `LOCATION:${esc(b.eventLocation)}`,
-      `DESCRIPTION:${esc(`Aufgabe: ${d.staffRequest.task}`)}`,
-      "END:VEVENT",
-    );
+
+  const q = new URL(req.url).searchParams;
+  const gruppe = q.get("gruppe") || undefined;
+  const group = gruppe && gruppe !== SERIES_KEY ? await prisma.calendarGroup.findFirst({ where: { id: gruppe, active: true } }) : null;
+  if (gruppe && gruppe !== SERIES_KEY && !group) return new Response("Nicht gefunden", { status: 404 });
+  const view: CalView = gruppe ? "alle" : CAL_VIEWS.find(([k]) => k === q.get("umfang"))?.[0] ?? "jobs";
+
+  const today = todayDe();
+  const at = (years: number) => new Date(Date.UTC(today.getUTCFullYear() + years, today.getUTCMonth(), today.getUTCDate()));
+  const items = await loadCalendar(user, { from: at(-1), to: at(3), view, group: gruppe });
+  const events: IcsEvent[] = [];
+  for (const i of items) {
+    // Offene Personalanfragen nur in den erweiterten Abos, dort als „angefragt“
+    if (view === "jobs" && i.tentative) continue;
+    const mine = i.kind === "job" && i.own;
+    events.push({
+      uid: i.timeId ? `time-${i.timeId}` : mine ? `${i.staffRequestId}-${i.dayId}` : i.key,
+      title: mine ? `${i.tentative ? "Angefragt: " : view === "alle" ? "★ " : ""}${i.title} – ${i.sub?.split(" · angefragt")[0]}` : i.title,
+      date: i.date,
+      endDate: i.endDate,
+      startTime: i.startTime,
+      endTime: i.endTime,
+      place: i.place,
+      description: [i.sub, i.notes].filter(Boolean).join("\n"),
+      category: i.category,
+      tentative: i.tentative,
+      free: i.external || (i.kind === "job" && !i.own),
+    });
+    if (mine && i.dayId)
+      for (const t of i.times ?? []) events.push({ uid: `time-${t.id}`, title: `${t.label} – ${i.title}`, date: i.date, startTime: t.time, endTime: t.endTime, place: i.place, description: t.note, category: i.category });
   }
-  const times = await prisma.bookingTime.findMany({ where: { booking: { staff: { some: { userId: user.id, status: "ZUGESAGT" } } } }, include: { booking: true } });
-  const plus = (hhmm: string, min: number) => { const [h, m] = hhmm.split(":").map(Number); const t = Math.min(h * 60 + m + min, 23 * 60 + 59); return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
-  for (const t of times) {
-    lines.push(
-      "BEGIN:VEVENT",
-      `UID:time-${t.id}@floating-finish`,
-      `DTSTAMP:${now}`,
-      `DTSTART;TZID=Europe/Berlin:${local(t.date, t.time)}`,
-      `DTEND;TZID=Europe/Berlin:${local(t.date, t.endTime ?? plus(t.time, 30))}`,
-      `SUMMARY:${esc(`${t.label} – ${t.booking.eventName}`)}`,
-      `LOCATION:${esc(t.booking.eventLocation)}`,
-      `DESCRIPTION:${esc(t.note ?? "")}`,
-      "END:VEVENT",
-    );
-  }
-  lines.push("END:VCALENDAR");
-  return new Response(lines.join("\r\n"), { headers: { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store" } });
+  const name = group ? group.name : gruppe ? "Serientermine" : `${NAMES[view]} ${user.name}`;
+  return new Response(buildIcs(name, events, group?.color), { headers: { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store" } });
 }

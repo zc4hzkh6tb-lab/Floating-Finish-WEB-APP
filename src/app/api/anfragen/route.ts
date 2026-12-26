@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { bookingSchema, evaluateRules } from "@/lib/booking";
+import { bookingSchema, cameraBudget, evaluateRules } from "@/lib/booking";
 import { loadMasterData } from "@/lib/masterdata";
 
 export async function POST(req: Request) {
@@ -39,7 +39,13 @@ export async function POST(req: Request) {
     if (a.dayKeys.some((k) => !dayKeys.has(k))) return NextResponse.json({ error: "Ungültiger Tag bei Add-on" }, { status: 400 });
   }
   const wantsLedWall = chosen.some((a) => addonRows.find((r) => r.code === a.code)?.isLedWall);
-  if (wantsLedWall && !ledWall) return NextResponse.json({ error: "Angaben zur LED-Wand fehlen" }, { status: 400 });
+  const wallIncluded = md.addonCategories.some((c) => c.addons.some((a) => a.isLedWall && included.has(a.code)));
+  const fromUs = setup.ledWallSource === "VON_UNS";
+  if (wantsLedWall ? !fromUs : fromUs && !wallIncluded) return NextResponse.json({ error: "Angaben zur LED-Wand passen nicht zusammen" }, { status: 400 });
+  const cameraCodes = new Set(md.addonCategories.filter((c) => c.group === "KAMERA").flatMap((c) => c.addons.map((a) => a.code)));
+  const cams = cameraBudget(md.packages.find((p) => p.code === pkg?.code), setup.perspectives, cameraCodes, chosen);
+  if (cams.over) return NextResponse.json({ error: `Zu viele Kameras: ${cams.total} gewählt, ${cams.limit} möglich` }, { status: 400 });
+  if (fromUs && !ledWall) return NextResponse.json({ error: "Angaben zur LED-Wand fehlen" }, { status: 400 });
 
   const booking = await prisma.$transaction(async (tx) => {
     const b = await tx.bookingRequest.create({
@@ -61,6 +67,7 @@ export async function POST(req: Request) {
         perspectives: setup.perspectives,
         speakers: setup.speakers,
         ledPlayout: setup.ledPlayout || null,
+        ledWallSource: setup.ledWallSource,
         packageId: pkg?.id ?? null,
         customOffer: rules.customOffer,
         ruleHints: rules.messages,
@@ -80,9 +87,9 @@ export async function POST(req: Request) {
         data: { bookingId: b.id, addonId: addon.id, days: { create: a.dayKeys.map((k) => ({ dayId: dayIds.get(k)! })) } },
       });
     }
-    if (wantsLedWall && ledWall) {
+    if (fromUs && ledWall) {
       await tx.ledWallRequest.create({
-        data: { bookingId: b.id, count: ledWall.count, size: ledWall.size, placements: ledWall.placements, hasMount: ledWall.hasMount, mountInfo: ledWall.mountInfo || null },
+        data: { bookingId: b.id, count: ledWall.count, size: ledWall.size, placements: ledWall.placements, hasMount: ledWall.hasMount, mountInfo: (ledWall.hasMount && ledWall.mountInfo) || null, mountTerms: ledWall.hasMount ? md.texts.led_haftung : null },
       });
     }
     await tx.bookingEvent.create({ data: { bookingId: b.id, actor: "Kunde", text: "Anfrage über die Buchungsseite eingegangen" + (rules.customOffer ? " (laut Regel: eigenes Angebot nötig)" : "") } });

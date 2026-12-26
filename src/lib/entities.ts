@@ -187,7 +187,7 @@ export const ENTITIES: Entity[] = [
     title: "Plan-Symbole",
     singular: "Symbol",
     intro:
-      "Symbole für den Plan-Editor. Symbole mit gleichem Kürzel werden gemeinsam durchnummeriert: Alle Kameras mit „K“ ergeben K1, K2, K3 … egal ob bemannt, fest oder PTZ. „Linie“ zeichnet Kabelwege, jede Kabelart mit eigener Farbe und Linienart. Welche Symbole ein Team im Editor sieht, legst du unter Plan-Vorlagen → Symbol-Sets fest.",
+      "Symbole für den Plan-Editor. Symbole mit gleichem Kürzel werden gemeinsam durchnummeriert: Alle Kameras mit „K“ ergeben K1, K2, K3 … egal ob bemannt, fest oder PTZ. „Linie“ zeichnet Kabelwege, jede Kabelart mit eigener Farbe und Linienart. Welche Symbole ein Team im Editor sieht, legst du unter Einstellungen → Symbol-Sets fest.",
     titleField: "name",
     orderBy: [{ sortOrder: "asc" }],
     hasActive: true,
@@ -211,6 +211,24 @@ export const ENTITIES: Entity[] = [
     orderBy: [{ favorite: "desc" }, { sortOrder: "asc" }],
     hasActive: true,
     fields: [nameF, sort, { name: "favorite", label: "★ Favorit", type: "bool" }, { name: "positionId", label: "Persönlich für Position", type: "relation", relation: "position", help: "jeder mit dieser Position bekommt sie automatisch in seinen Jobs" }, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
+  },
+  {
+    key: "kalendergruppen",
+    model: "calendarGroup",
+    title: "Kalendergruppen",
+    singular: "Kalendergruppe",
+    intro: "Gruppen für gemeinsame Termine, jede mit eigener Farbe. Termine einer inaktiven Gruppe werden nirgends angezeigt. Eine Gruppe mit Terminen wird beim Löschen nur inaktiv gesetzt.",
+    titleField: "name",
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    hasActive: true,
+    compact: true,
+    fields: [
+      nameF,
+      { name: "color", label: "Farbe", type: "color" },
+      sort,
+      { name: "teamCanAdd", label: "Mitarbeiter dürfen eintragen", type: "bool" },
+      { name: "external", label: "Fremde Veranstaltungen (Blocker)", type: "bool" },
+    ],
   },
 ];
 

@@ -3,8 +3,8 @@ import type { Role } from "@prisma/client";
 
 export const AREAS = [
   ["jobs", "Jobs & Anfragen", "Job-Seiten, Status, Material, Personalanfragen, Pläne im Job"],
-  ["angebote", "Angebote & Preise", "Angebote erstellen, ändern, versenden"],
-  ["plaene", "Plan-Vorlagen & Symbole", "Plan-Vorlagen, Plan-Symbole, Checklisten-Vorlagen"],
+  ["angebote", "Angebote & Preise", "Angebote erstellen, ändern, versenden, Kostenrechner"],
+  ["plaene", "Vorlagen & Plan-Symbole", "Event-Vorlagen, Plan-Vorlagen, Checklisten-Vorlagen, Plan-Symbole"],
   ["material", "Inventar & Anlagen", "Artikel, Geräte, Anlagen, Artikelkategorien"],
   ["kontakte", "Veranstalter, Locations, Lieferanten", "Kundendaten, Veranstaltungsorte, Zumiet-Partner"],
   ["personal", "Personal & Teams", "Personalakte, Kamerateams, Positionen, Qualifikationen"],
@@ -53,6 +53,7 @@ const DATEN: Record<string, Area> = {
   "led-bespielung": "buchungstool",
   "plan-symbole": "plaene",
   checklisten: "plaene",
+  kalendergruppen: "jobs",
 };
 export const entityArea = (key: string): Area => DATEN[key] ?? "einstellungen";
 
@@ -65,7 +66,9 @@ export function areaForPath(path: string): Area | "system" | null {
   const map: Record<string, Area | "system"> = {
     angebote: "angebote",
     rechnungen: "angebote",
+    kalkulation: "angebote",
     plaene: "plaene",
+    vorlagen: "plaene",
     inventar: "material",
     anlagen: "material",
     fahrzeuge: "material",
@@ -74,6 +77,7 @@ export function areaForPath(path: string): Area | "system" | null {
     karte: "jobs",
     dispo: "material",
     termine: "jobs",
+    kalender: "jobs",
     aufgaben: "jobs",
     personal: "personal",
     teams: "personal",

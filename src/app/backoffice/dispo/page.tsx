@@ -3,6 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { categoryTree } from "@/lib/articles";
 import { STATUS_LABEL } from "@/lib/labels";
+import { countedPositions, PHYSICAL, stockLevels } from "@/lib/stock";
 import { deleteBoard, saveBoard } from "./actions";
 import { Card, L, NewTitle, Page, SaveButton } from "../ui";
 
@@ -22,16 +23,18 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
   const end = addDays(start, days);
   const dates = Array.from({ length: days }, (_, i) => addDays(start, i));
 
-  const [boards, tree, articles, teams, positions] = await Promise.all([
+  const [boards, tree, articles, teams, allPositions, levels] = await Promise.all([
     prisma.dispoBoard.findMany({ where: { OR: [{ ownerId: null }, { ownerId: user.id }] }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     categoryTree(),
-    prisma.article.findMany({ where: { active: true, isBundle: false }, orderBy: { number: "asc" }, include: { units: { select: { status: true } } } }),
+    prisma.article.findMany({ where: { active: true, ...PHYSICAL }, orderBy: { number: "asc" } }),
     prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.jobPosition.findMany({
-      where: { kind: "ARTICLE", articleId: { not: null }, article: { isBundle: false }, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
-      select: { articleId: true, quantity: true, rentIn: true, rentStatus: true, supplier: { select: { name: true } }, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true } }, days: { select: { date: true } } } } },
+      where: { kind: "ARTICLE", articleId: { not: null }, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
+      select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, rentStatus: true, supplier: { select: { name: true } }, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true } }, days: { select: { date: true } } } } },
     }),
+    stockLevels(),
   ]);
+  const positions = countedPositions(allPositions, levels.articles);
   const board = boards.find((b) => b.id === sp.board) ?? null;
 
   // Artikel des Boards: gewählte Artikel plus alle Artikel in gewählten Kategorien (mit Unterkategorien)
@@ -56,7 +59,8 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
       grid.set(p.articleId!, byDay);
     }
   }
-  const have = (a: (typeof articles)[number]) => a.quantity - a.units.filter((u) => u.status === "DEFEKT" || u.status === "REPARATUR" || u.status === "AUSGEMUSTERT").length;
+  const have = (a: (typeof articles)[number]) => levels.stock.get(a.id)?.have ?? 0;
+  const tied = (a: (typeof articles)[number]) => levels.stock.get(a.id)?.tied ?? 0;
   const short = (a: (typeof articles)[number]) => [...(grid.get(a.id)?.values() ?? [])].some((u) => u.own > have(a));
   if (sp.team) rows = rows.filter((a) => [...(grid.get(a.id)?.values() ?? [])].some((u) => u.jobs.some((j) => j.teamId === sp.team)));
   if (sp.nur === "engpass") rows = rows.filter(short);
@@ -155,7 +159,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
               return (
                 <tr key={a.id} className="border-t border-neutral-800">
                   <td className="sticky left-0 z-10 bg-neutral-950 p-2"><Link href={`/backoffice/inventar/${a.id}`} className="hover:text-amber-300"><span className="font-mono text-neutral-500">{a.number}</span> {a.name}</Link></td>
-                  <td className="p-2 text-right">{h}</td>
+                  <td className="p-2 text-right">{h}{tied(a) > 0 && <div className="whitespace-nowrap text-[10px] text-neutral-500" title="Fest in Einheiten verbaut, nicht einzeln buchbar">+{tied(a)} fest</div>}</td>
                   {dates.map((d) => {
                     const u = byDay?.get(iso(d));
                     const we = d.getUTCDay() === 0 || d.getUTCDay() === 6;
