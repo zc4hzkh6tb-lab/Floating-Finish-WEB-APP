@@ -46,8 +46,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
       <L label="Laufzeit (Std.)"><input name="hours" type="number" step="0.5" defaultValue={u?.hours ?? 0} className="input" /></L>
     </>
   );
-  return (
-    <Page title={a.name} intro={<Back href="/backoffice/inventar" label="Inventar" />} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/geraete/${a.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
+  const masterData = (
       <Card>
         <form action={saveArticle} className="grid gap-3 sm:grid-cols-4">
           <input type="hidden" name="id" value={a.id} />
@@ -84,7 +83,9 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
           </div>
         </form>
       </Card>
-
+  );
+  const composition = (
+    <>
       <h2 id="set" className="pt-4 text-lg font-semibold">Zusammenstellung {a.isBundle && <span className={`ml-2 rounded px-2 py-0.5 text-xs ${a.bundleFixed ? "bg-sky-900/60 text-sky-200" : "bg-violet-900/60 text-violet-200"}`}>{SET_LABEL[kind]} · {bundle.items.length} Teile</span>}</h2>
       <Card>
         {sp.set && <p className="mb-3 rounded-lg border border-red-800 bg-red-950/40 px-3 py-2 text-sm text-red-200">{sp.set === "kreis" ? "Das geht nicht: Dieses Teil enthält das Set bereits selbst." : "Artikel nicht gefunden. Bitte einen Eintrag aus der Liste wählen."}</p>}
@@ -142,6 +143,12 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
           </div>
         )}
       </Card>
+    </>
+  );
+  return (
+    <Page title={a.name} intro={<span className="flex gap-4"><Back href="/backoffice/inventar" label="Inventar" />{a.isBundle && <Back href="/backoffice/inventar/sets" label="Sets & feste Einheiten" />}</span>} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/geraete/${a.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
+      {/* Bei Sets stehen die Teile oben */}
+      {a.isBundle ? <>{composition}{masterData}</> : <>{masterData}{composition}</>}
       {usedIn.length > 0 && <p className="text-sm text-neutral-400">Steckt in: {usedIn.map((u, n) => <span key={u.id}>{n ? ", " : ""}<Link href={`/backoffice/inventar/${u.bundle.id}#set`} className="text-amber-400">{u.bundle.name}</Link> ({u.quantity}×, {SET_LABEL[setKind(u.bundle)]})</span>)}</p>}
 
       <div className="flex items-end justify-between pt-4">
