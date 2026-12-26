@@ -96,6 +96,7 @@ model Package {
   // Add-ons, die mit diesem Paket nicht funktionieren
   excludedAddons  PackageExcludedAddon[]
   bookings        BookingRequest[]
+  calculations    Calculation[]
 }
 
 enum AddonGroup {
@@ -269,6 +270,7 @@ model BookingRequest {
   eventTemplateId String? // zuletzt übernommene Event-Vorlage
   eventTemplate   EventTemplate? @relation(fields: [eventTemplateId], references: [id], onDelete: SetNull)
   seriesEvents SeriesEvent[]
+  calculations Calculation[]
   times        BookingTime[]
   userNotes    Note[]
   offers     Offer[]
@@ -585,6 +587,7 @@ model Position {
   active    Boolean @default(true)
   users     User[]
   checklistTemplates ChecklistTemplate[]
+  crewRate  CrewRate?
 }
 
 // ---------- Lager & Technik ----------
@@ -648,6 +651,7 @@ model Article {
   templateItems   EventTemplateItem[]
   materialItems   MaterialItem[]
   positions       JobPosition[]
+  costing         Costing?
 }
 
 /// Position im Job (wie in Veranstaltungstechnik-Software): Artikel, Pauschalen, freie Positionen, Überschriften, Zwischensummen, Notizen.
@@ -822,6 +826,7 @@ model Rig {
   items               RigItem[]
   packages            Package[]
   eventTemplates      EventTemplate[]
+  costing             Costing?
 }
 
 model RigItem {
@@ -1275,4 +1280,52 @@ model EventTemplateItem {
   quantity   Float         @default(1)
 
   @@unique([templateId, articleId])
+}
+
+// ---------- Kostenrechner ----------
+
+/// Kalkulationswerte zu einem Artikel (auch Bundle) oder einer Anlage. Leeres Feld = Vorschlag aus den Vorgaben.
+model Costing {
+  id            String   @id @default(cuid())
+  articleId     String?  @unique
+  article       Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  rigId         String?  @unique
+  rig           Rig?     @relation(fields: [rigId], references: [id], onDelete: Cascade)
+  newPrice      Float? // Neupreis je Stück, leer = Einkaufspreis aus dem Inventar
+  residualPct   Float? // Restwert in % vom Neupreis
+  lifeYears     Float? // erwartete Betriebszeit in Jahren
+  daysPerYear   Float? // vermietete Tage pro Jahr
+  care          Float? // Pflege, € pro Jahr
+  maintenance   Float? // Wartung, € pro Jahr
+  repair        Float? // Reparatur, € pro Jahr
+  other         Float? // Versicherung, Lager, Sonstiges, € pro Jahr
+  profitPct     Float? // Gewinnaufschlag auf die Kosten
+  // nur Sets und Anlagen
+  discountPct   Float? // Nachlass gegenüber der Summe der Einzelmieten
+  extraPurchase Float? // Rack, Case, Einbau: Neupreis zusätzlich zu den Teilen
+  price         Float? // Mietpreis je Tag einer Anlage (Artikel nutzen rentalPrice)
+  updatedAt     DateTime @updatedAt
+}
+
+/// Tagessätze je Position für die Kalkulation. Leer = Vorschlag (Ø aus den Personalakten bzw. Aufschlag aus den Vorgaben).
+model CrewRate {
+  id         String   @id @default(cuid())
+  positionId String   @unique
+  position   Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  dayCost    Float? // Einkauf je Tag
+  dayPrice   Float? // Verkauf je Tag
+}
+
+/// Gespeicherte Paketkalkulation (Technik, Personal, Fahrt, Verpflegung).
+model Calculation {
+  id        String          @id @default(cuid())
+  name      String
+  packageId String?
+  package   Package?        @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  bookingId String?
+  booking   BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  data      Json // Aufbau siehe PackageData in src/lib/costing.ts
+  createdBy String
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
 }

@@ -12,8 +12,7 @@ export const MAIN_NAV: NavGroup[] = [
   g("material", "Material & Lager", ["/inventar", "Inventar"], ["/inventar/tabelle", "Artikeltabelle"], ["/anlagen", "Anlagen"], ["/fahrzeuge", "Fahrzeuge"], ["/inventar/pruefungen", "Prüfungen"], ["/inventar/schaeden", "Schäden"], ["/inventar/kategorien", "Artikelkategorien"]),
   g("vorlagen", "Vorlagen", ["/vorlagen", "Event-Vorlagen"], ["/plaene", "Plan-Vorlagen"], ["/daten/checklisten", "Checklisten-Vorlagen"]),
   g("kontakte", "Kontakte", ["/veranstalter", "Veranstalter"], ["/daten/locations", "Locations"], ["/daten/lieferanten", "Lieferanten"]),
-  // Hier findet später auch die Kalkulation ihren Platz
-  g("finanzen", "Finanzen", ["/rechnungen", "Rechnungen & offene Posten"], ["/personal/honorare", "Honorare"], ["/auswertungen", "Auswertungen"]),
+  g("finanzen", "Finanzen", ["/kalkulation", "Kostenrechner"], ["/rechnungen", "Rechnungen & offene Posten"], ["/personal/honorare", "Honorare"], ["/auswertungen", "Auswertungen"]),
 ];
 
 export const SETTINGS_NAV: NavGroup[] = [

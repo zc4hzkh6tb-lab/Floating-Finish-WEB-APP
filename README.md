@@ -65,3 +65,10 @@ Alternativ manuell:
 - **Artikeltabelle** (`/backoffice/inventar/tabelle`): ein Artikel pro Zeile, Einfügen aus Excel, CSV-Import und -Export. Spalten, Prüfung und CSV-Abgleich in `src/lib/articleTable.ts`. Ein Import wird erst als offene Änderung gezeigt und dann gespeichert.
 
 Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `Setting`). Danach gilt, was im Backoffice gepflegt wird.
+
+### Kostenrechner (Stand 25.12.2026)
+
+- `/backoffice/kalkulation` (Menü Finanzen, Recht „Angebote & Preise“): Mietpreise für Einzelgeräte, Sets und Anlagen, Personal mit Reisekosten, ganze Pakete.
+- Die Formeln stehen in `src/lib/costing.ts` (Server und Client), das Laden der Daten in `src/lib/costingDb.ts`. Leere Felder rechnen mit den Vorgaben, gespeichert als JSON in `Setting` unter `kalkulation_vorgaben`.
+- Preise landen erst durch einen eigenen Knopf in Artikel, Paket oder Job.
+- Formulare mit mehreren Absende-Knöpfen dürfen kein Feld namens `id` haben, sonst geht der Wert des geklickten Knopfs verloren.

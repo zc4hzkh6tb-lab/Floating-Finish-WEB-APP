@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, LED_SOURCE, ledOnSiteNeeds, type LedPlacement, type LedSource } from "@/lib/booking";
 import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, RENT_STATUS, gross } from "@/lib/pricing";
 import { jobCalc } from "@/lib/calc";
+import { ownMaterialCost } from "@/lib/costingDb";
 import { loadBookingTexts } from "@/lib/bookingTextsDb";
 import { FileUpload } from "@/components/FileUpload";
 import { fmtSize } from "@/lib/uploadLimits";
@@ -784,7 +785,7 @@ async function InvoiceForm({ b }: { b: Job }) {
 }
 
 async function TabKalkulation({ b }: { b: Job }) {
-  const [c, { level }, suppliers] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })]);
+  const [c, { level }, suppliers, own] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), ownMaterialCost(b.id)]);
   const ro = level !== "EDIT" && level !== "REQUEST";
   const row = (k: string, v: number, cls = "") => <div className={`flex justify-between ${cls}`}><span>{k}</span><span>{eur(v)}</span></div>;
   return (
@@ -801,8 +802,10 @@ async function TabKalkulation({ b }: { b: Job }) {
           {row("Honorare & Fahrtkosten Crew", c.staffCost)}
           {row("Nebenkosten", c.extra)}
           {row("Summe Kosten", c.cost, "border-t border-neutral-700 pt-1 font-semibold")}
+          {own.total > 0 && row("Verschleiß eigenes Material (rechnerisch)", own.total, "pt-2 text-neutral-400")}
+          {own.total > 0 && row("Bleibt danach übrig", c.margin - own.total, "text-neutral-400")}
         </div>
-        <p className="mt-2 text-xs text-neutral-500">Eigenes Material ist hier nicht als Kosten gerechnet. Rabatte und Mietstaffel sind im Erlös schon berücksichtigt.</p>
+        <p className="mt-2 text-xs text-neutral-500">Der Verschleiß eigener Geräte kommt aus dem <Link href="/backoffice/kalkulation" className="text-amber-400">Kostenrechner</Link> und zählt nicht zum Deckungsbeitrag.{own.missing > 0 && ` Bei ${own.missing} Artikeln fehlt der Neupreis.`} Rabatte und Mietstaffel sind im Erlös schon berücksichtigt.</p>
       </Card>
       <Card title="Zumiete & Fremdleistung (Lieferant, Status, Einkauf)">
         {c.rentIn.length === 0 && <p className="text-sm text-neutral-500">Keine Zumiet-Positionen. Markiere im Positionen-Editor „Zum.“, dann erscheinen sie hier.</p>}
