@@ -1,6 +1,7 @@
 import QRCode from "qrcode";
 import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
+import { PHYSICAL } from "@/lib/stock";
 import { articleQr, unitLabel, unitQr } from "@/lib/scan";
 import { PrintButton } from "../../PrintButton";
 
@@ -12,7 +13,7 @@ export default async function LabelsPage({ searchParams }: { searchParams: Promi
   await requireArea("material");
   const sp = await searchParams;
   const articles = await prisma.article.findMany({
-    where: { active: true, isBundle: false, ...(sp.artikel ? { id: sp.artikel } : {}), ...(sp.kategorie ? { categoryId: sp.kategorie } : {}) },
+    where: { active: true, ...PHYSICAL, ...(sp.artikel ? { id: sp.artikel } : {}), ...(sp.kategorie ? { categoryId: sp.kategorie } : {}) },
     orderBy: [{ number: "asc" }, { name: "asc" }],
     include: { units: { where: { status: { not: "AUSGEMUSTERT" } }, orderBy: { inventoryNo: "asc" } } },
     take: sp.artikel ? 1 : 300,

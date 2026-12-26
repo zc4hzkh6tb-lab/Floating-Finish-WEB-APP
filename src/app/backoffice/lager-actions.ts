@@ -1,12 +1,15 @@
 "use server";
 
-import { gate } from "@/lib/gate";
-import { nextArticleNumber } from "@/lib/articles";
+import { gate, inApproval } from "@/lib/gate";
+import { articleNumbers, categoryTree, nextArticleNumber } from "@/lib/articles";
+import { YEARLY } from "@/lib/articleRows";
+import { COL, parseCell, type ColKey, type RowError, type RowInput } from "@/lib/articleTable";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import type { ArticleKind, UnitStatus } from "@prisma/client";
+import type { ArticleKind, Prisma, UnitStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { itemsByBundle, setContains, setFlags } from "@/lib/sets";
 import { requireBackoffice } from "@/lib/auth";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -33,6 +36,7 @@ export async function saveArticle(f: FormData) {
     kind: (str(f, "kind") || "GERAET") as ArticleKind,
     manufacturer: opt(f, "manufacturer"),
     model: opt(f, "model"),
+    internalName: opt(f, "internalName"),
     quantity: int(f, "quantity", 1),
     unit: str(f, "unit") || "Stk",
     storage: opt(f, "storage"),
@@ -54,12 +58,94 @@ export async function saveArticle(f: FormData) {
   if (!data.number) data.number = await nextArticleNumber(data.categoryId);
   if (id) await prisma.article.update({ where: { id }, data });
   else {
-    const a = await prisma.article.create({ data });
-    redirect(`/backoffice/inventar/${a.id}`);
+    const set = setFlags(str(f, "setKind"));
+    const a = await prisma.article.create({ data: { ...data, ...set } });
+    redirect(`/backoffice/inventar/${a.id}${set.isBundle ? "#set" : ""}`);
   }
   revalidatePath("/backoffice/inventar");
   revalidatePath(`/backoffice/inventar/${id}`);
 }
+
+/** Zeilen aus der Artikeltabelle speichern (getippt, eingefügt oder aus CSV). Bei einem Fehler wird nichts gespeichert. */
+export async function saveArticleRows(rows: RowInput[]): Promise<{ created: number; updated: number; errors: RowError[] }> {
+  // Für die Genehmigung lesbar: welche Artikel, welche Felder
+  const names = new Map((await prisma.article.findMany({ where: { id: { in: rows.flatMap((r) => r.id ?? []) } }, select: { id: true, name: true } })).map((a) => [a.id, a.name]));
+  const what = rows.slice(0, 8).map((r) => (r.id ? `${names.get(r.id) ?? "?"} (${Object.entries(r.cells).map(([k, v]) => `${COL[k as ColKey]?.label ?? k}: ${v || "leer"}`).join(", ")})` : `neu: ${r.cells.name ?? "?"}`));
+  await gate("material", "lager.saveArticleRows", `Artikeltabelle, ${rows.length} Artikel: ${what.join("; ")}${rows.length > 8 ? " …" : ""}`, rows);
+  await requireBackoffice();
+  const cats = (await categoryTree()).flat;
+  const existing = new Map((await prisma.article.findMany({ select: { id: true, number: true, name: true, active: true, isBundle: true, bundleFixed: true } })).map((a) => [a.id, a]));
+  const errors: RowError[] = [];
+  const numbers = new Map([...existing.values()].filter((a) => a.number).map((a) => [a.number!, a]));
+
+  const parsed = rows.map((r) => {
+    const v: Partial<Record<ColKey, string | number | boolean | null>> = {};
+    for (const [k, raw] of Object.entries(r.cells) as [ColKey, string][]) {
+      if (!(k in COL)) continue;
+      const p = parseCell(k, String(raw ?? ""), cats);
+      if ("error" in p) errors.push({ key: r.key, col: k, msg: p.error });
+      else v[k] = p.value;
+    }
+    const old = r.id ? existing.get(r.id) : undefined;
+    if (r.id && !old) errors.push({ key: r.key, msg: "Artikel wurde inzwischen gelöscht" });
+    if (!r.id && !("name" in r.cells)) errors.push({ key: r.key, col: "name", msg: "Artikelname fehlt" });
+    if (old && v.quantity === null) errors.push({ key: r.key, col: "quantity", msg: "Bestand fehlt" });
+    if (old && v.kind === null) errors.push({ key: r.key, col: "kind", msg: "Art fehlt" });
+    return { r, v, old };
+  });
+  // Artikelnummern dürfen nicht doppelt vergeben werden, auch nicht innerhalb der Eingabe
+  const freed = new Set(parsed.filter((p) => p.old && "number" in p.v && p.v.number !== p.old.number).map((p) => p.old!.id));
+  const taken = new Map<string, string>();
+  for (const { r, v } of parsed) {
+    if (typeof v.number !== "string") continue;
+    const other = numbers.get(v.number);
+    if (other && other.id !== r.id && !freed.has(other.id)) errors.push({ key: r.key, col: "number", msg: `Nummer ${v.number} gehört schon zu „${other.name}“${other.active ? "" : " (deaktiviert)"}` });
+    else if (taken.has(v.number)) errors.push({ key: r.key, col: "number", msg: `Nummer ${v.number} ist doppelt eingetragen` });
+    taken.set(v.number, r.key);
+  }
+  if (errors.length) {
+    if (inApproval()) throw new Error(errors.slice(0, 3).map((e) => e.msg).join("; "));
+    return { created: 0, updated: 0, errors };
+  }
+
+  const nr = await articleNumbers();
+  taken.forEach((_, n) => nr.reserve(n));
+  await prisma.$transaction(async (tx) => {
+    for (const { r, v, old } of parsed) {
+      const { category, yearly, nextDue, ...rest } = v;
+      const data = { ...rest } as Prisma.ArticleUncheckedUpdateInput;
+      if (category !== undefined) data.categoryId = category as string | null;
+      if (rest.unit === null) data.unit = "Stk";
+      if (old?.isBundle && !old.bundleFixed) delete data.quantity; // loses Set: Bestand kommt aus den Teilen
+      if (rest.quantity === null) delete data.quantity;
+      if (rest.kind === null) delete data.kind;
+      let id = r.id;
+      if (id) {
+        if (rest.number === null) {
+          const c = category !== undefined ? (category as string | null) : (await tx.article.findUniqueOrThrow({ where: { id }, select: { categoryId: true } })).categoryId;
+          data.number = nr.next(c);
+        }
+        if (Object.keys(data).length) await tx.article.update({ where: { id }, data });
+      } else {
+        const a = await tx.article.create({ data: { ...data, name: rest.name as string, number: (rest.number as string | null | undefined) ?? nr.next((category as string | null | undefined) ?? null) } as Prisma.ArticleUncheckedCreateInput });
+        id = a.id;
+      }
+      // Jährliche Prüfung: Haken legt sie an, Haken weg schaltet sie ab, ein Termin verschiebt sie
+      if (yearly === undefined && nextDue === undefined) continue;
+      const task = await tx.maintenanceTask.findFirst({ where: { articleId: id, ...YEARLY }, orderBy: [{ active: "desc" }, { nextDue: "asc" }] });
+      const on = nextDue && !(yearly === false && r.id) ? true : (yearly ?? task?.active ?? false);
+      if (!on) await tx.maintenanceTask.updateMany({ where: { articleId: id, ...YEARLY }, data: { active: false } });
+      else {
+        const due = nextDue ? new Date(`${nextDue}T00:00:00Z`) : null;
+        if (task) await tx.maintenanceTask.update({ where: { id: task.id }, data: { active: true, ...(due ? { nextDue: due } : {}) } });
+        else await tx.maintenanceTask.create({ data: { articleId: id, name: "Jährliche Prüfung", intervalDays: YEARLY.intervalDays, nextDue: due ?? addDays(today(), YEARLY.intervalDays) } });
+      }
+    }
+  }, { timeout: 60_000 });
+  revalidatePath("/backoffice/inventar", "layout");
+  return { created: parsed.filter((p) => !p.old).length, updated: parsed.filter((p) => p.old).length, errors: [] };
+}
+
 export async function deleteArticle(f: FormData) {
   await gate("material", "lager.deleteArticle", "Artikel löschen", f);
   await requireBackoffice();
@@ -214,24 +300,25 @@ export async function deleteMaintenance(f: FormData) {
   revalidatePath("/backoffice/inventar/pruefungen");
 }
 
-// ---------- Bundles ----------
+// ---------- Sets (lose Sets und feste Einheiten) ----------
 export async function setBundle(f: FormData) {
-  await gate("material", "lager.setBundle", "Bundle ein-/ausschalten", f);
+  await gate("material", "lager.setBundle", "Art des Sets ändern", f);
   await requireBackoffice();
   const id = str(f, "id");
-  await prisma.article.update({ where: { id }, data: { isBundle: f.get("isBundle") === "on" } });
+  await prisma.article.update({ where: { id }, data: { ...setFlags(str(f, "setKind")), ...(str(f, "setKind") === "fixed" ? { quantity: Math.max(0, int(f, "quantity", 1)) } : {}) } });
   revalidatePath(`/backoffice/inventar/${id}`);
 }
 
 export async function addBundleItem(f: FormData) {
-  await gate("material", "lager.addBundleItem", "Bundle-Bestandteil hinzufügen", f);
+  await gate("material", "lager.addBundleItem", "Set-Bestandteil hinzufügen", f);
   await requireBackoffice();
   const bundleId = str(f, "id");
   const raw = str(f, "article");
   // Auswahl per Liste: "1234 · Name" oder nur Nummer/Name
   const nr = raw.split(" · ")[0].trim();
   const a = await prisma.article.findFirst({ where: { OR: [{ id: raw }, { number: nr }, { name: raw }], NOT: { id: bundleId } } });
-  if (!a) return;
+  if (!a) redirect(`/backoffice/inventar/${bundleId}?set=unbekannt#set`);
+  if (setContains(a.id, bundleId, itemsByBundle(await prisma.bundleItem.findMany()))) redirect(`/backoffice/inventar/${bundleId}?set=kreis#set`);
   const qty = num(f, "quantity") ?? 1;
   const ex = await prisma.bundleItem.findFirst({ where: { bundleId, articleId: a.id } });
   if (ex) await prisma.bundleItem.update({ where: { id: ex.id }, data: { quantity: ex.quantity + qty } });
@@ -244,7 +331,7 @@ export async function addBundleItem(f: FormData) {
 }
 
 export async function saveBundleItem(f: FormData) {
-  await gate("material", "lager.saveBundleItem", "Bundle-Bestandteil ändern", f);
+  await gate("material", "lager.saveBundleItem", "Set-Bestandteil ändern", f);
   await requireBackoffice();
   const it = await prisma.bundleItem.findUniqueOrThrow({ where: { id: str(f, "itemId") } });
   if (f.get("delete")) await prisma.bundleItem.delete({ where: { id: it.id } });

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { PHYSICAL } from "@/lib/stock";
 import { canSeeBooking, isBackoffice } from "@/lib/access";
 import { reportDamage } from "@/app/damage-actions";
 import { PhotoInput } from "@/components/PhotoInput";
@@ -15,7 +16,7 @@ export default async function SchadenPage({ searchParams }: { searchParams: Prom
   const [articles, mine, jobs] = await Promise.all([
     job
       ? prisma.article.findMany({ where: { positions: { some: { bookingId: job } } }, orderBy: { name: "asc" }, select: { id: true, name: true, number: true } })
-      : prisma.article.findMany({ where: { active: true, isBundle: false }, orderBy: { name: "asc" }, select: { id: true, name: true, number: true } }),
+      : prisma.article.findMany({ where: { active: true, ...PHYSICAL }, orderBy: { name: "asc" }, select: { id: true, name: true, number: true } }),
     prisma.damageReport.findMany({ where: { reportedBy: u.name }, orderBy: { createdAt: "desc" }, take: 10, include: { article: true, unit: true } }),
     isBackoffice(u)
       ? prisma.bookingRequest.findMany({ where: { status: { notIn: ["ABGESAGT", "ABGERECHNET"] } }, orderBy: { createdAt: "desc" }, take: 30, select: { id: true, number: true, eventName: true } })

@@ -617,6 +617,7 @@ model Article {
   kind            ArticleKind      @default(GERAET)
   manufacturer    String?
   model           String?
+  internalName    String? // interne Bezeichnung, nicht auf Kundendokumenten
   quantity        Int              @default(1) // Bestand
   unit            String           @default("Stk")
   storage         String? // Lagerort
@@ -639,6 +640,7 @@ model Article {
   damages         DamageReport[]
   maintenance     MaintenanceTask[]
   isBundle        Boolean          @default(false) // Zusammenstellung aus anderen Artikeln
+  bundleFixed     Boolean          @default(false) // feste Einheit (Koffer): eigener Bestand, Teile nicht einzeln buchbar. Sonst loses Set
   bundleItems     BundleItem[]     @relation("BundleParent")
   partOf          BundleItem[]     @relation("BundlePart")
   rigItems        RigItem[]

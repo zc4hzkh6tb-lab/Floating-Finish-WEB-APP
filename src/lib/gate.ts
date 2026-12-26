@@ -11,6 +11,9 @@ const approved = new AsyncLocalStorage<boolean>();
 /** Führt eine genehmigte Änderung aus, ohne erneut nach Rechten zu fragen. */
 export const runApproved = <T>(fn: () => Promise<T>) => approved.run(true, fn);
 
+/** Läuft gerade eine genehmigte Änderung? Dann müssen Fehler geworfen werden, damit der Admin sie sieht. */
+export const inApproval = () => approved.getStore() === true;
+
 export async function permsOf(u: User): Promise<Perms> {
   if (u.role !== "PLANUNG" || !u.accessRoleId) return effectivePerms(u.role);
   const r = await prisma.accessRole.findUnique({ where: { id: u.accessRoleId } });

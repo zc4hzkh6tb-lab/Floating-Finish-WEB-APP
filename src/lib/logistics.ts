@@ -9,7 +9,7 @@ export async function jobLoad(bookingId: string) {
   const d = await snapshot(bookingId, "PACKLISTE", null);
   const weight = d.lines.reduce((n, l) => n + (l.weightKg ?? 0) * l.quantity, 0);
   const volume = d.lines.reduce((n, l) => n + (l.volumeL ?? 0) * l.quantity, 0) / 1000;
-  const missing = d.lines.filter((l) => l.kind === "ARTICLE" && !l.bundle && l.weightKg == null).length;
+  const missing = d.lines.filter((l) => l.kind === "ARTICLE" && !l.bundle && !l.inSetWeight && l.weightKg == null).length;
   return { weight, volume, missing };
 }
 

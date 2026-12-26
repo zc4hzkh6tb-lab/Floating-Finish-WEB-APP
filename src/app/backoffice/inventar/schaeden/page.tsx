@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
+import { PHYSICAL } from "@/lib/stock";
 import { DAMAGE_STATUS, eur } from "@/lib/labels";
 import { deleteDamage, reportDamage, updateDamage } from "@/app/damage-actions";
 import { PhotoInput } from "@/components/PhotoInput";
@@ -19,7 +20,7 @@ export default async function DamagePage({ searchParams }: { searchParams: Promi
       include: { article: true, unit: true, booking: { select: { id: true, number: true, eventName: true } } },
       take: 200,
     }),
-    prisma.article.findMany({ where: { active: true, isBundle: false }, orderBy: { name: "asc" }, select: { id: true, name: true, number: true } }),
+    prisma.article.findMany({ where: { active: true, ...PHYSICAL }, orderBy: { name: "asc" }, select: { id: true, name: true, number: true } }),
   ]);
   const costs = reports.reduce((n, r) => n + (r.cost ?? 0), 0);
   const ro = level === "VIEW";

@@ -400,7 +400,7 @@ async function TabPositionen({ b }: { b: Job }) {
   const [positions, tree, articles, { level, user }, avail, settings] = await Promise.all([
     prisma.jobPosition.findMany({ where: { bookingId: b.id }, orderBy: { sortOrder: "asc" } }),
     categoryTree(),
-    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, isBundle: true } }),
+    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, internalName: true, isBundle: true, bundleFixed: true } }),
     requireArea("jobs"),
     availabilityFor(b.id),
     getSettings(),

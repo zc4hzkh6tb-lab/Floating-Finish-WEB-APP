@@ -2,17 +2,18 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { BLOCKS, POS_KINDS, posTotal, type Pos, type PosKind } from "@/lib/positions";
+import { inFixedUnit, setKind } from "@/lib/sets";
 import { addPositions, deletePositions, importRequest, saveTree, updatePosition, type NewPos } from "../../position-actions";
 
 export type CatalogCat = { id: string; name: string; parentId: string | null };
-export type CatalogArticle = { id: string; number: string | null; name: string; categoryId: string | null; rentalPrice: number | null; unit: string; quantity: number; isBundle?: boolean };
+export type CatalogArticle = { id: string; number: string | null; name: string; categoryId: string | null; rentalPrice: number | null; unit: string; quantity: number; internalName?: string | null; isBundle?: boolean; bundleFixed?: boolean };
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 const DRAG = "application/x-ff-pos";
 type DragData = { t: "article"; id: string } | { t: "block"; kind: PosKind } | { t: "row"; id: string };
 
 /** Positionen eines Jobs: links Artikelbaum und Bausteine, rechts die Positionsliste. Ziehen oder Klicken fügt ein. */
-export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, avail, discountLimit = null }: { bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean; avail: { have: Record<string, number>; other: Record<string, number> }; discountLimit?: number | null }) {
+export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, avail, discountLimit = null }: { bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean; avail: { have: Record<string, number>; other: Record<string, number>; tied: Record<string, number> }; discountLimit?: number | null }) {
   const [rows, setRows] = useState<Pos[]>(initial);
   const [notice, setNotice] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -30,7 +31,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
   const artsIn = (catId: string | null) => articles.filter((a) => a.categoryId === catId);
   const countIn = (catId: string): number => artsIn(catId).length + (children.get(catId) ?? []).reduce((n, c) => n + countIn(c.id), 0);
   const hits = q.trim()
-    ? articles.filter((a) => `${a.number ?? ""} ${a.name}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 80)
+    ? articles.filter((a) => `${a.number ?? ""} ${a.name} ${a.internalName ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 80)
     : null;
 
   // Baumstruktur: Unterpositionen stehen direkt hinter ihrem Elternteil
@@ -131,8 +132,11 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
   const net = rows.reduce((n, r) => n + posTotal(r), 0);
   // Verfügbarkeit: eigener Bedarf je Artikel gegen Bestand minus Bedarf anderer Jobs an denselben Tagen
   const ownNeed = new Map<string, number>();
-  const bundleIds = new Set(articles.filter((a) => a.isBundle).map((a) => a.id));
-  rows.forEach((r) => { if (r.kind === "ARTICLE" && r.articleId && !r.rentIn && !bundleIds.has(r.articleId)) ownNeed.set(r.articleId, (ownNeed.get(r.articleId) ?? 0) + r.quantity); });
+  const kinds = new Map(articles.map((a) => [a.id, setKind(a)]));
+  const isSet = (r: Pos) => !!r.articleId && kinds.get(r.articleId) === "loose"; // loses Set: gezählt werden die Teile
+  const isUnit = (r: Pos) => !!r.articleId && kinds.get(r.articleId) === "fixed"; // feste Einheit: zählt selbst
+  const locked = new Set(rows.filter((r) => inFixedUnit(r, byId, (id) => kinds.get(id) === "fixed")).map((r) => r.id));
+  rows.forEach((r) => { if (r.kind === "ARTICLE" && r.articleId && !r.rentIn && !isSet(r) && !locked.has(r.id)) ownNeed.set(r.articleId, (ownNeed.get(r.articleId) ?? 0) + r.quantity); });
   const free = (id: string) => (avail.have[id] ?? 0) - (avail.other[id] ?? 0);
   const missing = [...ownNeed].filter(([id, n]) => n > free(id)).map(([id, n]) => ({ id, n, free: free(id), name: articles.find((a) => a.id === id)?.name ?? "?" }));
 
@@ -175,8 +179,8 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
     >
       <span className="w-10 shrink-0 font-mono text-[10px] text-neutral-500">{a.number}</span>
       <span className="flex-1">{a.name}</span>
-      <span className="text-[10px] text-neutral-600">{a.quantity}</span>
-      {a.isBundle && <span className="rounded bg-violet-900/60 px-1 text-[9px] text-violet-200">Bundle</span>}
+      <span className="text-[10px] text-neutral-600" title={setKind(a) === "loose" ? "So oft aus dem Bestand möglich" : "Einzeln buchbarer Bestand"}>{avail.have[a.id] ?? a.quantity}</span>
+      {a.isBundle && <span className={`rounded px-1 text-[9px] ${a.bundleFixed ? "bg-sky-900/60 text-sky-200" : "bg-violet-900/60 text-violet-200"}`}>{a.bundleFixed ? "Einheit" : "Set"}</span>}
       {!readOnly && <button type="button" onClick={() => insert({ t: "article", id: a.id }, null, true)} className="rounded px-1 text-amber-400 opacity-0 group-hover:opacity-100">＋</button>}
     </div>
   );
@@ -233,7 +237,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
         {missing.length > 0 && (
           <div className="rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
             <div className="font-semibold text-red-200">⚠ Engpass: {missing.length} Artikel reichen an den VA-Tagen nicht</div>
-            <ul className="mt-1 text-red-100">{missing.map((m) => <li key={m.id}>{m.name}: gebraucht {m.n}, frei {m.free} → {m.n - m.free} fehlen</li>)}</ul>
+            <ul className="mt-1 text-red-100">{missing.map((m) => <li key={m.id}>{m.name}: gebraucht {m.n}, frei {m.free} → {m.n - m.free} fehlen{avail.tied[m.id] ? ` (${avail.tied[m.id].toLocaleString("de-DE")} weitere stecken in festen Einheiten)` : ""}</li>)}</ul>
             <p className="mt-1 text-xs text-red-200/80">Fehlmengen zumieten: Position als „Zum.“ markieren oder unter „Pläne & Dokumente“ eine Zumietanfrage an einen Lieferanten erstellen.</p>
           </div>
         )}
@@ -271,7 +275,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                   <input
                     key={`${r.id}${k}${r[k]}`}
                     defaultValue={String(r[k]).replace(".", ",")}
-                    disabled={readOnly}
+                    disabled={readOnly || (k === "quantity" && locked.has(r.id))}
                     onBlur={(e) => {
                       const v = parseFloat(e.target.value.replace(",", "."));
                       if (Number.isFinite(v) && v !== r[k]) patch(r.id, { [k]: v });
@@ -282,14 +286,14 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                 return (
                   <tr
                     key={r.id}
-                    draggable={!readOnly}
+                    draggable={!readOnly && !locked.has(r.id)}
                     onDragStart={dragStart({ t: "row", id: r.id })}
                     onDragOver={(e) => { if (!readOnly) { e.preventDefault(); e.stopPropagation(); setOver(r.id); } }}
                     onDrop={(e) => onDrop(e, r.id)}
                     className={`border-t ${over === r.id ? "border-t-2 border-t-amber-500" : "border-neutral-800"} ${r.kind === "HEADING" ? "bg-neutral-900" : ""} ${r.kind === "SUBTOTAL" ? "bg-neutral-900/60" : ""} ${selected.has(r.id) ? "bg-amber-500/10" : ""} ${r.hidden ? "opacity-50" : ""}`}
                   >
                     <td className="p-1 text-center">
-                      {!readOnly && <input type="checkbox" checked={selected.has(r.id)} onChange={(e) => setSelected((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} className="accent-amber-500" />}
+                      {!readOnly && !locked.has(r.id) && <input type="checkbox" checked={selected.has(r.id)} onChange={(e) => setSelected((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} className="accent-amber-500" />}
                     </td>
                     <td className="cursor-grab p-2 text-xs text-neutral-500">{no ?? ""}</td>
                     <td className="p-2 font-mono text-xs text-neutral-400">{r.number ?? ""}</td>
@@ -309,10 +313,11 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                         />
                       )}
                       {def.priced && r.kind !== "ARTICLE" && <span className="px-1 text-[10px] uppercase text-neutral-500">{def.short}</span>}
-                      {r.articleId && bundleIds.has(r.articleId) && <span className="px-1 text-[10px] uppercase text-violet-300">Bundle</span>}
-                      {r.bundleChild && <span className="px-1 text-[10px] text-neutral-500">im Bundle enthalten</span>}
+                      {isSet(r) && <span className="px-1 text-[10px] uppercase text-violet-300">Loses Set</span>}
+                      {isUnit(r) && <span className="px-1 text-[10px] uppercase text-sky-300">Feste Einheit</span>}
+                      {r.bundleChild && <span className="px-1 text-[10px] text-neutral-500">{locked.has(r.id) ? "fest in der Einheit" : "im Set enthalten"}</span>}
                       </div>
-                      {!readOnly && r.kind !== "SUBTOTAL" && (
+                      {!readOnly && r.kind !== "SUBTOTAL" && !locked.has(r.id) && (
                         <span className="flex shrink-0 gap-0.5 opacity-0 group-hover/name:opacity-100">
                           {r.parentId && <button type="button" onClick={() => outdent(r)} title="Ausrücken (eine Ebene höher)" className="rounded px-1 text-xs text-neutral-400 hover:bg-neutral-700">←</button>}
                           <button type="button" onClick={() => indent(r)} title="Einrücken (Unterposition der Zeile darüber)" className="rounded px-1 text-xs text-neutral-400 hover:bg-neutral-700">→</button>
@@ -325,7 +330,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                         <td className="p-1 text-right">{num("quantity")}{r.includedQty > 0 && <div className="px-1 text-[10px] leading-tight text-teal-400" title="Diese Menge steckt in der Anlage/im Paket und wird nicht berechnet">{r.includedQty.toLocaleString("de-DE")} in Anlage{r.quantity > r.includedQty ? ` +${(r.quantity - r.includedQty).toLocaleString("de-DE")} Zusatz` : ""}</div>}</td>
                         <td className="p-1 text-right text-xs">
                           {r.kind === "ARTICLE" && r.articleId ? (
-                            bundleIds.has(r.articleId) ? <span className="text-violet-300">Set</span> : r.rentIn ? <span className="text-sky-400">Zumiete</span> : (ownNeed.get(r.articleId) ?? 0) > free(r.articleId) ? <span className="font-semibold text-red-400" title="Nicht genug im Bestand">⚠ {free(r.articleId)}</span> : <span className="text-emerald-400">{free(r.articleId)}</span>
+                            isSet(r) ? <span className="text-violet-300">Set</span> : locked.has(r.id) ? <span className="text-neutral-500">fest</span> : r.rentIn ? <span className="text-sky-400">Zumiete</span> : (ownNeed.get(r.articleId) ?? 0) > free(r.articleId) ? <span className="font-semibold text-red-400" title="Nicht genug im Bestand">⚠ {free(r.articleId)}</span> : <span className="text-emerald-400">{free(r.articleId)}</span>
                           ) : <span className="text-neutral-600">–</span>}
                         </td>
                         <td className="p-1"><input key={r.id + r.unit} defaultValue={r.unit} disabled={readOnly} onBlur={(e) => e.target.value !== r.unit && patch(r.id, { unit: e.target.value })} className="w-12 rounded bg-transparent px-1 hover:bg-neutral-800 focus:outline-none" /></td>
@@ -333,7 +338,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                         <td className="p-1 text-right">{num("unitPrice", "w-16")}</td>
                         <td className="p-1 text-right">{num("discount", "w-9")}</td>
                         <td className="whitespace-nowrap p-2 text-right">{r.hidden ? <span className="text-xs text-neutral-500">intern</span> : r.discount >= 100 ? <span className="text-xs text-neutral-500">rabattiert</span> : r.includedQty > 0 && r.quantity <= r.includedQty ? <span className="text-xs text-teal-400">in Anlage</span> : eur(total)}</td>
-                        <td className="whitespace-nowrap p-2 text-center"><input type="checkbox" checked={r.rentIn} disabled={readOnly} onChange={(e) => patch(r.id, { rentIn: e.target.checked })} title="Zumietartikel" className="accent-sky-500" /> {printBox}</td>
+                        <td className="whitespace-nowrap p-2 text-center"><input type="checkbox" checked={r.rentIn} disabled={readOnly || locked.has(r.id)} onChange={(e) => patch(r.id, { rentIn: e.target.checked })} title="Zumietartikel" className="accent-sky-500" /> {printBox}</td>
                       </>
                     )}
                     {r.kind === "SUBTOTAL" && (
