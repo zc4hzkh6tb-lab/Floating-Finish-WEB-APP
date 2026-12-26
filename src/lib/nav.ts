@@ -9,7 +9,7 @@ const g = (id: string, title: string, ...items: [href: string, label: string][])
 export const MAIN_NAV: NavGroup[] = [
   g("auftraege", "Aufträge", ["", "Alle offenen"], ["?phase=anfragen", "Anfragen"], ["?phase=angebote", "Angebote"], ["?phase=auftraege", "Aufträge"], ["/aufgaben", "Wiedervorlagen"], ["?phase=archiv", "Archiv"], ["?phase=controlling", "Controlling"]),
   g("planung", "Planung", ["/kalender", "Kalender"], ["/dispo", "Dispo"], ["/personal/planer", "Crew-Planer"], ["/termine", "Serientermine"], ["/karte", "Karte"]),
-  g("material", "Material & Lager", ["/inventar", "Inventar"], ["/inventar/tabelle", "Artikeltabelle"], ["/anlagen", "Anlagen"], ["/fahrzeuge", "Fahrzeuge"], ["/inventar/pruefungen", "Prüfungen"], ["/inventar/schaeden", "Schäden"], ["/inventar/kategorien", "Artikelkategorien"]),
+  g("material", "Material & Lager", ["/inventar", "Inventar"], ["/inventar/tabelle", "Artikeltabelle"], ["/inventar/sets", "Sets & feste Einheiten"], ["/anlagen", "Anlagen"], ["/fahrzeuge", "Fahrzeuge"], ["/inventar/pruefungen", "Prüfungen"], ["/inventar/schaeden", "Schäden"], ["/inventar/kategorien", "Artikelkategorien"]),
   g("vorlagen", "Vorlagen", ["/vorlagen", "Event-Vorlagen"], ["/plaene", "Plan-Vorlagen"], ["/daten/checklisten", "Checklisten-Vorlagen"]),
   g("kontakte", "Kontakte", ["/veranstalter", "Veranstalter"], ["/daten/locations", "Locations"], ["/daten/lieferanten", "Lieferanten"]),
   g("finanzen", "Finanzen", ["/kalkulation", "Kostenrechner"], ["/rechnungen", "Rechnungen & offene Posten"], ["/personal/honorare", "Honorare"], ["/auswertungen", "Auswertungen"]),
