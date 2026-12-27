@@ -1,8 +1,9 @@
 import { deleteComponent, saveComponent } from "../lager-actions";
+import { customerItems } from "@/lib/articles";
 import { Card, NewTitle, SaveButton } from "../ui";
 
-type Item = { id: string; quantity: number; customerVisible: boolean; note?: string | null; article: { id: string; name: string; kind: string; category: { name: string } | null } };
-type Art = { id: string; name: string; category: { name: string } | null };
+type Item = { id: string; quantity: number; customerVisible: boolean; note?: string | null; article: { id: string; name: string; kind: string; category: { name: string } | null; placeholder: boolean; standsFor?: { name: string } | null } };
+type Art = { placeholder: boolean; id: string; name: string; category: { name: string } | null };
 
 /** Bestandteile einer Anlage oder eines Add-ons mit Sichtbarkeit für den Kunden. */
 export function Components({ owner, ownerId, items, articles }: { owner: "rig" | "addon"; ownerId: string; items: Item[]; articles: Art[] }) {
@@ -23,7 +24,7 @@ export function Components({ owner, ownerId, items, articles }: { owner: "rig" |
           <tbody>
             {items.map((i) => (
               <tr key={i.id} className="border-t border-neutral-800">
-                <td className="p-2">{i.article.name}<div className="text-xs text-neutral-500">{i.article.category?.name}</div></td>
+                <td className="p-2">{i.article.name}{i.article.placeholder && <span className="ml-2 rounded bg-emerald-900/60 px-1.5 text-[10px] text-emerald-200" title="Das Gerät kommt vom Lagerort des Teams">Platzhalter</span>}<div className="text-xs text-neutral-500">{i.article.category?.name}</div></td>
                 <td className="p-2" colSpan={owner === "rig" ? 3 : 2}>
                   <form action={saveComponent} className="flex flex-wrap items-center gap-2">
                     {hidden}
@@ -49,7 +50,7 @@ export function Components({ owner, ownerId, items, articles }: { owner: "rig" |
           {hidden}
           <select name="articleId" className="input !w-auto min-w-64 flex-1" required>
             <option value="">Artikel wählen …</option>
-            {articles.map((a) => <option key={a.id} value={a.id}>{a.category ? `${a.category.name}: ` : ""}{a.name}</option>)}
+            {articles.map((a) => <option key={a.id} value={a.id}>{a.category ? `${a.category.name}: ` : ""}{a.name}{a.placeholder ? " (Platzhalter)" : ""}</option>)}
           </select>
           <input name="quantity" type="number" min={1} defaultValue={1} className="input !w-20" />
           <SaveButton label="Hinzufügen" />
@@ -58,7 +59,7 @@ export function Components({ owner, ownerId, items, articles }: { owner: "rig" |
       </Card>
       <div className="rounded-xl border border-sky-800 bg-sky-950/30 p-4 text-sm">
         <div className="mb-1 font-semibold text-sky-300">So sieht es der Kunde</div>
-        {visible.length ? <ul className="list-disc pl-5">{visible.map((i) => <li key={i.id}>{i.quantity > 1 ? `${i.quantity} × ` : ""}{i.article.name}</li>)}</ul> : <p className="text-neutral-400">Keine sichtbaren Bestandteile.</p>}
+        {visible.length ? <ul className="list-disc pl-5">{customerItems(visible).map((t) => <li key={t}>{t}</li>)}</ul> : <p className="text-neutral-400">Keine sichtbaren Bestandteile.</p>}
       </div>
     </div>
   );

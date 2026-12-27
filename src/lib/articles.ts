@@ -46,3 +46,13 @@ export const nextArticleNumber = async (categoryId: string | null) => (await art
 
 /** Nummer für freie Positionen und Pauschalen, liegt außerhalb aller Nummernkreise. */
 export const DUMMY_NUMBER = "99999";
+
+/** Anlagenteile, wie der Kunde sie sieht: Gerätearten statt Modelle, gleiche zusammengezählt. */
+export function customerItems(items: { quantity: number; article: { name: string; standsFor?: { name: string } | null } }[]) {
+  const sum = new Map<string, number>();
+  for (const i of items) {
+    const name = i.article.standsFor?.name ?? i.article.name;
+    sum.set(name, (sum.get(name) ?? 0) + i.quantity);
+  }
+  return [...sum].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name));
+}

@@ -10,7 +10,7 @@ import { Card, L, NewTitle, Page, SaveButton } from "../ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dispo" };
 
-type SP = { board?: string; von?: string; tage?: string; team?: string; nur?: string; q?: string; edit?: string };
+type SP = { board?: string; von?: string; tage?: string; team?: string; ort?: string; nur?: string; q?: string; edit?: string };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
 
@@ -30,11 +30,12 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
     prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.jobPosition.findMany({
       where: { kind: "ARTICLE", articleId: { not: null }, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
-      select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, rentStatus: true, supplier: { select: { name: true } }, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true } }, days: { select: { date: true } } } } },
+      select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, fromSiteId: true, rentStatus: true, supplier: { select: { name: true } }, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true, siteId: true } }, days: { select: { date: true } } } } },
     }),
     stockLevels(),
   ]);
-  const positions = countedPositions(allPositions, levels.articles);
+  const site = levels.sites.find((s) => s.id === sp.ort) ?? null;
+  const positions = countedPositions(allPositions, levels.articles).filter((p) => !site || (p.fromSiteId ?? p.booking.team?.siteId) === site.id);
   const board = boards.find((b) => b.id === sp.board) ?? null;
 
   // Artikel des Boards: gewählte Artikel plus alle Artikel in gewählten Kategorien (mit Unterkategorien)
@@ -59,7 +60,8 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
       grid.set(p.articleId!, byDay);
     }
   }
-  const have = (a: (typeof articles)[number]) => levels.stock.get(a.id)?.have ?? 0;
+  const have = (a: (typeof articles)[number]) => (site ? levels.siteHave(a.id, site.id) : levels.stock.get(a.id)?.have ?? 0);
+  if (site) rows = rows.filter((a) => (levels.isSpread(a.id) && have(a) > 0) || grid.has(a.id));
   const tied = (a: (typeof articles)[number]) => levels.stock.get(a.id)?.tied ?? 0;
   const short = (a: (typeof articles)[number]) => [...(grid.get(a.id)?.values() ?? [])].some((u) => u.own > have(a));
   if (sp.team) rows = rows.filter((a) => [...(grid.get(a.id)?.values() ?? [])].some((u) => u.jobs.some((j) => j.teamId === sp.team)));
@@ -67,7 +69,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
   else if (sp.nur === "belegt") rows = rows.filter((a) => grid.has(a.id));
   const shortCount = articles.filter(short).length;
 
-  const link = (p: Partial<SP>) => `?${new URLSearchParams(Object.entries({ board: sp.board, von: sp.von, tage: sp.tage, team: sp.team, nur: sp.nur, q: sp.q, ...p }).filter(([, v]) => v) as [string, string][])}`;
+  const link = (p: Partial<SP>) => `?${new URLSearchParams(Object.entries({ board: sp.board, von: sp.von, tage: sp.tage, team: sp.team, ort: sp.ort, nur: sp.nur, q: sp.q, ...p }).filter(([, v]) => v) as [string, string][])}`;
   const chip = (a: boolean) => `rounded-full border px-3 py-1 text-sm ${a ? "border-amber-500 bg-amber-500 font-semibold text-black" : "border-neutral-700 text-neutral-300 hover:border-neutral-500"}`;
   const editing = sp.edit ? (sp.edit === "neu" ? null : boards.find((b) => b.id === sp.edit) ?? null) : undefined;
 
@@ -124,6 +126,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
         <input type="date" name="von" defaultValue={iso(start)} className="input !w-auto" />
         <select name="tage" defaultValue={String(days)} className="input !w-auto"><option value="14">2 Wochen</option><option value="28">4 Wochen</option><option value="56">8 Wochen</option><option value="91">3 Monate</option></select>
         <select name="team" defaultValue={sp.team ?? ""} className="input !w-auto"><option value="">alle Teams</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+        {levels.sites.length > 0 && <select name="ort" defaultValue={sp.ort ?? ""} aria-label="Lagerort" className="input !w-auto"><option value="">alle Lagerorte</option>{levels.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
         <select name="nur" defaultValue={sp.nur ?? ""} className="input !w-auto"><option value="">alle Artikel</option><option value="belegt">nur belegte</option><option value="engpass">nur Engpässe</option></select>
         <input name="q" defaultValue={sp.q} placeholder="Artikel suchen" className="input !w-48" />
         <button className="btn-ghost">Anzeigen</button>

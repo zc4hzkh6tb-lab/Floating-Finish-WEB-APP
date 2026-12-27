@@ -17,6 +17,8 @@ export type Pos = {
   id: string;
   kind: string;
   articleId: string | null;
+  placeholderId?: string | null; // Geräteart, für die der Artikel eingesetzt wurde
+  fromSiteId?: string | null; // von einem anderen Standort geholt
   number: string | null;
   name: string;
   description: string | null;
@@ -32,6 +34,11 @@ export type Pos = {
   discount: number;
   hidden: boolean;
   costPrice: number;
+};
+/** Name auf Kundendokumenten: die Geräteart (z. B. „Kamera“) statt des Modells, außer der Name wurde im Job von Hand geändert. */
+export const customerName = (p: { name: string; placeholder?: { name: string } | null; article?: { name: string; standsFor?: { name: string } | null } | null }) => {
+  const kind = p.placeholder?.name ?? p.article?.standsFor?.name;
+  return kind && p.name === p.article?.name ? kind : p.name;
 };
 /** Berechnete Menge: was über die Anlage/das Paket hinausgeht. */
 export const billableQty = (p: Pick<Pos, "quantity" | "includedQty">) => Math.max(0, p.quantity - (p.includedQty || 0));

@@ -13,7 +13,7 @@ import { Card, L, NewTitle, Page, SaveButton } from "../ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Inventar" };
 
-export default async function InventarPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; kat?: string; kind?: string; art?: string }> }) {
+export default async function InventarPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; kat?: string; kind?: string; art?: string; ort?: string }> }) {
   await requireArea("material");
   const sp = await searchParams;
   const tree = await categoryTree();
@@ -25,10 +25,12 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
     ...(sp.kind ? { kind: sp.kind as ArticleKind } : {}),
     ...(sp.art === "loose" ? { isBundle: true, bundleFixed: false } : sp.art === "fixed" ? { isBundle: true, bundleFixed: true } : sp.art === "none" ? { isBundle: false } : {}),
   };
-  const [articles, { stock }] = await Promise.all([
+  const [found, { stock, sites, spread, isSpread, siteHave }] = await Promise.all([
     prisma.article.findMany({ where, orderBy: [{ number: "asc" }, { name: "asc" }], include: { units: { select: { status: true } } } }),
     stockLevels(),
   ]);
+  const articles = found.filter((a) => !sp.ort || (sp.ort === "offen" ? !isSpread(a.id) && !a.placeholder : isSpread(a.id) && siteHave(a.id, sp.ort) > 0));
+  const places = (id: string) => sites.filter((s) => (spread.get(id)?.get(s.id) ?? 0) > 0).map((s) => `${s.name} ${spread.get(id)!.get(s.id)}`).join(" · ");
   const categories = tree.flat.map((c) => ({ id: c.id, name: c.path }));
   const tiedNote = (id: string) => {
     const s = stock.get(id);
@@ -48,12 +50,13 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
         <L label="Sets">
           <select name="art" defaultValue={sp.art ?? ""} className="input"><option value="">alle</option><option value="none">Einzelartikel</option><option value="loose">Lose Sets</option><option value="fixed">Feste Einheiten</option></select>
         </L>
+        {sites.length > 0 && <L label="Lagerort"><select name="ort" defaultValue={sp.ort ?? ""} className="input"><option value="">alle</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="offen">nicht verteilt</option></select></L>}
         <button className="btn-ghost">Filtern</button>
       </form>
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
         <table className="w-full text-sm">
           <thead className="bg-neutral-900 text-left text-xs text-neutral-400">
-            <tr><th className="p-2">Nr.</th><th className="p-2">Artikel</th><th className="p-2">Kategorie</th><th className="p-2">Art</th><th className="p-2 text-right">Bestand</th><th className="p-2">Geräte</th><th className="p-2">Lagerort</th><th className="p-2">Kunde sieht</th></tr>
+            <tr><th className="p-2">Nr.</th><th className="p-2">Artikel</th><th className="p-2">Kategorie</th><th className="p-2">Art</th><th className="p-2 text-right">Bestand</th><th className="p-2">Geräte</th><th className="p-2">{sites.length ? "Lagerort / Lagerplatz" : "Lagerplatz"}</th><th className="p-2">Kunde sieht</th></tr>
           </thead>
           <tbody>
             {articles.map((a) => {
@@ -64,9 +67,9 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
                   <td className="p-2"><span className="font-medium text-amber-400">{a.name}</span>{a.isBundle && <span className={`ml-2 whitespace-nowrap rounded px-1.5 text-[10px] ${a.bundleFixed ? "bg-sky-900/60 text-sky-200" : "bg-violet-900/60 text-violet-200"}`}>{SET_LABEL[setKind(a)]}</span>}<div className="text-xs text-neutral-500">{[[a.manufacturer, a.model].filter(Boolean).join(" "), a.internalName].filter(Boolean).join(" · ")}</div></td>
                   <td className="p-2 text-xs">{a.categoryId ? tree.byId.get(a.categoryId)?.path : "–"}</td>
                   <td className="p-2">{ARTICLE_KIND[a.kind]}</td>
-                  <td className="p-2 text-right">{setKind(a) === "loose" ? <span className="text-neutral-400" title="So oft lässt sich das Set aus dem Bestand der Teile zusammenstellen">{stock.get(a.id)?.have ?? 0}× möglich</span> : <>{a.quantity} {a.unit}</>}{tiedNote(a.id)}</td>
+                  <td className="p-2 text-right">{a.placeholder ? <span className="text-xs text-emerald-300">Platzhalter</span> : setKind(a) === "loose" ? <span className="text-neutral-400" title="So oft lässt sich das Set aus dem Bestand der Teile zusammenstellen">{stock.get(a.id)?.have ?? 0}× möglich</span> : <>{a.quantity} {a.unit}</>}{tiedNote(a.id)}</td>
                   <td className="p-2">{a.units.length ? `${a.units.length} erfasst` : "–"}{defect > 0 && <span className="ml-1 rounded bg-red-900/60 px-1.5 text-xs text-red-300">{defect} defekt</span>}</td>
-                  <td className="p-2">{a.storage ?? "–"}</td>
+                  <td className="p-2">{places(a.id) && <div>{places(a.id)}</div>}<span className={places(a.id) ? "text-xs text-neutral-500" : ""}>{a.storage ?? (places(a.id) ? "" : "–")}</span></td>
                   <td className="p-2">{a.customerVisible ? "ja" : "–"}</td>
                 </RowLink>
               );
