@@ -9,6 +9,7 @@ import { POS_KINDS, type Pos, type PosKind } from "@/lib/positions";
 import { rentFactor } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
 import { inFixedUnit } from "@/lib/sets";
+import { devicePicker } from "@/lib/placeholders";
 
 export type NewPos = { kind: string; articleId?: string; name?: string; quantity?: number; unitPrice?: number; description?: string; unit?: string; days?: number; includedQty?: number };
 
@@ -29,7 +30,7 @@ async function lockedPositions(bookingId: string) {
   return new Map(rows.filter((r) => inFixedUnit(r, byId, (id) => fixed.has(id))).map((r) => [r.id, r.parentId]));
 }
 
-async function build(bookingId: string, items: NewPos[]) {
+async function build(bookingId: string, items: NewPos[], resolve = true) {
   const [dayCountRaw, settings, booking] = await Promise.all([
     prisma.bookingDay.count({ where: { bookingId } }),
     getSettings(),
@@ -44,7 +45,28 @@ async function build(bookingId: string, items: NewPos[]) {
     include: { bundleItems: { orderBy: { sortOrder: "asc" }, include: { article: true } } },
   });
   const artById = new Map(arts.map((a) => [a.id, a]));
-  type Row = { kind: PosKind; articleId: string | null; number: string | null; name: string; description: string | null; quantity: number; unit: string; days: number; unitPrice: number; bundleChild: boolean; includedQty: number; discount?: number; children: Row[] };
+  // Platzhalter (z. B. Kamera) durch Geräte vom Standort des Teams ersetzen; was dort fehlt, bleibt als Platzhalter offen
+  const placeholderOf = new Map<NewPos, string>();
+  if (resolve && items.some((i) => i.articleId && artById.get(i.articleId)?.placeholder)) {
+    const pick = await devicePicker(bookingId);
+    const split: NewPos[] = [];
+    for (const i of items) {
+      const ph = i.kind === "ARTICLE" && i.articleId ? artById.get(i.articleId) : undefined;
+      if (!ph?.placeholder) { split.push(i); continue; }
+      let included = i.includedQty ?? 0;
+      for (const t of pick(ph.id, i.quantity ?? 1)) {
+        const inc = Math.min(included, t.quantity);
+        included -= inc;
+        const part: NewPos = { ...i, articleId: t.articleId, quantity: t.quantity, includedQty: inc, unitPrice: i.unitPrice ?? ph.rentalPrice ?? undefined };
+        if (t.articleId !== ph.id) placeholderOf.set(part, ph.id);
+        split.push(part);
+      }
+    }
+    const added = split.map((i) => i.articleId).filter((id): id is string => !!id && !artById.has(id));
+    for (const a of await prisma.article.findMany({ where: { id: { in: added } }, include: { bundleItems: { orderBy: { sortOrder: "asc" }, include: { article: true } } } })) artById.set(a.id, a);
+    items = split;
+  }
+  type Row = { placeholderId?: string | null; kind: PosKind; articleId: string | null; number: string | null; name: string; description: string | null; quantity: number; unit: string; days: number; unitPrice: number; bundleChild: boolean; includedQty: number; discount?: number; children: Row[] };
   // Bestandteile eines Sets als Unterpositionen, auch Sets im Set (Preis steckt im Set)
   const parts = (bundleId: string, quantity: number, included: number, days: number, path: string[]): Row[] => {
     const set = artById.get(bundleId);
@@ -62,6 +84,7 @@ async function build(bookingId: string, items: NewPos[]) {
       return {
         kind,
         articleId: a?.id ?? null,
+        placeholderId: placeholderOf.get(i) ?? null,
         number: a?.number ?? (def.priced ? DUMMY_NUMBER : null),
         name: i.name ?? a?.name ?? def.label,
         description: i.description ?? null,
@@ -88,7 +111,7 @@ export async function addPositions(bookingId: string, items: NewPos[], beforeId:
   const cur = await prisma.jobPosition.findMany({ where: { bookingId }, orderBy: { sortOrder: "asc" } });
   const rows = await build(bookingId, items);
   if (!beforeId && !parentId && rows.length === 1 && rows[0].articleId && !rows[0].children.length) {
-    const same = cur.find((p) => p.articleId === rows[0].articleId && p.kind === "ARTICLE" && !p.parentId);
+    const same = cur.find((p) => p.articleId === rows[0].articleId && p.kind === "ARTICLE" && !p.parentId && p.placeholderId === (rows[0].placeholderId ?? null));
     if (same) {
       await prisma.jobPosition.update({ where: { id: same.id }, data: { quantity: same.quantity + rows[0].quantity } });
       return list(bookingId);
@@ -233,4 +256,63 @@ export async function importRequest(bookingId: string, rigId: string | null = nu
   const res = await addPositions(bookingId, items, null);
   await log(bookingId, `Anfrage in Positionen importiert (${items.length} Zeilen)`);
   return res;
+}
+
+/**
+ * Geräte an den Standort des Teams anpassen: Positionen, die für einen Platzhalter stehen, werden mit Geräten von dort neu besetzt.
+ * Fest gewählte Artikel, Zumiete und Jobs, die schon gepackt werden, bleiben unverändert.
+ */
+export async function matchTeamDevices(bookingId: string) {
+  await gate("jobs", "position.matchTeamDevices", "Geräte an das Team anpassen", bookingId);
+  await requireBackoffice();
+  if (await prisma.scanEvent.count({ where: { bookingId } })) return list(bookingId);
+  const rows = await prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", rentIn: false, bundleChild: false, packed: false, OR: [{ placeholderId: { not: null } }, { article: { placeholder: true } }] }, orderBy: { sortOrder: "asc" }, include: { article: true, placeholder: true } });
+  // Gleiche Geräteart mit gleichen Bedingungen zusammen besetzen
+  const groups = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const key = JSON.stringify([r.placeholderId ?? r.articleId, r.parentId, r.days, r.discount, r.hidden, r.description]);
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const pick = await devicePicker(bookingId, rows.map((r) => r.id));
+  const changes: string[] = [];
+  for (const group of groups.values()) {
+    const first = group[0];
+    const ph = first.placeholder ?? first.article!;
+    const total = group.reduce((n, r) => n + r.quantity, 0);
+    const picked = pick(ph.id, total, group.map((r) => r.articleId!));
+    const sum = (list: { articleId: string | null; quantity: number }[]) => JSON.stringify([...list.reduce((m, x) => m.set(x.articleId, (m.get(x.articleId) ?? 0) + x.quantity), new Map<string | null, number>())].sort());
+    if (sum(group) === sum(picked)) continue;
+    let included = group.reduce((n, r) => n + r.includedQty, 0);
+    // Von Hand geänderte Preise behalten, sonst gilt der Preis der Geräteart bzw. des neuen Geräts
+    const listPrice = ph.rentalPrice ?? first.article!.rentalPrice ?? 0;
+    const items = picked.map((t): NewPos => {
+      const inc = Math.min(included, t.quantity);
+      included -= inc;
+      return { kind: "ARTICLE", articleId: t.articleId, quantity: t.quantity, includedQty: inc, days: first.days, description: first.description ?? undefined, unitPrice: first.unitPrice !== listPrice ? first.unitPrice : (ph.rentalPrice ?? undefined) };
+    });
+    const built = await build(bookingId, items, false);
+    const ids = group.map((r) => r.id);
+    const next = await prisma.jobPosition.findFirst({ where: { bookingId, sortOrder: { gt: first.sortOrder } }, orderBy: { sortOrder: "asc" }, select: { sortOrder: true } });
+    const size = (l: typeof built): number => l.reduce((n, r) => n + 1 + size(r.children), 0);
+    const step = ((next?.sortOrder ?? first.sortOrder + 1000) - first.sortOrder) / (size(built) + 1);
+    await prisma.$transaction(async (tx) => {
+      let n = 0;
+      const create = async (l: typeof built, parentId: string | null) => {
+        let firstId: string | null = null;
+        for (const { children, ...data } of l) {
+          const c = await tx.jobPosition.create({ data: { ...data, discount: parentId === first.parentId ? first.discount : 0, hidden: first.hidden, placeholderId: data.bundleChild || data.articleId === ph.id ? null : ph.id, bookingId, parentId, sortOrder: first.sortOrder + step * n++ } });
+          firstId ??= c.id;
+          await create(children, c.id);
+        }
+        return firstId;
+      };
+      const newId = await create(built, first.parentId);
+      // Von Hand angelegte Unterpositionen wandern mit
+      await tx.jobPosition.updateMany({ where: { parentId: { in: ids }, bundleChild: false }, data: { parentId: newId } });
+      await tx.jobPosition.deleteMany({ where: { id: { in: ids } } });
+    });
+    changes.push(`${ph.name}: ${built.map((r) => `${r.quantity.toLocaleString("de-DE")}× ${r.articleId === ph.id ? "noch offen" : r.name}`).join(", ")}`);
+  }
+  if (changes.length) await log(bookingId, `Geräte an das Team angepasst. ${changes.join("; ")}`);
+  return list(bookingId);
 }

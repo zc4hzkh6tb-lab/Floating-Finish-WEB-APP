@@ -22,7 +22,7 @@ export async function loadJob(id: string) {
       documents: { orderBy: { createdAt: "desc" } },
       owner: true,
       eventTemplate: { select: { id: true, name: true, ...jobFitInclude.eventTemplate.select } },
-      team: { include: { members: true } },
+      team: { include: { members: true, site: true } },
       organizerRef: true,
       locationRef: true,
     },

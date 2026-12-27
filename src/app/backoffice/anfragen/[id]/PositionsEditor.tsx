@@ -3,18 +3,22 @@
 import { useMemo, useState, useTransition } from "react";
 import { BLOCKS, POS_KINDS, posTotal, type Pos, type PosKind } from "@/lib/positions";
 import { inFixedUnit, setKind } from "@/lib/sets";
-import { addPositions, deletePositions, importRequest, saveTree, updatePosition, type NewPos } from "../../position-actions";
+import { addPositions, deletePositions, importRequest, matchTeamDevices, saveTree, updatePosition, type NewPos } from "../../position-actions";
 
 export type CatalogCat = { id: string; name: string; parentId: string | null };
-export type CatalogArticle = { id: string; number: string | null; name: string; categoryId: string | null; rentalPrice: number | null; unit: string; quantity: number; internalName?: string | null; isBundle?: boolean; bundleFixed?: boolean };
+export type CatalogArticle = { id: string; number: string | null; name: string; categoryId: string | null; rentalPrice: number | null; unit: string; quantity: number; internalName?: string | null; isBundle?: boolean; bundleFixed?: boolean; placeholder?: boolean };
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 const DRAG = "application/x-ff-pos";
 type DragData = { t: "article"; id: string } | { t: "block"; kind: PosKind } | { t: "row"; id: string };
 
 /** Positionen eines Jobs: links Artikelbaum und Bausteine, rechts die Positionsliste. Ziehen oder Klicken fügt ein. */
-export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, avail, discountLimit = null }: { bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean; avail: { have: Record<string, number>; other: Record<string, number>; tied: Record<string, number> }; discountLimit?: number | null }) {
+export function PositionsEditor({ bookingId, initial, cats, articles: allArticles, readOnly, avail, discountLimit = null, packing = false }: { bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean; avail: { have: Record<string, number>; other: Record<string, number>; tied: Record<string, number>; site: { id: string; name: string } | null; team: string | null; pool: string[] | null; unspread: string[] }; discountLimit?: number | null; packing?: boolean }) {
   const [rows, setRows] = useState<Pos[]>(initial);
+  // Materialpool: mit Team nur, was an dessen Standort liegt
+  const [allSites, setAllSites] = useState(false);
+  const articles = useMemo(() => { const pool = avail.pool && !allSites ? new Set(avail.pool) : null; return pool ? allArticles.filter((a) => pool.has(a.id)) : allArticles; }, [allArticles, avail.pool, allSites]);
+  const unspread = useMemo(() => new Set(avail.unspread), [avail.unspread]);
   const [notice, setNotice] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -132,13 +136,16 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
   const net = rows.reduce((n, r) => n + posTotal(r), 0);
   // Verfügbarkeit: eigener Bedarf je Artikel gegen Bestand minus Bedarf anderer Jobs an denselben Tagen
   const ownNeed = new Map<string, number>();
-  const kinds = new Map(articles.map((a) => [a.id, setKind(a)]));
+  const kinds = new Map(allArticles.map((a) => [a.id, setKind(a)]));
+  const placeholders = new Set(allArticles.filter((a) => a.placeholder).map((a) => a.id));
+  const unfilled = rows.filter((r) => r.articleId && placeholders.has(r.articleId) && !r.rentIn);
+  const foreign = avail.site ? rows.filter((r) => r.placeholderId && r.articleId && !r.rentIn && !(avail.have[r.articleId] > 0)) : [];
   const isSet = (r: Pos) => !!r.articleId && kinds.get(r.articleId) === "loose"; // loses Set: gezählt werden die Teile
   const isUnit = (r: Pos) => !!r.articleId && kinds.get(r.articleId) === "fixed"; // feste Einheit: zählt selbst
   const locked = new Set(rows.filter((r) => inFixedUnit(r, byId, (id) => kinds.get(id) === "fixed")).map((r) => r.id));
-  rows.forEach((r) => { if (r.kind === "ARTICLE" && r.articleId && !r.rentIn && !isSet(r) && !locked.has(r.id)) ownNeed.set(r.articleId, (ownNeed.get(r.articleId) ?? 0) + r.quantity); });
+  rows.forEach((r) => { if (r.kind === "ARTICLE" && r.articleId && !r.rentIn && !placeholders.has(r.articleId) && !isSet(r) && !locked.has(r.id)) ownNeed.set(r.articleId, (ownNeed.get(r.articleId) ?? 0) + r.quantity); });
   const free = (id: string) => (avail.have[id] ?? 0) - (avail.other[id] ?? 0);
-  const missing = [...ownNeed].filter(([id, n]) => n > free(id)).map(([id, n]) => ({ id, n, free: free(id), name: articles.find((a) => a.id === id)?.name ?? "?" }));
+  const missing = [...ownNeed].filter(([id, n]) => n > free(id)).map(([id, n]) => ({ id, n, free: free(id), name: allArticles.find((a) => a.id === id)?.name ?? "?" }));
 
   const Tree = ({ parent, depth }: { parent: string | null; depth: number }) => (
     <>
@@ -178,8 +185,9 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
       title="In die Positionen ziehen oder doppelklicken"
     >
       <span className="w-10 shrink-0 font-mono text-[10px] text-neutral-500">{a.number}</span>
-      <span className="flex-1">{a.name}</span>
+      <span className="flex-1">{a.name}{avail.site && unspread.has(a.id) && <span className="ml-1 text-[9px] text-neutral-500" title="Noch keinem Standort zugewiesen, steht allen Teams zur Verfügung">nicht verteilt</span>}</span>
       <span className="text-[10px] text-neutral-600" title={setKind(a) === "loose" ? "So oft aus dem Bestand möglich" : "Einzeln buchbarer Bestand"}>{avail.have[a.id] ?? a.quantity}</span>
+      {a.placeholder && <span className="rounded bg-emerald-900/60 px-1 text-[9px] text-emerald-200" title="Wird mit einem Gerät vom Standort des Teams besetzt">Platzhalter</span>}
       {a.isBundle && <span className={`rounded px-1 text-[9px] ${a.bundleFixed ? "bg-sky-900/60 text-sky-200" : "bg-violet-900/60 text-violet-200"}`}>{a.bundleFixed ? "Einheit" : "Set"}</span>}
       {!readOnly && <button type="button" onClick={() => insert({ t: "article", id: a.id }, null, true)} className="rounded px-1 text-amber-400 opacity-0 group-hover:opacity-100">＋</button>}
     </div>
@@ -200,6 +208,14 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
             </div>
           </div>
           <div className="rounded-xl border border-neutral-800 p-2">
+            {avail.site ? (
+              <div className="mb-2 px-1 text-xs">
+                <div className="font-semibold text-emerald-300">{allSites ? "Material aller Standorte" : `Material von ${avail.site.name}`}</div>
+                <button type="button" onClick={() => setAllSites((v) => !v)} className="text-neutral-400 underline hover:text-white">{allSites ? `nur ${avail.site.name} zeigen` : "auch andere Standorte zeigen"}</button>
+              </div>
+            ) : (
+              <p className="mb-2 px-1 text-xs text-neutral-500">{avail.team ? `${avail.team} hat noch keinen Materialstandort. Es wird das gesamte Material gezeigt.` : "Noch kein Team gewählt. Es wird das gesamte Material gezeigt."}</p>
+            )}
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Artikel suchen (Name oder Nr.) …" className="input !py-1.5 text-sm" />
             <div className="mt-2">
               {hits ? (
@@ -234,10 +250,20 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
             <span className="ml-auto text-xs text-neutral-500">{pending ? "speichert …" : `${rows.length} Zeilen`}</span>
           </div>
         )}
+        {(unfilled.length > 0 || foreign.length > 0) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-700 bg-amber-500/10 p-3 text-sm text-amber-100">
+            <div>
+              {unfilled.length > 0 && <div>Noch ohne Gerät: {unfilled.map((r) => `${r.quantity.toLocaleString("de-DE")}× ${r.name}`).join(", ")}. {!avail.team ? "Wähle oben das Team, dann werden die Geräte von dessen Standort eingesetzt." : !avail.site ? `${avail.team} braucht dafür einen Materialstandort.` : `Am Standort ${avail.site.name} ist dafür nichts mehr frei.`}</div>}
+              {foreign.length > 0 && <div>Nicht am Standort {avail.site!.name}: {foreign.map((r) => r.name).join(", ")}</div>}
+              {packing && <div className="text-xs">Der Job wird schon gepackt, deshalb werden Geräte nicht mehr automatisch getauscht.</div>}
+            </div>
+            {!readOnly && avail.site && !packing && <button type="button" disabled={pending} onClick={() => run(() => matchTeamDevices(bookingId))} className="btn-ghost !py-1.5 text-sm">Geräte neu zuordnen</button>}
+          </div>
+        )}
         {missing.length > 0 && (
           <div className="rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
             <div className="font-semibold text-red-200">⚠ Engpass: {missing.length} Artikel reichen an den VA-Tagen nicht</div>
-            <ul className="mt-1 text-red-100">{missing.map((m) => <li key={m.id}>{m.name}: gebraucht {m.n}, frei {m.free} → {m.n - m.free} fehlen{avail.tied[m.id] ? ` (${avail.tied[m.id].toLocaleString("de-DE")} weitere stecken in festen Einheiten)` : ""}</li>)}</ul>
+            <ul className="mt-1 text-red-100">{missing.map((m) => <li key={m.id}>{m.name}: gebraucht {m.n}, frei{avail.site && !unspread.has(m.id) ? ` am Standort ${avail.site.name}` : ""} {m.free} → {m.n - m.free} fehlen{avail.tied[m.id] ? ` (${avail.tied[m.id].toLocaleString("de-DE")} weitere stecken in festen Einheiten)` : ""}</li>)}</ul>
             <p className="mt-1 text-xs text-red-200/80">Fehlmengen zumieten: Position als „Zum.“ markieren oder unter „Pläne & Dokumente“ eine Zumietanfrage an einen Lieferanten erstellen.</p>
           </div>
         )}
@@ -313,6 +339,8 @@ export function PositionsEditor({ bookingId, initial, cats, articles, readOnly, 
                         />
                       )}
                       {def.priced && r.kind !== "ARTICLE" && <span className="px-1 text-[10px] uppercase text-neutral-500">{def.short}</span>}
+                      {r.articleId && placeholders.has(r.articleId) && <span className="px-1 text-[10px] uppercase text-amber-300">Platzhalter, noch kein Gerät</span>}
+                      {r.placeholderId && <span className="px-1 text-[10px] text-emerald-300">für {allArticles.find((a) => a.id === r.placeholderId)?.name ?? "Platzhalter"}</span>}
                       {isSet(r) && <span className="px-1 text-[10px] uppercase text-violet-300">Loses Set</span>}
                       {isUnit(r) && <span className="px-1 text-[10px] uppercase text-sky-300">Feste Einheit</span>}
                       {r.bundleChild && <span className="px-1 text-[10px] text-neutral-500">{locked.has(r.id) ? "fest in der Einheit" : "im Set enthalten"}</span>}

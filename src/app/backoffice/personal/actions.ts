@@ -51,6 +51,7 @@ export async function saveTeam(f: FormData) {
     name: String(f.get("name") ?? "").trim(),
     color: String(f.get("color") || "#0ea5e9"),
     base: String(f.get("base") ?? "").trim() || null,
+    ...(f.has("siteId") ? { siteId: String(f.get("siteId")) || null } : {}),
     notes: String(f.get("notes") ?? "").trim() || null,
     sortOrder: parseInt(String(f.get("sortOrder") ?? "0"), 10) || 0,
   };
