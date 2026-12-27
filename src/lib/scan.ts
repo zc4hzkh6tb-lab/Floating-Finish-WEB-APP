@@ -31,7 +31,7 @@ export async function resolveCode(raw: string) {
 /** Stand Packen/Rückgabe eines Jobs: Soll aus den Positionen, Ist aus den Scans. */
 export async function scanStatus(bookingId: string): Promise<ScanStatus> {
   const [positions, scans] = await Promise.all([
-    prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", articleId: { not: null } }, include: { article: true }, orderBy: { sortOrder: "asc" } }),
+    prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", articleId: { not: null }, staffRequestId: null }, include: { article: true }, orderBy: { sortOrder: "asc" } }),
     prisma.scanEvent.findMany({ where: { bookingId }, include: { article: true, unit: true }, orderBy: { at: "asc" } }),
   ]);
   const map = new Map<string, ScanRow>();

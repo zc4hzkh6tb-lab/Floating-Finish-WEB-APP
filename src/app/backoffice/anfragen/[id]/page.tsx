@@ -14,6 +14,9 @@ import { driverBlock, jobDrivers } from "@/lib/drivers";
 import { VehicleForm } from "./VehicleForm";
 import { getSettings } from "@/lib/settings";
 import { crewConflicts } from "@/lib/crew";
+import { jobGear } from "@/lib/gear";
+import { refreshGear } from "../../gear-actions";
+import { StaffPicker } from "./StaffPicker";
 import { RUNDOWN_KINDS, TECH_ITEMS } from "@/lib/show";
 import { copyJobNextYear, deleteCustomerFile, deleteRundownItem, disablePortal, enablePortal, importClasses, moveRundownItem, saveReport, saveRundownItem } from "../../show-actions";
 import { headers } from "next/headers";
@@ -151,7 +154,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         <div className="mt-3 rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
           <Link href={`/backoffice/anfragen/${b.id}?tab=positionen`} className="font-semibold text-red-200 hover:underline">⚠ Materialengpass bei {short.length} Artikel{short.length > 1 ? "n" : ""}</Link>
           <ul className="mt-1 text-red-100">
-            {short.map((x) => <li key={x.articleId}>{x.name}: {x.need} gebraucht, {x.have} {x.site ? `am Standort ${x.site}` : "im Bestand"} ({new Date(x.date).toLocaleDateString("de-DE", { timeZone: "UTC" })}{x.others.length ? `, auch in Job ${x.others.map((n) => `#${n}`).join(", ")}` : ""})</li>)}
+            {short.map((x) => <li key={x.articleId}>{x.name}: {x.need} gebraucht, {x.have} {x.person ? `bei ${x.person}` : x.site ? `am Lagerort ${x.site}` : "im Bestand"} ({new Date(x.date).toLocaleDateString("de-DE", { timeZone: "UTC" })}{x.others.length ? `, auch in Job ${x.others.map((n) => `#${n}`).join(", ")}` : ""})</li>)}
           </ul>
         </div>
       )}
@@ -172,7 +175,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         ))}
       </nav>
       <div className="mt-5">
-        {tab === "allgemein" && <TabAllgemein b={b} />}
+        {tab === "allgemein" && <TabAllgemein b={b} teams={teams} />}
         {tab === "anforderungen" && <TabAnforderungen b={b} />}
         {tab === "positionen" && <TabPositionen b={b} />}
         {tab === "kalkulation" && <TabKalkulation b={b} />}
@@ -186,7 +189,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   );
 }
 
-async function TabAllgemein({ b }: { b: Job }) {
+async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: string }[] }) {
   const [organizers, locations, series] = await Promise.all([
     prisma.organizer.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.location.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
@@ -203,6 +206,16 @@ async function TabAllgemein({ b }: { b: Job }) {
       {b.status === "SCHNELLANFRAGE" && (
         <p className="rounded-lg border border-cyan-700 bg-cyan-950/30 p-3 text-sm">Schnellanfrage: Ergänze die fehlenden Angaben hier und unter „Anforderungen Kunde“, dann oben auf „Anfrage“ klicken.</p>
       )}
+      <Card title="Team (intern, der Kunde sieht es nicht)">
+        <form action={setOwnerTeam} className="flex flex-wrap items-end gap-3">
+          <Hidden id={b.id} /><input type="hidden" name="ownerId" value={b.ownerId ?? ""} />
+          <label className="min-w-56"><span className="mb-1 block text-xs text-neutral-400">Welches Team fährt?</span>
+            <select key={`s${b.teamId}`} name="teamId" defaultValue={b.teamId ?? ""} className="input"><option value="">noch offen</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+          </label>
+          <button className="btn-primary !py-2 text-sm">Team übernehmen</button>
+          <p className="text-xs text-neutral-400">{b.team ? <>Material von {b.team.site?.name ?? "keinem festen Lagerort"} · Stammpersonal: {b.team.members.map((m) => m.name).join(", ") || "noch keins"}</> : "Danach werden Material und Stammpersonal dieses Teams vorgeschlagen."}</p>
+        </form>
+      </Card>
       <TemplatePanel b={b} />
       <form action={updateBasics} key={b.id + b.eventName + b.perspectives + "/" + b.speakers} className="grid gap-4 lg:grid-cols-2">
         <Hidden id={b.id} />
@@ -401,16 +414,18 @@ async function TabPositionen({ b }: { b: Job }) {
   const [positions, tree, articles, { level, user }, { levels: _levels, ...avail }, settings, scans] = await Promise.all([
     prisma.jobPosition.findMany({ where: { bookingId: b.id }, orderBy: { sortOrder: "asc" } }),
     categoryTree(),
-    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, internalName: true, isBundle: true, bundleFixed: true, placeholder: true } }),
+    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, internalName: true, isBundle: true, bundleFixed: true, placeholder: true, standsForId: true, crewPositionId: true } }),
     requireArea("jobs"),
     availabilityFor(b.id),
     getSettings(),
     prisma.scanEvent.count({ where: { bookingId: b.id } }),
   ]);
   void _levels;
+  const bringers = Object.fromEntries(b.staff.map((r) => [r.id, r.user.name]));
   return (
     <div className="space-y-4">
       <PositionsEditor
+        bringers={bringers}
         key={b.teamId ?? "ohne"}
         packing={scans > 0}
         bookingId={b.id}
@@ -474,15 +489,20 @@ function DocPanel({ b }: { b: Job }) {
 }
 
 async function TabPersonal({ b }: { b: Job }) {
-  const [people, positions, conflicts] = await Promise.all([
+  const [people, positions, conflicts, gear, slots] = await Promise.all([
     prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, include: { positions: true } }),
     prisma.position.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     crewConflicts(b.id),
+    jobGear(b.id),
+    prisma.jobPosition.findMany({ where: { bookingId: b.id, article: { crewPositionId: { not: null } } }, select: { name: true, quantity: true, children: { where: { staffRequestId: { not: null } }, select: { staffRequestId: true } } } }),
   ]);
+  const openSlots = slots.map((x) => ({ name: x.name, n: x.quantity - new Set(x.children.map((c) => c.staffRequestId)).size })).filter((x) => x.n > 0);
   const teamIds = new Set(b.team?.members.map((m) => m.id) ?? []);
+  const asked = new Set(b.staff.filter((x) => x.status === "OFFEN" || x.status === "ZUGESAGT").map((x) => x.userId));
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Angefragtes Personal">
+        {openSlots.length > 0 && <p className="mb-2 rounded-lg border border-amber-700 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">Noch zu besetzen: {openSlots.map((x) => `${x.n.toLocaleString("de-DE")}× ${x.name}`).join(", ")}</p>}
         {b.staff.length === 0 && <p className="text-neutral-500">Noch niemand angefragt.</p>}
         <div className="space-y-2">
           {b.staff.map((r) => (
@@ -492,6 +512,7 @@ async function TabPersonal({ b }: { b: Job }) {
                   <div className="font-medium">{r.user.name} <span className="text-neutral-400">· {r.task}</span></div>
                   <div className="text-xs text-neutral-500">{r.days.map((d) => d.day).sort((x, y) => +x.date - +y.date).map((d) => fmtDay(d.date)).join(", ")}</div>
                   {r.responseNote && <div className="mt-1 text-xs text-neutral-300">„{r.responseNote}“</div>}
+                  <GearNote r={r} gear={gear.get(r.id)} />
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <span className={`text-xs font-semibold ${STAFF_TEXT[r.status]}`}>{STAFF_LABEL[r.status]}</span>
@@ -507,18 +528,13 @@ async function TabPersonal({ b }: { b: Job }) {
       <Card title="Personal anfragen">
         <form action={createStaffRequests} className="space-y-2">
           <Hidden id={b.id} />
-          <input name="task" list="positions" className="input" placeholder="Aufgabe / Position, z. B. Kamera K1" required />
+          <input name="task" list="positions" className="input" placeholder="Aufgabe, z. B. Kamera K1 (leer = Position der Person)" />
           <datalist id="positions">{positions.map((p) => <option key={p.id} value={p.name} />)}</datalist>
-          {b.team && <p className="text-xs text-neutral-400">Mitglieder von {b.team.name} sind markiert.</p>}
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {people.map((u) => (
-              <label key={u.id} className={`flex items-center gap-1.5 text-xs ${teamIds.has(u.id) ? "text-sky-200" : ""}`}>
-                <input type="checkbox" name="userIds" value={u.id} className="size-3.5 accent-amber-500" />
-                {u.name}{u.positions.length > 0 && <span className="text-neutral-500">({u.positions.map((p) => p.name).join(", ")})</span>}{teamIds.has(u.id) && " ★"}
-                {conflicts.has(u.id) && <span className="text-red-400" title={conflicts.get(u.id)!.join("\n")}>⚠ {conflicts.get(u.id)![0]}{conflicts.get(u.id)!.length > 1 ? " …" : ""}</span>}
-              </label>
-            ))}
-          </div>
+          <StaffPicker
+            key={`${b.teamId}/${b.staff.length}`}
+            team={b.team?.name ?? null}
+            people={people.map((u) => ({ id: u.id, name: u.name, positions: u.positions.map((p) => p.name).join(", "), core: teamIds.has(u.id), asked: asked.has(u.id), conflicts: conflicts.get(u.id) ?? [] }))}
+          />
           <DayChecks b={b} selected={new Set(b.days.map((d) => d.id))} />
           <input name="message" className="input" placeholder="Nachricht (optional)" />
           <button className="btn-ghost">Anfrage an Team senden</button>
@@ -526,6 +542,27 @@ async function TabPersonal({ b }: { b: Job }) {
         </form>
       </Card>
       <LogisticsCard b={b} />
+    </div>
+  );
+}
+
+/** Was die angefragte Person mitbringt, und ob das Material schon im Job steht. */
+function GearNote({ r, gear }: { r: Job["staff"][number]; gear?: { items: string[]; inJob: string[]; stale: boolean } }) {
+  if (!gear) return null;
+  const list = r.status === "ZUGESAGT" && gear.inJob.length ? gear.inJob : gear.items;
+  return (
+    <div className="mt-1 text-xs">
+      {list.length === 0 ? (
+        <span className="text-amber-300">Für diese Aufgabe liegt laut <Link href={`/backoffice/personal/${r.userId}#material`} className="underline">Personalakte</Link> kein Material bei {r.user.name}.</span>
+      ) : (
+        <span className="text-emerald-300">{r.status !== "ZUGESAGT" ? "Bringt nach der Zusage mit" : gear.inJob.length ? "Bringt mit" : "Liegt bei der Person, steht aber nicht im Job"}: {list.join(", ")}</span>
+      )}
+      {gear.stale && (
+        <form action={refreshGear} className="mt-1 text-amber-300">
+          <input type="hidden" name="staffRequestId" value={r.id} />
+          {gear.inJob.length > 0 && <>Die Personalakte nennt inzwischen: {gear.items.join(", ") || "nichts"}. </>}<button className="py-1 font-semibold underline">In den Job übernehmen</button>
+        </form>
+      )}
     </div>
   );
 }
@@ -593,8 +630,8 @@ async function TabTeam({ b }: { b: Job }) {
         {b.team ? (
           <>
             <R k="Team" v={<span className="flex items-center gap-2"><span className="inline-block size-3 rounded-full" style={{ background: b.team.color }} />{b.team.name}</span>} />
-            <R k="Standort" v={b.team.site?.name ?? b.team.base} />
-            <R k="Mitglieder" v={b.team.members.map((m) => m.name).join(", ")} />
+            <R k="Lagerort" v={b.team.site?.name ?? b.team.base} />
+            <R k="Stammpersonal" v={b.team.members.map((m) => m.name).join(", ")} />
           </>
         ) : <p className="text-neutral-500">Noch kein Team zugeordnet. Oben rechts auswählen.</p>}
         <form action={openChat} className="pt-3"><Hidden id={b.id} /><button className="btn-ghost">Team-Chat {b.chat ? `öffnen (${b.chat._count.messages})` : "eröffnen"}</button></form>

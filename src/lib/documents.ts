@@ -27,6 +27,7 @@ export type DocLine = {
   hidden?: boolean; // nicht auf Kundendokumente
   includedQty?: number; // in der Anlage enthalten
   discount?: number; // Rabatt %
+  broughtBy?: string; // bringt diese Person mit, wird nicht im Lager gepackt
 };
 export type DocData = {
   job: { number: number; eventName: string; organizer: string; contactName: string; contactEmail: string | null; contactPhone: string | null; location: string; days: string[]; address: string[]; owner?: string | null; updatedAt?: string | null };
@@ -39,7 +40,7 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
   const [b, tree, supplier] = await Promise.all([
     prisma.bookingRequest.findUniqueOrThrow({
       where: { id: bookingId },
-      include: { days: { orderBy: { date: "asc" } }, organizerRef: true, owner: true, positions: { orderBy: { sortOrder: "asc" }, include: { article: { include: { standsFor: { select: { name: true } } } }, placeholder: { select: { name: true } } } } },
+      include: { days: { orderBy: { date: "asc" } }, organizerRef: true, owner: true, positions: { orderBy: { sortOrder: "asc" }, include: { article: { include: { standsFor: { select: { name: true } } } }, placeholder: { select: { name: true } }, fromSite: { select: { name: true } }, staffRequest: { select: { task: true, user: { select: { name: true } } } } } } },
     }),
     categoryTree(),
     supplierId ? prisma.supplier.findUnique({ where: { id: supplierId } }) : null,
@@ -54,27 +55,32 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
   type P = (typeof b.positions)[number];
   const inOwn = (p: P, has: (a: P["article"]) => boolean) => { for (let q: P | undefined = p, n = 0; q?.bundleChild && q.parentId && n < 10; n++) { q = byId.get(q.parentId); if (q?.article?.isBundle && has(q.article)) return true; } return false; };
   const fixedIds = new Set(b.positions.filter((p) => p.article?.isBundle && p.article.bundleFixed).map((p) => p.articleId!));
-  let lines: DocLine[] = b.positions.map((p) => {
+  // Platzhalter für Personen mit eigenem Material: nur noch offene Plätze gehören auf die Packliste
+  const seats = (p: P) => (p.article?.crewPositionId ? p.quantity - new Set(b.positions.filter((c) => c.parentId === p.id && c.staffRequestId).map((c) => c.staffRequestId)).size : null);
+  const lieferung = type === "LIEFERSCHEIN" || type === "PACKLISTE";
+  const source = !lieferung ? b.positions : b.positions.filter((p) => (type === "PACKLISTE" || !p.staffRequestId) && (seats(p) === null || (type === "PACKLISTE" && seats(p)! > 0)));
+  let lines: DocLine[] = source.map((p) => {
     const parent = p.parentId ? byId.get(p.parentId) : undefined;
     const inBundle = p.bundleChild && parent?.article?.isBundle;
     const isBundle = !!p.article?.isBundle;
     return {
       number: p.number,
       name: type === "AUFTRAGSBESTAETIGUNG" || type === "RECHNUNG" ? customerName(p) : p.name,
-      description: p.description,
+      description: lieferung && seats(p) !== null ? "Person noch nicht zugesagt" : p.description,
       kind: p.kind,
-      quantity: p.quantity,
+      quantity: lieferung ? (seats(p) ?? p.quantity) : p.quantity,
       unit: p.unit,
       days: p.days,
       unitPrice: p.unitPrice,
       rentIn: p.rentIn,
       // Bundle-Teile bleiben in der Packliste beim Bundle
-      category: inBundle && parent ? catOf(parent) : catOf(p),
-      storage: p.article?.storage ?? null,
+      category: p.staffRequest ? `Bringt ${p.staffRequest.user.name} mit (${p.staffRequest.task})` : inBundle && parent ? catOf(parent) : catOf(p),
+      storage: [p.fromSite?.name, p.article?.storage].filter(Boolean).join(", ") || null,
       // Bundle mit eigenem (überschriebenem) Gewicht/Maß zählt selbst, sonst zählen die Teile
       weightKg: inOwn(p, (a) => a?.weightKg != null) ? null : (p.article?.weightKg ?? null),
       volumeL: inOwn(p, (a) => vol(a) != null) ? null : vol(p.article),
-      level: lvl(p),
+      level: Math.max(0, lvl(p) - (p.staffRequest ? 1 : 0)),
+      broughtBy: p.staffRequest?.user.name,
       bundle: isBundle,
       fixed: isBundle && !!p.article?.bundleFixed,
       inSetWeight: inOwn(p, (a) => a?.weightKg != null),
@@ -102,8 +108,9 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
     const short = (await stockOverview()).shortages.get(bookingId) ?? [];
     const rent = lines.filter((l) => physical(l) && l.rentIn);
     for (const s of short) {
-      const base = lines.find((l) => l.kind === "ARTICLE" && l.number === s.number && !l.rentIn && !l.inUnit);
-      if (base) rent.push({ ...base, quantity: s.need - s.have, rentIn: true, description: `Fehlmenge aus eigenem Bestand${s.site ? ` (Standort ${s.site})` : ""}` });
+      if (s.person) continue; // doppelt gebuchte Person, nichts zum Zumieten
+      const base = lines.find((l) => l.kind === "ARTICLE" && l.number === s.number && !l.rentIn && !l.inUnit && !l.broughtBy);
+      if (base) rent.push({ ...base, quantity: s.need - s.have, rentIn: true, description: `Fehlmenge aus eigenem Bestand${s.site ? ` (Lagerort ${s.site})` : ""}` });
     }
     lines = rent;
   }

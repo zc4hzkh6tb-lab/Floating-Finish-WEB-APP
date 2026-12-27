@@ -26,7 +26,7 @@ export const COLS: Col[] = [
   { key: "nextDue", label: "Nächste Prüfung", type: "date", width: 130, aliases: ["naechsterpruefungstermin"] },
   { key: "model", label: "Modell", type: "text", width: 120, more: true },
   { key: "unit", label: "Einheit", type: "text", width: 70, more: true },
-  { key: "storage", label: "Lagerort", type: "text", width: 120, more: true },
+  { key: "storage", label: "Lagerplatz", type: "text", width: 120, more: true, aliases: ["lagerort", "regal"] },
   { key: "purchasePrice", label: "Einkaufspreis (€)", type: "num", unit: "€", width: 95, more: true, aliases: ["einkauf", "ek"] },
   { key: "rentalPrice", label: "Mietpreis/Tag (€)", type: "num", unit: "€", width: 95, more: true, aliases: ["mietpreis", "miete"] },
   { key: "salePrice", label: "Verkaufspreis (€)", type: "num", unit: "€", width: 95, more: true, aliases: ["verkauf", "vk"] },

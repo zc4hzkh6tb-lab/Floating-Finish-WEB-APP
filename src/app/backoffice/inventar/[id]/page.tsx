@@ -9,6 +9,8 @@ import { addBundleItem, saveBundleItem, setBundle, deleteArticle, deleteMaintena
 import { INTERVALS, daysUntil, intervalLabel } from "@/lib/maintenance";
 import { bundleStats } from "@/lib/bundles";
 import { stockLevels } from "@/lib/stock";
+import { Holdings } from "../personen/Holdings";
+import { holdingData } from "../personen/data";
 import { Distribution } from "../standorte/Distribution";
 import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
@@ -27,11 +29,13 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
   ]);
   if (!a) notFound();
   if (a.placeholder) redirect("/backoffice/inventar/platzhalter");
-  const [bundle, allArticles, usedIn, levels] = await Promise.all([
+  const [bundle, allArticles, usedIn, levels, held, people] = await Promise.all([
     bundleStats(a.id),
     prisma.article.findMany({ where: { active: true, placeholder: false, NOT: { id: a.id } }, orderBy: { number: "asc" }, select: { id: true, number: true, name: true } }),
     prisma.bundleItem.findMany({ where: { articleId: a.id }, include: { bundle: { select: { id: true, name: true, isBundle: true, bundleFixed: true } } } }),
     stockLevels(),
+    holdingData({ articleId: id }),
+    prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const kind = setKind(a);
   const level = bundle.stock.get(a.id);
@@ -44,7 +48,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
       <L label="Inventar-Nr."><input name="inventoryNo" defaultValue={u?.inventoryNo ?? ""} className="input" /></L>
       <L label="Seriennummer"><input name="serial" defaultValue={u?.serial ?? ""} className="input" /></L>
       <L label="Status"><select name="status" defaultValue={u?.status ?? "OK"} className="input">{Object.entries(UNIT_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></L>
-      {levels.sites.length > 0 && <L label="Standort"><select name="siteId" defaultValue={u?.siteId ?? ""} className="input"><option value="">–</option>{levels.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></L>}
+      <L label="Liegt"><select name="place" defaultValue={u?.holderId ? `u:${u.holderId}` : (u?.siteId ?? "")} className="input"><option value="">–</option>{levels.sites.length > 0 && <optgroup label="Lagerort">{levels.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}<optgroup label="Bei Person">{people.map((p) => <option key={p.id} value={`u:${p.id}`}>{p.name}</option>)}</optgroup></select></L>
       <L label="Kaufdatum"><input name="purchaseDate" type="date" defaultValue={u?.purchaseDate?.toISOString().slice(0, 10) ?? ""} className="input" /></L>
       <L label="Notiz"><input name="note" defaultValue={u?.note ?? ""} className="input" /></L>
       <L label="Scan-Code (optional)"><input name="code" defaultValue={u?.code ?? ""} placeholder="leer = eigener QR" className="input" /></L>
@@ -62,7 +66,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
           <L label="Hersteller"><input name="manufacturer" defaultValue={a.manufacturer ?? ""} className="input" /></L>
           <L label="Modell"><input name="model" defaultValue={a.model ?? ""} className="input" /></L>
           <L label="Interne Bezeichnung"><input name="internalName" defaultValue={a.internalName ?? ""} className="input" /></L>
-          <L label="Lagerort"><input name="storage" defaultValue={a.storage ?? ""} className="input" /></L>
+          <L label="Lagerplatz"><input name="storage" defaultValue={a.storage ?? ""} className="input" /></L>
           <L label="Barcode (Mengenartikel, optional)"><input name="barcode" defaultValue={a.barcode ?? ""} placeholder="z. B. EAN vom Hersteller" className="input" /></L>
           {kind === "loose" ? (
             <L label="Bestand"><input type="hidden" name="quantity" value={a.quantity} /><div className="input !bg-transparent text-neutral-400">{level?.have ?? 0}× aus Teilen möglich</div></L>
@@ -156,8 +160,15 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
       {a.isBundle ? <>{composition}{masterData}</> : <>{masterData}{composition}</>}
       {levels.sites.length > 0 && (
         <>
-          <h2 id="standorte" className="pt-4 text-lg font-semibold">Standorte</h2>
+          <h2 id="standorte" className="pt-4 text-lg font-semibold">Lagerorte</h2>
           {kind === "loose" ? <p className="text-sm text-neutral-400">Aus den Teilen vor Ort möglich: {levels.sites.map((s) => `${s.name} ${levels.siteHave(a.id, s.id)}×`).join(", ")}</p> : <Distribution readOnly={access === "VIEW"} sites={levels.sites.map((s) => ({ id: s.id, name: s.name }))} rows={[{ id: a.id, number: a.number, name: a.name, categoryId: a.categoryId, fixed: kind === "fixed", total: level?.toSpread ?? 0, at: Object.fromEntries(levels.spread.get(a.id) ?? []) }]} />}
+        </>
+      )}
+      {kind !== "loose" && (
+        <>
+          <h2 id="personen" className="pt-4 text-lg font-semibold">Liegt bei</h2>
+          <p className="text-sm text-neutral-400">Stücke, die jemand zu Hause hat. Sie sind nicht frei buchbar und kommen mit, sobald die Person auf einer Position mit eigenem Material zusagt.</p>
+          <Card><Holdings rows={held.rows} positions={held.positions} sites={held.sites} people={people} articleId={a.id} readOnly={access === "VIEW"} /></Card>
         </>
       )}
       {usedIn.length > 0 && <p className="text-sm text-neutral-400">Steckt in: {usedIn.map((u, n) => <span key={u.id}>{n ? ", " : ""}<Link href={`/backoffice/inventar/${u.bundle.id}#set`} className="text-amber-400">{u.bundle.name}</Link> ({u.quantity}×, {SET_LABEL[setKind(u.bundle)]})</span>)}</p>}

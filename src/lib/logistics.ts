@@ -6,7 +6,9 @@ import { getSettings } from "./settings";
 
 /** Ladung eines Jobs aus der Packliste: Gewicht (kg) und Volumen (m³), dazu Anzahl Artikel ohne Angaben. */
 export async function jobLoad(bookingId: string) {
-  const d = await snapshot(bookingId, "PACKLISTE", null);
+  const doc = await snapshot(bookingId, "PACKLISTE", null);
+  // Was Personen selbst mitbringen, fährt nicht im Transporter
+  const d = { lines: doc.lines.filter((l) => !l.broughtBy) };
   const weight = d.lines.reduce((n, l) => n + (l.weightKg ?? 0) * l.quantity, 0);
   const volume = d.lines.reduce((n, l) => n + (l.volumeL ?? 0) * l.quantity, 0) / 1000;
   const missing = d.lines.filter((l) => l.kind === "ARTICLE" && !l.bundle && !l.inSetWeight && l.weightKg == null).length;

@@ -24,7 +24,7 @@ export function Components({ owner, ownerId, items, articles }: { owner: "rig" |
           <tbody>
             {items.map((i) => (
               <tr key={i.id} className="border-t border-neutral-800">
-                <td className="p-2">{i.article.name}{i.article.placeholder && <span className="ml-2 rounded bg-emerald-900/60 px-1.5 text-[10px] text-emerald-200" title="Das Gerät kommt vom Standort des Teams">Platzhalter</span>}<div className="text-xs text-neutral-500">{i.article.category?.name}</div></td>
+                <td className="p-2">{i.article.name}{i.article.placeholder && <span className="ml-2 rounded bg-emerald-900/60 px-1.5 text-[10px] text-emerald-200" title="Das Gerät kommt vom Lagerort des Teams">Platzhalter</span>}<div className="text-xs text-neutral-500">{i.article.category?.name}</div></td>
                 <td className="p-2" colSpan={owner === "rig" ? 3 : 2}>
                   <form action={saveComponent} className="flex flex-wrap items-center gap-2">
                     {hidden}

@@ -27,6 +27,7 @@ export function Holdings({ rows, articleId, userId, articles = [], people = [], 
   const [person, setPerson] = useState("");
   const [qty, setQty] = useState("1");
   const [from, setFrom] = useState("");
+  const [role, setRole] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -44,7 +45,7 @@ export function Holdings({ rows, articleId, userId, articles = [], people = [], 
     if (!a) return setError("Bitte einen Artikel aus der Liste wählen.");
     if (!u) return setError("Bitte eine Person wählen.");
     const old = rows.find((r) => r.articleId === a && r.userId === u);
-    save({ articleId: a, userId: u, quantity: (old?.quantity ?? 0) + (Math.trunc(Number(qty)) || 0), positionIds: old?.positionIds ?? [], fromSiteId: from || null }, () => { setArticle(""); setPerson(""); setQty("1"); });
+    save({ articleId: a, userId: u, quantity: (old?.quantity ?? 0) + (Math.trunc(Number(qty)) || 0), positionIds: old ? (role && old.positionIds.length ? [...new Set([...old.positionIds, role])] : old.positionIds) : role ? [role] : [], fromSiteId: from || null }, () => { setArticle(""); setPerson(""); setQty("1"); });
   };
   return (
     <div className={pending ? "opacity-60" : ""}>
@@ -59,7 +60,7 @@ export function Holdings({ rows, articleId, userId, articles = [], people = [], 
               {positions.length > 0 && (
                 <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-300">
                   <legend className="sr-only">Kommt mit bei</legend>
-                  <span className="text-neutral-500">{r.positionIds.length ? "nur bei" : "kommt immer mit, oder nur bei"}</span>
+                  <span className="text-neutral-500">{r.positionIds.length ? "Kommt mit als" : "Kommt bei jeder Rolle mit, oder nur als"}</span>
                   {positions.map((p) => (
                     <label key={p.id} className="flex items-center gap-1.5 py-1">
                       <input type="checkbox" disabled={readOnly || pending} checked={r.positionIds.includes(p.id)} onChange={(e) => save({ ...r, positionIds: e.target.checked ? [...r.positionIds, p.id] : r.positionIds.filter((x) => x !== p.id) })} className="size-4 accent-amber-500" />{p.name}
@@ -86,6 +87,11 @@ export function Holdings({ rows, articleId, userId, articles = [], people = [], 
           {!userId && (
             <label className="min-w-44 flex-1 text-xs text-neutral-400">Liegt bei
               <select value={person} onChange={(e) => setPerson(e.target.value)} className="input mt-1"><option value="">wählen …</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            </label>
+          )}
+          {positions.length > 0 && (
+            <label className="text-xs text-neutral-400">Kommt mit als
+              <select value={role} onChange={(e) => setRole(e.target.value)} className="input mt-1"><option value="">jede dieser Rollen</option>{positions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
             </label>
           )}
           <label className="text-xs text-neutral-400">Menge<input type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} className="input mt-1 !w-20" /></label>

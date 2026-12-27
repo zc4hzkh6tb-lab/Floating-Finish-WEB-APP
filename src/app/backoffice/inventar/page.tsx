@@ -25,12 +25,12 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
     ...(sp.kind ? { kind: sp.kind as ArticleKind } : {}),
     ...(sp.art === "loose" ? { isBundle: true, bundleFixed: false } : sp.art === "fixed" ? { isBundle: true, bundleFixed: true } : sp.art === "none" ? { isBundle: false } : {}),
   };
-  const [found, { stock, sites, spread, isSpread, siteHave }] = await Promise.all([
+  const [found, { stock, sites, spread, isSpread, siteHave, held, holders }] = await Promise.all([
     prisma.article.findMany({ where, orderBy: [{ number: "asc" }, { name: "asc" }], include: { units: { select: { status: true } } } }),
     stockLevels(),
   ]);
-  const articles = found.filter((a) => !sp.ort || (sp.ort === "offen" ? !isSpread(a.id) && !a.placeholder : isSpread(a.id) && siteHave(a.id, sp.ort) > 0));
-  const places = (id: string) => sites.filter((s) => (spread.get(id)?.get(s.id) ?? 0) > 0).map((s) => `${s.name} ${spread.get(id)!.get(s.id)}`).join(" · ");
+  const articles = found.filter((a) => !sp.ort || (sp.ort === "personen" ? held.has(a.id) : sp.ort === "offen" ? !isSpread(a.id) && !a.placeholder : isSpread(a.id) && siteHave(a.id, sp.ort) > 0));
+  const places = (id: string) => [...sites.filter((s) => (spread.get(id)?.get(s.id) ?? 0) > 0).map((s) => `${s.name} ${spread.get(id)!.get(s.id)}`), ...[...(held.get(id) ?? [])].map(([u, n]) => `bei ${holders.get(u)} ${n}`)].join(" · ");
   const categories = tree.flat.map((c) => ({ id: c.id, name: c.path }));
   const tiedNote = (id: string) => {
     const s = stock.get(id);
@@ -50,13 +50,13 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
         <L label="Sets">
           <select name="art" defaultValue={sp.art ?? ""} className="input"><option value="">alle</option><option value="none">Einzelartikel</option><option value="loose">Lose Sets</option><option value="fixed">Feste Einheiten</option></select>
         </L>
-        {sites.length > 0 && <L label="Standort"><select name="ort" defaultValue={sp.ort ?? ""} className="input"><option value="">alle</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="offen">nicht verteilt</option></select></L>}
+        {(sites.length > 0 || held.size > 0) && <L label="Lagerort"><select name="ort" defaultValue={sp.ort ?? ""} className="input"><option value="">alle</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}{held.size > 0 && <option value="personen">bei Personen</option>}<option value="offen">nicht verteilt</option></select></L>}
         <button className="btn-ghost">Filtern</button>
       </form>
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
         <table className="w-full text-sm">
           <thead className="bg-neutral-900 text-left text-xs text-neutral-400">
-            <tr><th className="p-2">Nr.</th><th className="p-2">Artikel</th><th className="p-2">Kategorie</th><th className="p-2">Art</th><th className="p-2 text-right">Bestand</th><th className="p-2">Geräte</th><th className="p-2">{sites.length ? "Standort / Lagerplatz" : "Lagerort"}</th><th className="p-2">Kunde sieht</th></tr>
+            <tr><th className="p-2">Nr.</th><th className="p-2">Artikel</th><th className="p-2">Kategorie</th><th className="p-2">Art</th><th className="p-2 text-right">Bestand</th><th className="p-2">Geräte</th><th className="p-2">{sites.length ? "Lagerort / Lagerplatz" : "Lagerplatz"}</th><th className="p-2">Kunde sieht</th></tr>
           </thead>
           <tbody>
             {articles.map((a) => {

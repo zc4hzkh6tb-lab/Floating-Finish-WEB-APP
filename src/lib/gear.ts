@@ -103,11 +103,23 @@ export async function applyGear(requestId: string): Promise<string[]> {
   return items.map((i) => `${i.quantity}× ${i.article.name}`);
 }
 
-/** Nach dem Import der Anfrage: mitgebrachtes Material in die jetzt vorgesehenen Platzhalter umhängen. */
-export async function reapplyGear(bookingId: string) {
-  const reqs = await prisma.staffRequest.findMany({ where: { bookingId, status: "ZUGESAGT", position: { bringsGear: true }, gear: { some: {} } }, orderBy: { respondedAt: "asc" }, select: { id: true } });
-  for (const r of reqs) await clearGear(r.id);
-  for (const r of reqs) await applyGear(r.id);
+/** Kommt ein Platzhalter erst nach der Zusage in den Job, zieht das Material aus der automatisch angelegten Zeile dorthin um. */
+export async function moveAutoGear(bookingId: string) {
+  const slots = await prisma.jobPosition.findMany({ where: { bookingId, article: { crewPositionId: { not: null } } }, include: { article: { select: { crewPositionId: true } }, children: { where: { staffRequestId: { not: null } }, orderBy: { sortOrder: "asc" }, select: { staffRequestId: true } } } });
+  const people = (s: (typeof slots)[number]) => [...new Set(s.children.map((c) => c.staffRequestId!))];
+  for (const auto of slots.filter(autoSlot)) {
+    const target = slots.find((s) => !autoSlot(s) && s.article?.crewPositionId === auto.article?.crewPositionId && people(s).length < s.quantity);
+    const [request] = people(auto);
+    if (!target || !request) continue;
+    const last = await prisma.jobPosition.findFirst({ where: { bookingId, sortOrder: { gt: target.sortOrder } }, orderBy: { sortOrder: "asc" }, select: { sortOrder: true } });
+    const gear = await prisma.jobPosition.findMany({ where: { staffRequestId: request }, orderBy: { sortOrder: "asc" }, select: { id: true, parentId: true } });
+    const step = ((last?.sortOrder ?? target.sortOrder + 1000) - target.sortOrder) / (gear.length + 1);
+    await prisma.$transaction([
+      ...gear.map((g, i) => prisma.jobPosition.update({ where: { id: g.id }, data: { sortOrder: target.sortOrder + step * (i + 1), ...(g.parentId === auto.id ? { parentId: target.id } : {}) } })),
+      prisma.jobPosition.delete({ where: { id: auto.id } }),
+    ]);
+    target.children.push({ staffRequestId: request });
+  }
 }
 
 export type GearState = { bringsGear: boolean; items: string[]; inJob: string[]; stale: boolean };

@@ -18,6 +18,7 @@ export type Pos = {
   kind: string;
   articleId: string | null;
   placeholderId?: string | null; // Geräteart, für die der Artikel eingesetzt wurde
+  fromSiteId?: string | null; // von einem anderen Standort geholt
   number: string | null;
   name: string;
   description: string | null;
@@ -29,6 +30,7 @@ export type Pos = {
   sortOrder: number;
   parentId: string | null;
   bundleChild: boolean;
+  staffRequestId?: string | null; // Material, das die zugesagte Person mitbringt
   includedQty: number;
   discount: number;
   hidden: boolean;

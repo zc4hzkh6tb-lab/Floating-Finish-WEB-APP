@@ -11,11 +11,10 @@ export type ArticleUse = { id: string; name: string; have: number; pieceDays: nu
 /**
  * Materialauslastung: eingesetzte Stück × VA-Tage gegen Bestand × Veranstaltungstage.
  * eventDays sind alle Tage mit mindestens einem beauftragten Job der Firma, damit Standorte vergleichbar bleiben.
- * Mit Standort zählen nur Artikel, die dort liegen. Zumiete zählt nicht. Umsatz: einzeln berechnete Positionen, ohne Paketanteil.
+ * Mit Standort zählt nur, was dort liegt und von dort entnommen wurde, auch für Jobs anderer Teams. Zumiete zählt nicht. Umsatz: einzeln berechnete Positionen, ohne Paketanteil.
  */
 export async function articleUse(jobs: Job[], levels: StockLevels, eventDays: number, siteId: string | null): Promise<ArticleUse[]> {
-  const scope = siteId ? jobs.filter((b) => b.team?.siteId === siteId) : jobs;
-  const byId = new Map(scope.map((b) => [b.id, b]));
+  const byId = new Map(jobs.map((b) => [b.id, b]));
   const [articles, positions] = await Promise.all([
     prisma.article.findMany({ where: { active: true, kind: { not: "VERBRAUCH" }, ...PHYSICAL }, select: { id: true, name: true } }),
     prisma.jobPosition.findMany({ where: { kind: "ARTICLE", articleId: { not: null }, bookingId: { in: [...byId.keys()] } } }),
@@ -23,14 +22,16 @@ export async function articleUse(jobs: Job[], levels: StockLevels, eventDays: nu
   const days = new Map<string, number>();
   const revenue = new Map<string, number>();
   for (const p of countedPositions(positions, levels.articles)) {
-    if (p.rentIn) continue;
+    // Mitgebrachtes Material gehört zu keinem Lagerort
+    if (p.rentIn || (siteId && p.staffRequestId)) continue;
+    if (siteId && (p.fromSiteId ?? byId.get(p.bookingId)!.team?.siteId) !== siteId) continue;
     days.set(p.articleId!, (days.get(p.articleId!) ?? 0) + p.quantity * byId.get(p.bookingId)!.days.length);
     revenue.set(p.articleId!, (revenue.get(p.articleId!) ?? 0) + posTotal(p));
   }
   return articles
     .filter((a) => !siteId || (levels.isSpread(a.id) && levels.siteHave(a.id, siteId) > 0))
     .map((a) => {
-      const have = siteId ? levels.siteHave(a.id, siteId) : (levels.stock.get(a.id)?.have ?? 0);
+      const have = siteId ? levels.siteHave(a.id, siteId) : (levels.stock.get(a.id)?.have ?? 0) + [...(levels.held.get(a.id)?.keys() ?? [])].reduce((n, u) => n + levels.personHave(a.id, u), 0);
       return { id: a.id, name: a.name, have, pieceDays: days.get(a.id) ?? 0, capacity: have * eventDays, revenue: revenue.get(a.id) ?? 0 };
     });
 }
