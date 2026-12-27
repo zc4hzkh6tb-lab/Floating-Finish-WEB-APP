@@ -72,3 +72,9 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - Die Formeln stehen in `src/lib/costing.ts` (Server und Client), das Laden der Daten in `src/lib/costingDb.ts`. Leere Felder rechnen mit den Vorgaben, gespeichert als JSON in `Setting` unter `kalkulation_vorgaben`.
 - Preise landen erst durch einen eigenen Knopf in Artikel, Paket oder Job.
 - Formulare mit mehreren Absende-Knöpfen dürfen kein Feld namens `id` haben, sonst geht der Wert des geklickten Knopfs verloren.
+
+### Material bei Personen (Stand 27.12.2026)
+
+- **PersonStock**: Artikel, die dauerhaft bei einer Person liegen (`/backoffice/inventar/personen`, Personalakte, Artikelseite). Sie bleiben Inventar, sind aber nicht frei buchbar. Je Eintrag lässt sich festlegen, bei welchen Positionen sie mitkommen; leer bedeutet bei allen.
+- **Position mit eigenem Material** (`Position.bringsGear`): legt den Platzhalter „… mit Material“ an (`Article.crewPositionId`), der in Anlagen, Add-ons und Jobs gehört. Mit der Zusage hängt `applyGear` (`src/lib/gear.ts`) das Material unter den Platzhalter, bei Absage oder Rückzug entfernt `clearGear` es.
+- Solche Job-Positionen tragen `staffRequestId`. Sie sind intern, zählen in `stockOverview` nur gegen den Bestand bei der Person und stehen auf der Packliste, nicht auf dem Lieferschein.
