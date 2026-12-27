@@ -1,0 +1,3 @@
+Montserrat, Roboto Slab und Barlow Condensed (lateinischer Zeichensatz).
+Lizenz: SIL Open Font License 1.1, https://openfontlicense.org
+Die Schriften liegen hier, damit die Kundenseiten nichts von fremden Servern laden.

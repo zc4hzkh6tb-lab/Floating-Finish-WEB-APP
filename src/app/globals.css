@@ -27,3 +27,20 @@
   [data-ff-sized] :is(th, td) { overflow-wrap: anywhere; }
   [data-ff-resizing], [data-ff-resizing] * { cursor: col-resize !important; user-select: none; }
 }
+
+/* Kundenseiten (SiteShell): Farben und Schrift kommen aus der Gestaltung, siehe src/lib/design.ts */
+@font-face { font-family: "Barlow Condensed"; src: url("/fonts/barlow-condensed.woff2") format("woff2"); font-weight: 600 700; font-display: swap; }
+@font-face { font-family: Montserrat; src: url("/fonts/montserrat.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Roboto Slab"; src: url("/fonts/roboto-slab.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+.ff-site { background-color: var(--ff-bg); color: var(--color-neutral-100); }
+.ff-site :is(h1, h2, h3) { font-family: var(--ff-head, inherit); }
+.ff-site[data-font="sportlich"] :is(h1, h2) { text-transform: uppercase; letter-spacing: 0.01em; }
+.ff-site .btn-primary { background-color: var(--ff-accent); color: var(--ff-on-accent); }
+.ff-site .btn-primary:hover { background-color: color-mix(in srgb, var(--ff-accent) 88%, var(--ff-on-accent)); }
+/* Dokumente bleiben Papier: weiß mit schwarzer Schrift, unabhängig von der Gestaltung */
+.ff-paper [data-doc-sheet] {
+  color-scheme: light; font-family: ui-sans-serif, system-ui, sans-serif;
+  --color-black: #000; --color-neutral-300: #d4d4d4; --color-neutral-400: #a1a1a1; --color-neutral-500: #737373; --color-neutral-600: #525252; --color-neutral-700: #404040;
+  --ff-head: inherit;
+}
+@media print { .ff-site { background: none; } }
