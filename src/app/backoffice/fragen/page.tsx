@@ -1,7 +1,7 @@
 import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { deleteQuestion, saveQuestion } from "../actions";
-import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../ui";
+import { Check, DeleteButton, Fold, L, Page, SaveButton } from "../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Eigene Fragen" };
@@ -31,8 +31,7 @@ export default async function FragenPage() {
   const items = await prisma.customQuestion.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
   return (
     <Page title="Eigene Fragen" intro="Fragen, die zusätzlich auf der ersten Seite der Buchung (Veranstaltung) erscheinen. Die Antworten stehen in der Anfrage.">
-      <Card>
-        <NewTitle>Neue Frage</NewTitle>
+      <Fold isNew title="Neue Frage">
         <form action={saveQuestion} className="grid gap-3 sm:grid-cols-4">
           <Fields />
           <div className="flex items-center gap-4 sm:col-span-4">
@@ -40,10 +39,10 @@ export default async function FragenPage() {
             <SaveButton label="Hinzufügen" />
           </div>
         </form>
-      </Card>
+      </Fold>
       {items.length === 0 && <p className="text-sm text-neutral-500">Noch keine eigenen Fragen.</p>}
       {items.map((q) => (
-        <Card key={q.id} muted={!q.active}>
+        <Fold key={q.id} muted={!q.active} title={q.label} meta={[q.required ? "Pflichtfrage" : null, q.active ? null : "inaktiv"].filter(Boolean).join(" · ")}>
           <form action={saveQuestion} className="grid gap-3 sm:grid-cols-4">
             <input type="hidden" name="id" value={q.id} />
             <Fields q={q} />
@@ -54,7 +53,7 @@ export default async function FragenPage() {
             </div>
           </form>
           <div className="mt-2 flex justify-end"><DeleteButton action={deleteQuestion} id={q.id} /></div>
-        </Card>
+        </Fold>
       ))}
     </Page>
   );

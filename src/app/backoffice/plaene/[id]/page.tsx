@@ -36,7 +36,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           {plan.bookingId && <form action={planToPositions}><input type="hidden" name="id" value={plan.id} /><button className="btn-ghost !py-1.5 text-sm" title="Geräte und Kabel aus dem Plan als Positionen in den Job übernehmen">→ In Positionen übernehmen</button></form>}
         </div>
       }
-      intro={<Back href={plan.bookingId ? `/backoffice/anfragen/${plan.bookingId}?tab=plaene` : "/backoffice/plaene"} label={plan.bookingId ? "Zurück zum Job" : "Plan-Vorlagen"} />}>
+      back={<Back href={plan.bookingId ? `/backoffice/anfragen/${plan.bookingId}?tab=plaene` : "/backoffice/plaene"} label={plan.bookingId ? "Zurück zum Job" : "Plan-Vorlagen"} />}>
       <PlanEditor
         symbols={symbols}
         sets={sets.map((x) => ({ id: x.id, name: x.name, teamId: x.teamId, symbolIds: x.symbols.map((y) => y.id) }))}

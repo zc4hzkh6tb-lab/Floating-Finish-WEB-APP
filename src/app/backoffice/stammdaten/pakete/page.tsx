@@ -2,7 +2,7 @@ import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { deletePackage, savePackage } from "../../actions";
-import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../../ui";
+import { Check, DeleteButton, Fold, L, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pakete" };
@@ -62,7 +62,7 @@ export default async function PaketePage() {
   return (
     <Page title="Pakete" intro="Grundpakete aus Schritt 1. Empfohlen wird das erste Paket (nach Reihenfolge), das die gewünschten Perspektiven und Sprecher abdeckt. Leeres Feld = unbegrenzt. „Kameras fest im Paket“ steuert den Kamera-Zähler: Wählt der Kunde 5 Perspektiven und 3 sind im Paket, kann er 2 dazubuchen (enthaltene Kamera-Add-ons bitte mitzählen). „Preis für den Kunden“ steht genau so auf der Buchungsseite, der interne Preis erscheint dort nicht. Der Kunde wählt nur das Paket, den Namen der Anlage sieht er nicht.">
       {packages.map((p) => (
-        <Card key={p.id} muted={!p.active}>
+        <Fold key={p.id} muted={!p.active} title={p.name} meta={[p.priceCategory, p.rig?.name, p.maxPerspectives ? `bis ${p.maxPerspectives} Perspektiven` : null, p.active ? null : "inaktiv"].filter(Boolean).join(" · ")}>
           <form action={savePackage} className="grid gap-3 sm:grid-cols-4">
             <input type="hidden" name="id" value={p.id} />
             <Fields p={p} rigs={rigs} />
@@ -79,17 +79,16 @@ export default async function PaketePage() {
             </div>
           </form>
           <div className="mt-2 flex justify-end"><DeleteButton action={deletePackage} id={p.id} /></div>
-        </Card>
+        </Fold>
       ))}
-      <Card>
-        <NewTitle>Neues Paket</NewTitle>
+      <Fold isNew title="Neues Paket">
         <form action={savePackage} className="grid gap-3 sm:grid-cols-4">
           <Fields rigs={rigs} nextOrder={Math.max(-1, ...packages.map((p) => p.sortOrder)) + 1} />
           <AddonPicker categories={categories} selected={new Set()} title="Im Paket enthalten (wird in der Buchung als „im Paket enthalten“ markiert)" />
           <AddonPicker categories={categories} selected={new Set()} name="excludedIds" accent="accent-red-500" title="Funktioniert NICHT mit diesem Paket (in der Buchung ausgegraut)" />
           <div className="sm:col-span-4"><SaveButton label="Hinzufügen" /></div>
         </form>
-      </Card>
+      </Fold>
     </Page>
   );
 }

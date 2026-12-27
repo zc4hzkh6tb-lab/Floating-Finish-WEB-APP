@@ -151,7 +151,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
     </>
   );
   return (
-    <Page title={a.name} intro={<span className="flex gap-4"><Back href="/backoffice/inventar" label="Inventar" />{a.isBundle && <Back href="/backoffice/inventar/sets" label="Sets & feste Einheiten" />}</span>} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/geraete/${a.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
+    <Page title={a.name} back={<span className="flex gap-4"><Back href="/backoffice/inventar" label="Inventar" />{a.isBundle && <Back href="/backoffice/inventar/sets" label="Sets & feste Einheiten" />}</span>} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/geraete/${a.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
       {/* Bei Sets stehen die Teile oben */}
       {a.isBundle ? <>{composition}{masterData}</> : <>{masterData}{composition}</>}
       {levels.sites.length > 0 && (

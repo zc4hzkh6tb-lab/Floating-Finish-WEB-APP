@@ -2,7 +2,7 @@ import { requireArea } from "@/lib/gate";
 import { BOOKING_TEXTS, type BookingTextDef, type BookingTextKey } from "@/lib/bookingTexts";
 import { loadBookingTexts } from "@/lib/bookingTextsDb";
 import { saveBookingTexts } from "../../actions";
-import { Card, L, Page, SaveButton } from "../../ui";
+import { Fold, L, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Buchungstexte" };
@@ -23,7 +23,7 @@ export default async function TextePage() {
       }
     >
       {groups.map((g) => (
-        <Card key={g} title={g}>
+        <Fold key={g} title={g}>
           <form action={saveBookingTexts} className="grid gap-3 sm:grid-cols-2">
             {defs.filter(([, t]) => t.group === g).map(([k, t]) => (
               <L key={k} label={t.label} className={t.long ? "sm:col-span-2" : ""}>
@@ -36,7 +36,7 @@ export default async function TextePage() {
             ))}
             <div className="sm:col-span-2"><SaveButton /></div>
           </form>
-        </Card>
+        </Fold>
       ))}
     </Page>
   );

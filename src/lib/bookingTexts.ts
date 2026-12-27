@@ -71,7 +71,7 @@ export const BOOKING_TEXTS = {
   addon_schritt: { group: G.addons, label: "Add-ons: Name des Schritts", def: "Add-ons" },
   addon_titel: { group: G.addons, label: "Add-ons: Überschrift", def: "Add-ons" },
   addon_einleitung: { group: G.addons, label: "Add-ons: Einleitung", def: "Alles ist für einzelne VA-Tage buchbar. Was im Paket enthalten ist, ist markiert. Nichts gefunden? Einfach weiter.", long: true, optional: true },
-  sonst_schritt: { group: G.addons, label: "Sonstiges: Name des Schritts", def: "Sonstiges" },
+  sonst_schritt: { group: G.addons, label: "Sonstiges: Name des Schritts (nur, wenn es keine Add-ons gibt)", def: "Sonstiges" },
   sonst_titel: { group: G.addons, label: "Sonstiges: Überschrift", def: "Sonstiges" },
   sonst_einleitung: { group: G.addons, label: "Sonstiges: Einleitung", def: "Alles ist für einzelne VA-Tage buchbar. Was im Paket enthalten ist, ist markiert. Nichts gefunden? Einfach weiter.", long: true, optional: true },
 

@@ -40,7 +40,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   return (
     <Page
       title={p.name}
-      intro={<Back href="/backoffice/personal" label="Personal" />}
+      back={<Back href="/backoffice/personal" label="Personal" />}
       actions={
         me.role === "ADMIN" ? (
           <Link href={p.username ? `/backoffice/nutzer/${p.id}` : "/backoffice/nutzer?tab=neu"} className="btn-ghost">{p.username ? `Zugang: ${p.username}` : "Zugang anlegen"}</Link>

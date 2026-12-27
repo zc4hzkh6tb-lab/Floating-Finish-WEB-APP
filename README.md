@@ -56,8 +56,14 @@ Alternativ manuell:
 
 ### Menü und Event-Vorlagen (Stand 25.12.2026)
 
-- Der Menüaufbau steht in `src/lib/nav.ts`: Hauptmenü mit aufklappbaren Gruppen, dazu die Einstellungen als eigener Bereich (öffnet am Desktop ein eigenes Fenster).
+- Der Menüaufbau steht in `src/lib/nav.ts`: Hauptmenü mit aufklappbaren Gruppen; verwandte Seiten teilen sich einen Menüpunkt und erscheinen auf der Seite als Reiter (`SectionTabs`). Eine neue Seite möglichst als Reiter eines vorhandenen Punkts eintragen, dazu die Einstellungen als eigener Bereich (öffnet am Desktop ein eigenes Fenster).
 - **Event-Vorlagen** (`/backoffice/vorlagen`) bündeln je Anlage Paket, Add-ons, Zeiten, Zusatzmaterial, Checklisten und Pläne. Übernahme im Job oder bei einer neuen Anfrage (`src/lib/eventTemplates.ts`); Vorhandenes wird dabei nicht überschrieben.
+
+### Schnellzugriff und Bedienung am Handy (Stand 27.12.2026)
+
+- **Schnellzugriff:** Stern neben dem Seitentitel (`PinButton`), gespeichert je Nutzer in `User.favorites`. Unter 1024 px zeigt eine Leiste am unteren Rand die ersten drei Favoriten (sonst Jobs, Kalender, Inventar) und das Menü (`MobileBar`).
+- **Listen:** Klasse `ff-cards` an der Tabelle macht am Handy aus jeder Zeile eine Karte. `ff-main` = Titelzelle, `ff-first` = steht darüber, `ff-bare` = ohne Beschriftung. Die Beschriftung kommt aus der Titelzeile (`TableTools`).
+- **Bausteine:** `Fold` für aufklappbare Stammdaten, `Filters` für Filterleisten (am Handy eingeklappt), `TabBar` für Reiter, `Page` mit `back` für den Rücksprung; lange Erklärungen klappt `Page` selbst ein.
 
 ### Sets und Artikeltabelle (Stand 25.12.2026)
 

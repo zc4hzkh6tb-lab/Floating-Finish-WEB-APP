@@ -21,7 +21,7 @@ export default async function AccessPage({ params, searchParams }: { params: Pro
   const self = u.id === me.id;
   const perms = effectivePerms(u.role, u.role === "PLANUNG" ? u.accessRole?.perms : undefined);
   return (
-    <Page title={`Zugang: ${u.name}`} intro={<Back href="/backoffice/nutzer" label="Alle Zugänge" />} actions={<Link href={`/backoffice/personal/${u.id}`} className="btn-ghost">Personalakte öffnen</Link>}>
+    <Page title={`Zugang: ${u.name}`} back={<Back href="/backoffice/nutzer" label="Alle Zugänge" />} actions={<Link href={`/backoffice/personal/${u.id}`} className="btn-ghost">Personalakte öffnen</Link>}>
       {fehler && <p className="rounded-lg border border-red-700 bg-red-950/50 px-3 py-2 text-sm text-red-200">{fehler}</p>}
       <Card>
         <form action={updateAccess} className="grid gap-3 sm:grid-cols-2">

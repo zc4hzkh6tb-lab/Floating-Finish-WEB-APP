@@ -23,7 +23,7 @@ export default async function CalculationPage({ params, searchParams }: { params
   const data = packageSchema.safeParse(c.data);
   const may = (l: string) => l === "EDIT" || l === "REQUEST";
   return (
-    <Page title={c.name} intro={<Back href="/backoffice/kalkulation/pakete" label="Pakete" />} actions={may(level) && <><form action={duplicateCalculation}><input type="hidden" name="id" value={c.id} /><button className="btn-ghost">Kopieren</button></form><DeleteButton action={deleteCalculation} id={c.id} /></>}>
+    <Page title={c.name} back={<Back href="/backoffice/kalkulation/pakete" label="Pakete" />} actions={may(level) && <><form action={duplicateCalculation}><input type="hidden" name="id" value={c.id} /><button className="btn-ghost">Kopieren</button></form><DeleteButton action={deleteCalculation} id={c.id} /></>}>
       {ok === "paket" && <p role="status" className="rounded-lg border border-emerald-800 px-3 py-2 text-sm text-emerald-300">Gespeichert. Der Preis pro Tag steht jetzt im Paket.</p>}
       {ok === "job" && c.bookingId && <p role="status" className="rounded-lg border border-emerald-800 px-3 py-2 text-sm text-emerald-300">Gespeichert. Der Preis steht als pauschale Position im <a href={`/backoffice/anfragen/${c.bookingId}?tab=positionen`} className="underline">Job</a>.</p>}
       <PackageCalculator

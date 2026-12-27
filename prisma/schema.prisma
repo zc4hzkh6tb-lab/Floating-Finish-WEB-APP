@@ -432,6 +432,7 @@ model User {
   teams              CrewTeam[]
   icalToken          String   @unique @default(cuid())
   calendarPrefs      Json? // Kalender-Anzeige: { view, hidden }
+  favorites          Json? // Schnellzugriff im Backoffice: [{ href, label }]
   calendarEvents     CalendarEvent[]
   createdAt          DateTime @default(now())
   staffRequests      StaffRequest[]

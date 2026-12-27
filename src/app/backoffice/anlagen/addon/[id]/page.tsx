@@ -15,7 +15,7 @@ export default async function AddonMaterialPage({ params }: { params: Promise<{ 
   ]);
   if (!addon) notFound();
   return (
-    <Page title={`Material: ${addon.name}`} intro={<Back href="/backoffice/anlagen" label="Anlagen" />}>
+    <Page title={`Material: ${addon.name}`} back={<Back href="/backoffice/anlagen" label="Anlagen" />}>
       <Components owner="addon" ownerId={addon.id} items={addon.articles} articles={articles} />
     </Page>
   );

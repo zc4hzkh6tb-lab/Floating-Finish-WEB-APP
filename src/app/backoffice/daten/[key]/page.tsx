@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { entityByKey, type Field } from "@/lib/entities";
 import { IconSvg, PLAN_ICONS } from "@/lib/planIcons";
 import { deleteEntity, saveEntity } from "../../entity-actions";
-import { Card, L, NewTitle, Page, SaveButton } from "../../ui";
+import { Fold, L, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -150,30 +150,26 @@ export default async function EntityPage({ params }: { params: Promise<{ key: st
           </div>
         );
         return (
-          <Card key={r.id} muted={muted}>
-            {ent.compact ? body : (
-              <details>
-                <summary className="cursor-pointer font-semibold">
+          <Fold key={r.id} muted={muted} title={
+                <>
                   {typeof r.shape === "string" && r.kind !== "LINE" && <IconSvg shape={r.shape} color={String(r.color ?? "currentColor")} size={22} className="mr-2 inline-block align-middle" />}
                   {typeof r.shape === "string" && r.kind === "LINE" && <span className="mr-2 inline-block h-1 w-6 rounded align-middle" style={{ background: String(r.color) }} />}
                   {String(r[ent.titleField])}
                   {typeof r.prefix === "string" && r.prefix && <span className="ml-2 rounded bg-neutral-800 px-1.5 text-xs text-neutral-300">{r.prefix}1, {r.prefix}2 …</span>}
                   {muted ? " (inaktiv)" : ""}
-                </summary>
-                <div className="mt-3">{body}</div>
-              </details>
-            )}
-          </Card>
+                </>
+          }>
+            {body}
+          </Fold>
         );
       })}
-      <Card>
-        <NewTitle>{ent.singular} anlegen</NewTitle>
+      <Fold isNew title={`${ent.singular} anlegen`} open={rows.length === 0}>
         <form action={saveEntity} className="flex flex-wrap items-end gap-3">
           {hidden}
           <Fields fields={ent.fields} opts={opts} compact={ent.compact} />
           <SaveButton label="Hinzufügen" />
         </form>
-      </Card>
+      </Fold>
     </Page>
   );
 }

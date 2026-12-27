@@ -118,7 +118,10 @@ export default function BookingWizard({ data }: { data: MasterData }) {
   const packageFull = cameras.packageMax != null && (cameras.limit ?? 0) >= cameras.packageMax;
   const cameraFullText = packageFull ? fill(t.kamera_paketgrenze, { paketname: pkg?.name ?? "", max: Math.max(cameras.packageMax ?? 0, cameras.included) }) : fill(t.kamera_voll, cameraVars);
 
-  const groupSteps = ([["KAMERA", t.kamera_schritt], ["ADDON", t.addon_schritt], ["SONSTIGES", t.sonst_schritt]] as const).filter(([g]) => data.addonCategories.some((c) => c.group === g && c.addons.length));
+  // „Sonstiges“ steht mit auf der Add-on-Seite, solange es Add-ons gibt
+  const usedGroups = ([["KAMERA", t.kamera_schritt], ["ADDON", t.addon_schritt], ["SONSTIGES", t.sonst_schritt]] as const).filter(([g]) => data.addonCategories.some((c) => c.group === g && c.addons.length));
+  const groupSteps = usedGroups.filter(([g]) => g !== "SONSTIGES" || !usedGroups.some(([x]) => x === "ADDON"));
+  const groupsOf = (id: StepId): string[] => (id === "ADDON" ? ["ADDON", "SONSTIGES"] : [id]);
   const hasLedStep = playoutOptions.length > 0 || !!wallAddon;
   const steps: { id: StepId; label: string }[] = [
     { id: "VA", label: t.va_schritt },
@@ -226,7 +229,7 @@ export default function BookingWizard({ data }: { data: MasterData }) {
       }
       for (const a of ledExtras) if (selectedAddons.includes(a.code) && !booked[a.code]?.length) result[`addon.${a.code}`] = "Mindestens einen Tag wählen";
     } else if (id !== "ENDE") {
-      const codes = new Set(data.addonCategories.filter((c) => c.group === id).flatMap((c) => c.addons.map((a) => a.code)));
+      const codes = new Set(data.addonCategories.filter((c) => groupsOf(id).includes(c.group)).flatMap((c) => c.addons.map((a) => a.code)));
       for (const c of selectedAddons) if (codes.has(c) && !booked[c]?.length) result[`addon.${c}`] = "Mindestens einen Tag wählen";
       if (id === "KAMERA" && cameras.over) result.cameras = cameras.over === 1 ? "Eine Kamera ist zu viel. Bitte eine abwählen oder die Anzahl erhöhen." : `${cameras.over} Kameras sind zu viel. Bitte abwählen oder die Anzahl erhöhen.`;
     }
@@ -339,7 +342,11 @@ export default function BookingWizard({ data }: { data: MasterData }) {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <ol className="mb-8 flex flex-wrap gap-2 text-sm">
+      <div className="mb-6 sm:hidden">
+        <div className="flex items-baseline justify-between gap-3 text-sm"><span className="font-semibold text-amber-400">{steps[step].label}</span><span className="text-neutral-400">Schritt {step + 1} von {steps.length}</span></div>
+        <div className="mt-2 flex gap-1" aria-hidden>{steps.map((s, i) => <span key={s.id} className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-amber-500" : "bg-neutral-800"}`} />)}</div>
+      </div>
+      <ol className="mb-8 hidden flex-wrap gap-2 text-sm sm:flex">
         {steps.map((s, i) => (
           <li
             key={s.id}
@@ -538,14 +545,20 @@ export default function BookingWizard({ data }: { data: MasterData }) {
               )}
             </div>
           )}
-          {data.addonCategories.filter((c) => c.group === stepGroup).map((cat) => (
-            <div key={cat.code}>
-              <h3 className="mb-3 font-semibold">{cat.name}</h3>
-              <div className="space-y-2">
-                {cat.addons.map((a) => {
-                  return renderAddon(a);
-                })}
-              </div>
+          {usedGroups.filter(([g]) => groupsOf(stepGroup).includes(g)).map(([group]) => (
+            <div key={group} className="space-y-8">
+              {group !== stepGroup && (
+                <div className="border-t border-neutral-800 pt-8">
+                  <h2 className="text-xl font-bold">{t.sonst_titel}</h2>
+                  {t.sonst_einleitung !== t.addon_einleitung && <Intro text={t.sonst_einleitung} />}
+                </div>
+              )}
+              {data.addonCategories.filter((c) => c.group === group).map((cat) => (
+                <div key={cat.code}>
+                  <h3 className="mb-3 font-semibold">{cat.name}</h3>
+                  <div className="space-y-2">{cat.addons.map((a) => renderAddon(a))}</div>
+                </div>
+              ))}
             </div>
           ))}
         </section>

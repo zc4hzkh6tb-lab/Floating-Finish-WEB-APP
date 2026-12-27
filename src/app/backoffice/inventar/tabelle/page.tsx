@@ -1,6 +1,6 @@
 import { requireArea } from "@/lib/gate";
 import { articleRows } from "@/lib/articleRows";
-import { Back } from "../../ui";
+import { PinButton } from "../../Favorites";
 import { ArticleTable } from "./ArticleTable";
 
 export const dynamic = "force-dynamic";
@@ -10,9 +10,8 @@ export default async function ArticleTablePage() {
   const { level } = await requireArea("material");
   const { rows, cats } = await articleRows();
   return (
-    <div className="px-4 py-8">
-      <h1 className="text-2xl font-bold">Artikeltabelle</h1>
-      <div className="mt-1 text-sm text-neutral-400"><Back href="/backoffice/inventar" label="Inventar" /></div>
+    <div className="px-4 py-5 lg:py-8">
+      <h1 className="flex items-center gap-1 text-2xl font-bold">Artikeltabelle<PinButton title="Artikeltabelle" /></h1>
       <ArticleTable rows={rows} cats={cats} level={level} />
     </div>
   );

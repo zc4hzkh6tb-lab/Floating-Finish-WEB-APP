@@ -25,6 +25,8 @@ import {
   addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, printOfferFromPositions, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, saveTime, deleteTime, setOwnerTeam, updateBasics,
 } from "../../job-actions";
+import { PinButton } from "../../Favorites";
+import { TabBar } from "../../TabBar";
 import { StatusBadge } from "../../StatusBadge";
 import { Progress, jobSteps } from "../../Progress";
 import { blockedAddons, jobRig } from "@/lib/addonFit";
@@ -56,17 +58,15 @@ const NEXT: Partial<Record<BookingStatus, [BookingStatus | "OFFER", string, bool
   ABGERECHNET: [["DURCHGEFUEHRT", "Aus dem Archiv wieder öffnen", false]],
   ABGESAGT: [["ANFRAGE", "Wieder als Anfrage öffnen", false]],
 };
-const TABS = [
-  ["allgemein", "Allgemein"],
-  ["anforderungen", "Anforderungen Kunde"],
-  ["positionen", "Positionen"],
-  ["kalkulation", "Kalkulation & Rechnungen"],
-  ["personal", "Personal"],
-  ["team", "Team & Checklisten"],
-  ["sendung", "Sendung & Kunde"],
-  ["plaene", "Pläne & Dokumente"],
-  ["historie", "Wiedervorlagen & Historie"],
-] as const;
+/** Reiter im Ablauf eines Jobs. Zwei verwandte Seiten teilen sich einen Reiter und stehen darunter zur Wahl. */
+const TABS: [label: string, pages: [key: string, label: string][]][] = [
+  ["Veranstaltung", [["allgemein", "Eckdaten"], ["anforderungen", "Wünsche des Kunden"]]],
+  ["Material", [["positionen", "Positionen"]]],
+  ["Crew", [["personal", "Personal & Fahrzeuge"], ["team", "Team-Chat & Checklisten"]]],
+  ["Ablauf & Pläne", [["sendung", "Sendung & Kunde"], ["plaene", "Pläne & Dokumente"]]],
+  ["Finanzen", [["kalkulation", "Kalkulation & Rechnungen"]]],
+  ["Verlauf", [["historie", "Wiedervorlagen & Historie"]]],
+];
 
 const fmtTime = (d: Date) => d.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -79,7 +79,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   await requireArea("jobs");
   const { id } = await params;
   const { tab: tabParam } = await searchParams;
-  const tab = TABS.some(([k]) => k === tabParam) ? tabParam! : "allgemein";
+  const main = TABS.find(([, pages]) => pages.some(([k]) => k === tabParam)) ?? TABS[0];
+  const tab = main[1].find(([k]) => k === tabParam)?.[0] ?? main[1][0][0];
   const [b, users, teams, stock] = await Promise.all([
     loadJob(id),
     prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, orderBy: { name: "asc" } }),
@@ -90,50 +91,56 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const short = stock.shortages.get(b.id) ?? [];
   const stageIdx = PIPELINE.indexOf(b.status);
 
+  const ownerForm = (
+    <form action={setOwnerTeam} className="flex flex-wrap items-end gap-2 text-sm">
+      <Hidden id={b.id} />
+      <label><span className="block text-xs text-neutral-500">Bearbeiter</span>
+        <select key={`o${b.ownerId}`} name="ownerId" defaultValue={b.ownerId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+      </label>
+      <label><span className="block text-xs text-neutral-500">Team (intern)</span>
+        <select key={`t${b.teamId}`} name="teamId" defaultValue={b.teamId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+      </label>
+      <button className="btn-ghost !py-1.5">Übernehmen</button>
+    </form>
+  );
+  const pipeline = (
+    <div className="flex flex-wrap items-center gap-1">
+      {PIPELINE.map((st, i) => (
+        <form key={st} action={setBookingStatus} className="flex items-center">
+          <Hidden id={b.id} />
+          <input type="hidden" name="status" value={st} />
+          <button
+            title={`Status auf „${STATUS_LABEL[st]}“ setzen`}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${b.status === st ? "bg-amber-500 text-black" : stageIdx > i ? "bg-emerald-700/40 text-emerald-200" : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700"}`}
+          >
+            {stageIdx > i ? "✓ " : ""}{STATUS_LABEL[st]}
+          </button>
+          {i < PIPELINE.length - 1 && <span className="px-0.5 text-neutral-600">›</span>}
+        </form>
+      ))}
+      <form action={setBookingStatus} className="ml-auto">
+        <Hidden id={b.id} />
+        <input type="hidden" name="status" value="ABGESAGT" />
+        <button className={`rounded-full px-3 py-1 text-xs ${b.status === "ABGESAGT" ? "bg-red-600 text-white" : "text-red-400 hover:bg-red-950"}`}>Abgesagt</button>
+      </form>
+    </div>
+  );
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="mx-auto max-w-6xl px-4 py-4 lg:py-6">
       <Link href="/backoffice" className="text-sm text-neutral-400 hover:text-white">← Alle Jobs</Link>
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold">#{b.number} {b.eventName} <StatusBadge status={b.status} /></h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold lg:text-2xl">#{b.number} {b.eventName} <StatusBadge status={b.status} /><PinButton title={`#${b.number} ${b.eventName}`} /></h1>
           <p className="text-sm text-neutral-400">
             {b.organizer} · {b.days[0] ? fmtDay(b.days[0].date) : "ohne Termin"}{b.days.length > 1 ? ` (+${b.days.length - 1})` : ""} · eingegangen {fmtTime(b.createdAt)} über {SOURCE_LABEL[b.source] ?? b.source}
           </p>
           <div className="mt-2"><Progress steps={jobSteps(b)} /></div>
         </div>
-        <form action={setOwnerTeam} className="flex flex-wrap items-end gap-2 text-sm">
-          <Hidden id={b.id} />
-          <label><span className="block text-xs text-neutral-500">Bearbeiter</span>
-            <select key={`o${b.ownerId}`} name="ownerId" defaultValue={b.ownerId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-          </label>
-          <label><span className="block text-xs text-neutral-500">Team (intern)</span>
-            <select key={`t${b.teamId}`} name="teamId" defaultValue={b.teamId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-          </label>
-          <button className="btn-ghost !py-1.5">Übernehmen</button>
-        </form>
+        <div className="hidden lg:block">{ownerForm}</div>
       </div>
 
-      {/* Ablauf */}
-      <div className="mt-4 flex flex-wrap items-center gap-1">
-        {PIPELINE.map((st, i) => (
-          <form key={st} action={setBookingStatus} className="flex items-center">
-            <Hidden id={b.id} />
-            <input type="hidden" name="status" value={st} />
-            <button
-              title={`Status auf „${STATUS_LABEL[st]}“ setzen`}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${b.status === st ? "bg-amber-500 text-black" : stageIdx > i ? "bg-emerald-700/40 text-emerald-200" : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700"}`}
-            >
-              {stageIdx > i ? "✓ " : ""}{STATUS_LABEL[st]}
-            </button>
-            {i < PIPELINE.length - 1 && <span className="px-0.5 text-neutral-600">›</span>}
-          </form>
-        ))}
-        <form action={setBookingStatus} className="ml-auto">
-          <Hidden id={b.id} />
-          <input type="hidden" name="status" value="ABGESAGT" />
-          <button className={`rounded-full px-3 py-1 text-xs ${b.status === "ABGESAGT" ? "bg-red-600 text-white" : "text-red-400 hover:bg-red-950"}`}>Abgesagt</button>
-        </form>
-      </div>
+      <div className="mt-4 hidden lg:block">{pipeline}</div>
 
       {NEXT[b.status] && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/60 p-2 text-sm">
@@ -147,6 +154,11 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           ))}
         </div>
       )}
+
+      <details className="mt-3 rounded-xl border border-neutral-800 px-3 lg:hidden">
+        <summary className="cursor-pointer py-2.5 text-sm text-neutral-300">Status, Bearbeiter und Team ändern</summary>
+        <div className="space-y-4 pb-3">{pipeline}{ownerForm}</div>
+      </details>
 
       {short.length > 0 && (
         <div className="mt-3 rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
@@ -165,13 +177,20 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       )}
 
       {/* Tabs */}
-      <nav className="sticky top-0 z-10 -mx-4 mt-5 flex gap-1 overflow-x-auto border-b border-neutral-800 bg-neutral-950/95 px-4 backdrop-blur">
-        {TABS.map(([k, l]) => (
-          <Link key={k} href={`/backoffice/anfragen/${b.id}?tab=${k}`} scroll={false} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${tab === k ? "border-amber-500 font-semibold text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>
+      <TabBar label="Bereiche des Jobs" active={main[0]} sticky className="-mx-4 mt-5 px-4">
+        {TABS.map(([l, pages]) => (
+          <Link key={l} href={`/backoffice/anfragen/${b.id}?tab=${pages[0][0]}`} scroll={false} aria-current={main[0] === l ? "page" : undefined} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${main[0] === l ? "border-amber-500 font-semibold text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>
             {l}
           </Link>
         ))}
-      </nav>
+      </TabBar>
+      {main[1].length > 1 && (
+        <div className="mt-4 flex w-fit max-w-full gap-1 rounded-lg bg-neutral-900 p-1 text-sm">
+          {main[1].map(([k, l]) => (
+            <Link key={k} href={`/backoffice/anfragen/${b.id}?tab=${k}`} scroll={false} aria-current={tab === k ? "page" : undefined} className={`rounded-md px-3 py-1.5 ${tab === k ? "bg-neutral-700 font-medium text-white" : "text-neutral-400 hover:text-white"}`}>{l}</Link>
+          ))}
+        </div>
+      )}
       <div className="mt-5">
         {tab === "allgemein" && <TabAllgemein b={b} />}
         {tab === "anforderungen" && <TabAnforderungen b={b} />}
@@ -202,7 +221,7 @@ async function TabAllgemein({ b }: { b: Job }) {
   return (
     <div className="space-y-4">
       {b.status === "SCHNELLANFRAGE" && (
-        <p className="rounded-lg border border-cyan-700 bg-cyan-950/30 p-3 text-sm">Schnellanfrage: Ergänze die fehlenden Angaben hier und unter „Anforderungen Kunde“, dann oben auf „Anfrage“ klicken.</p>
+        <p className="rounded-lg border border-cyan-700 bg-cyan-950/30 p-3 text-sm">Schnellanfrage: Ergänze die fehlenden Angaben hier und unter „Wünsche des Kunden“, dann oben auf „Anfrage“ klicken.</p>
       )}
       <TemplatePanel b={b} />
       <form action={updateBasics} key={b.id + b.eventName + b.perspectives + "/" + b.speakers} className="grid gap-4 lg:grid-cols-2">

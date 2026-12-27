@@ -1,7 +1,7 @@
 import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { deleteSeries, saveSeries } from "../../actions";
-import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../../ui";
+import { Check, DeleteButton, Fold, L, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Serien" };
@@ -12,7 +12,7 @@ export default async function SerienPage() {
   return (
     <Page title="Serien" intro="Wettkampfserien in der Buchung. Die Farbe leuchtet auf, wenn der Kunde die Serie wählt. In Anfragen genutzte Serien werden beim Löschen nur deaktiviert.">
       {items.map((s) => (
-        <Card key={s.id} muted={!s.active}>
+        <Fold key={s.id} muted={!s.active} title={<><span className="mr-2 inline-block size-3 rounded-full" style={{ background: s.color }} />{s.name}</>} meta={s.active ? s.note : "inaktiv"}>
           <div className="flex flex-wrap items-end gap-3">
             <form action={saveSeries} className="flex flex-1 flex-wrap items-end gap-3">
               <input type="hidden" name="id" value={s.id} />
@@ -25,10 +25,9 @@ export default async function SerienPage() {
             </form>
             <DeleteButton action={deleteSeries} id={s.id} />
           </div>
-        </Card>
+        </Fold>
       ))}
-      <Card>
-        <NewTitle>Neue Serie</NewTitle>
+      <Fold isNew title="Neue Serie">
         <form action={saveSeries} className="flex flex-wrap items-end gap-3">
           <L label="Name" className="min-w-48 flex-1"><input name="name" className="input" required /></L>
           <L label="Kürzel (optional)"><input name="code" className="input w-32" /></L>
@@ -36,7 +35,7 @@ export default async function SerienPage() {
           <L label="Reihenfolge"><input name="sortOrder" type="number" defaultValue={items.length} className="input w-24" /></L>
           <SaveButton label="Hinzufügen" />
         </form>
-      </Card>
+      </Fold>
     </Page>
   );
 }
