@@ -19,6 +19,31 @@ model Series {
   active    Boolean  @default(true)
   bookings  BookingSeries[]
   events    SeriesEvent[]
+  // Verband: Vorgaben für den Kunden und Zuschuss (geht direkt an uns)
+  funder         String? // Name des Verbands, leer = Kürzel
+  rules          String? // Vorgaben, die der Kunde liest (Grafiken, Mindesttechnik …)
+  funds          Boolean @default(false) // gibt einen Zuschuss
+  fundingAmounts Json? // je Paketgröße { first, next }, siehe src/lib/funding.ts
+  contacts       SeriesContact[]
+  // Kontrolle im Job, siehe src/lib/seriesCheck.ts
+  minCameras     Int? // Kameras, die an jedem Tag dieser Serie stehen müssen
+  minSpeakers    Int?
+  checkItems     String[] @default([]) // Vorgaben, die von Hand abgehakt werden
+}
+
+/// Ansprechpartner eines Verbands nach Zuständigkeit, nur intern.
+model SeriesContact {
+  id        String   @id @default(cuid())
+  seriesId  String
+  series    Series   @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  area      String   @default("SONSTIGES") // siehe CONTACT_AREAS in src/lib/labels.ts
+  name      String
+  email     String?
+  phone     String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([seriesId])
 }
 
 /// Termin aus dem Serienkalender (DTTO, NTTM …), unabhängig davon, ob wir dort einen Auftrag haben.
@@ -242,6 +267,7 @@ model BookingRequest {
   source        String  @default("BUCHUNG") // BUCHUNG | SCHNELL | INTERN
   customOffer   Boolean @default(false) // laut Regel eigenes Angebot nötig
   ruleHints     String[]
+  seriesDone    String[] @default([]) // abgehakte Vorgaben und genehmigte Ausnahmen, siehe src/lib/seriesCheck.ts
   organizerId   String?
   organizerRef  Organizer? @relation(fields: [organizerId], references: [id], onDelete: SetNull)
   locationId    String?
@@ -298,6 +324,7 @@ model BookingDay {
   startTime String // "HH:MM"
   endTime   String
   note      String?
+  seriesCodes String[] @default([]) // gefahrene Serien an diesem Tag; an allen Tagen leer = BookingSeries gilt für jeden Tag
   addons    BookingAddonDay[]
   staff     StaffRequestDay[]
 }

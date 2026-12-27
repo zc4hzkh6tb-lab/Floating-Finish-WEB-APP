@@ -62,6 +62,14 @@ Backoffice → Einstellungen → Buchungsseite → **Gestaltung** (`/backoffice/
 - **Buchungstool:** Pakete (Anlage, interner Preis), Add-ons in Bereichen (Kameras / Add-ons / Sonstiges / LED), Regeln (Mindestpaket je Serie, Kombination → eigenes Angebot), LED-Bespielung.
 - **Auswertungen** nach Jahr und Serie; **Einstellungen** für Firmendaten und Buchungstexte.
 
+### Serien: Zuschuss, Vorgaben, Kontrolle (Stand 27.12.2026)
+
+Alles zu einer Rennserie steht unter Einstellungen → Buchungsseite → **Serien** (`/backoffice/stammdaten/serien/[id]`).
+
+- **Meisterschaft je Tag:** `BookingDay.seriesCodes`, lesen über `seriesPerDay()` (`src/lib/funding.ts`). Buchungsregeln werden je Tag geprüft, der aufwendigste Tag bestimmt das Mindestpaket für die ganze Veranstaltung.
+- **Zuschuss:** je Serie und Paketgröße ein Betrag für den ersten und für jeden weiteren Tag. Rechnung in `src/lib/funding.ts`, Laden in `src/lib/fundingDb.ts`. Im Job eine Position der Art `FUNDING` mit negativem Preis; für die Kalkulation zählt sie als Einnahme vom Verband (`src/lib/calc.ts`).
+- **Kontrolle im Job:** Mindestzahl Kameras und Sprecher sowie Punkte zum Abhaken. Feste Regeln in `src/lib/seriesCheck.ts`, keine KI. Eine weitere zählbare Vorgabe braucht ein Feld an `Series` und einen `add("ZAHL", …)` in `checkSeries()`.
+
 ### Menü und Event-Vorlagen (Stand 25.12.2026)
 
 - Der Menüaufbau steht in `src/lib/nav.ts`: Hauptmenü mit aufklappbaren Gruppen, dazu die Einstellungen als eigener Bereich (öffnet am Desktop ein eigenes Fenster).

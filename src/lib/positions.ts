@@ -6,12 +6,13 @@ export const POS_KINDS = {
   RENT_FREE: { label: "Freie Mietposition", short: "Miete frei", priced: true, rent: true },
   SALE_FREE: { label: "Freie Verkaufsposition", short: "Verkauf frei", priced: true, rent: false },
   SERVICE: { label: "Freie Dienstleistung", short: "Dienstleistung", priced: true, rent: false },
+  FUNDING: { label: "Zuschuss / Subvention", short: "Zuschuss", priced: true, rent: false },
   HEADING: { label: "Überschrift", short: "Überschrift", priced: false, rent: false },
   SUBTOTAL: { label: "Zwischensumme", short: "Zwischensumme", priced: false, rent: false },
   NOTE: { label: "Notiz / Freitext", short: "Notiz", priced: false, rent: false },
 } as const;
 export type PosKind = keyof typeof POS_KINDS;
-export const BLOCKS: PosKind[] = ["HEADING", "SUBTOTAL", "RENT_FLAT", "SALE_FLAT", "RENT_FREE", "SALE_FREE", "SERVICE", "NOTE"];
+export const BLOCKS: PosKind[] = ["HEADING", "SUBTOTAL", "RENT_FLAT", "SALE_FLAT", "RENT_FREE", "SALE_FREE", "SERVICE", "FUNDING", "NOTE"];
 
 export type Pos = {
   id: string;
@@ -40,6 +41,8 @@ export const customerName = (p: { name: string; placeholder?: { name: string } |
   const kind = p.placeholder?.name ?? p.article?.standsFor?.name;
   return kind && p.name === p.article?.name ? kind : p.name;
 };
+/** Zuschüsse stehen immer mit Minus, egal wie sie eingetippt werden. */
+export const signedPrice = (kind: string, price: number) => (kind === "FUNDING" ? -Math.abs(price) : price);
 /** Berechnete Menge: was über die Anlage/das Paket hinausgeht. */
 export const billableQty = (p: Pick<Pos, "quantity" | "includedQty">) => Math.max(0, p.quantity - (p.includedQty || 0));
 /** Summe vor Rabatt (interne, nicht gedruckte Positionen zählen nicht). */

@@ -120,7 +120,7 @@ export async function copyJobNextYear(f: FormData) {
   });
   const dayMap = new Map<string, string>();
   for (const d of b.days) {
-    const nd = await prisma.bookingDay.create({ data: { bookingId: copy.id, date: shift(d.date), startTime: d.startTime, endTime: d.endTime, note: d.note } });
+    const nd = await prisma.bookingDay.create({ data: { bookingId: copy.id, date: shift(d.date), startTime: d.startTime, endTime: d.endTime, note: d.note, seriesCodes: d.seriesCodes } });
     dayMap.set(d.id, nd.id);
   }
   for (const a of b.addons) await prisma.bookingAddon.create({ data: { bookingId: copy.id, addonId: a.addonId, days: { create: a.days.map((x) => ({ dayId: dayMap.get(x.dayId)! })).filter((x) => x.dayId) } } });

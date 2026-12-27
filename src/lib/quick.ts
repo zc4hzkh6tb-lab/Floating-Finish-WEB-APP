@@ -24,7 +24,7 @@ export async function createQuickRequest(q: QuickInput, source: "SCHNELL" | "INT
   const dates: Date[] = [];
   for (let d = new Date(start); d <= end && dates.length < 10; d = new Date(d.getTime() + 864e5)) dates.push(d);
   const md = await loadMasterData();
-  const rules = evaluateRules(md.rules, q.seriesCodes, md.packages);
+  const rules = evaluateRules(md.rules, [q.seriesCodes], md.packages);
   const series = await prisma.series.findMany({ where: { code: { in: q.seriesCodes } } });
   return prisma.bookingRequest.create({
     data: {

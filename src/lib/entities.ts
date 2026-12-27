@@ -152,7 +152,7 @@ export const ENTITIES: Entity[] = [
     title: "Buchungsregeln",
     singular: "Regel",
     intro:
-      "Abhängigkeiten in der Buchung. „Mindestpaket“: Bei diesen Serien sind kleinere Pakete gesperrt. „Eigenes Angebot“: Bei dieser Kombination bekommt der Kunde einen Hinweis, die Anfrage wird trotzdem vollständig abgefragt und markiert.",
+      "Abhängigkeiten in der Buchung. „Mindestpaket“: Bei diesen Serien sind kleinere Pakete gesperrt. „Eigenes Angebot“: Bei dieser Kombination bekommt der Kunde einen Hinweis, die Anfrage wird trotzdem vollständig abgefragt und markiert. Geprüft wird jeder Tag für sich: Der aufwendigste Tag bestimmt das Paket für die ganze Veranstaltung.",
     titleField: "name",
     orderBy: [{ sortOrder: "asc" }],
     hasActive: true,
@@ -160,7 +160,7 @@ export const ENTITIES: Entity[] = [
       nameF,
       { name: "type", label: "Art", type: "select", options: [["MIN_PACKAGE", "Mindestpaket"], ["CUSTOM_OFFER", "Eigenes Angebot nötig"]] },
       { name: "seriesCodes", label: "Serien", type: "multi", multi: "series", wide: true },
-      { name: "matchAll", label: "Nur wenn ALLE gewählten Serien dabei sind (sonst reicht eine)", type: "bool", wide: true },
+      { name: "matchAll", label: "Nur wenn ALLE gewählten Serien am selben Tag dabei sind (sonst reicht eine)", type: "bool", wide: true },
       { name: "packageId", label: "Mindestpaket (nur bei Art Mindestpaket)", type: "relation", relation: "package" },
       { name: "message", label: "Hinweis für den Kunden", type: "textarea", required: true, wide: true },
       sort,

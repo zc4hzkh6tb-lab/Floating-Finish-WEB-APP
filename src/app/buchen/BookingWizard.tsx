@@ -16,16 +16,19 @@ import {
   type LedSource,
 } from "@/lib/booking";
 import { fill } from "@/lib/bookingTexts";
+import { fundingFor, listNames, reducePriceText } from "@/lib/funding";
 import { textOn } from "@/lib/color";
 import { imageUrl } from "@/lib/design";
 import type { MasterData } from "@/lib/masterdata";
 import { AddressInput, ClassPicker } from "./inputs";
 
-type Day = { key: string; date: string; startTime: string; endTime: string; note: string };
+type Day = { key: string; date: string; startTime: string; endTime: string; note: string; seriesCodes: string[]; noSeries: boolean };
 
-const newDay = (): Day => ({ key: Math.random().toString(36).slice(2, 10), date: "", startTime: "09:00", endTime: "18:00", note: "" });
+const newDay = (): Day => ({ key: Math.random().toString(36).slice(2, 10), date: "", startTime: "09:00", endTime: "18:00", note: "", seriesCodes: [], noSeries: false });
 
 const fmtDate = (iso: string) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }) : "ohne Datum");
+
+const euro = (n: number) => `${n.toLocaleString("de-DE", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })} €`;
 
 // Entwurf im Browser-Tab: bleibt beim Zurückgehen und Neuladen erhalten, wird nach dem Senden gelöscht.
 const DRAFT_KEY = "ff-buchung-entwurf-v1";
@@ -57,7 +60,6 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
     notes: "",
   });
   const [days, setDays] = useState<Day[]>([newDay()]);
-  const [seriesCodes, setSeriesCodes] = useState<string[]>([]);
   const [classList, setClassList] = useState<string[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
@@ -76,7 +78,12 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
   const [led, setLed] = useState({ count: "1", size: "", placements: [] as LedPlacement[], hasMount: false, mountInfo: "", termsAccepted: false });
   const [cameraHint, setCameraHint] = useState(false);
 
-  const rules = useMemo(() => evaluateRules(data.rules, seriesCodes, data.packages), [data.rules, seriesCodes, data.packages]);
+  // Meisterschaften je Tag, in zeitlicher Reihenfolge. Für die ganze Veranstaltung zählt, was an irgendeinem Tag gefahren wird.
+  const sorted = useMemo(() => [...days].sort((a, b) => a.date.localeCompare(b.date)), [days]);
+  const perDay = useMemo(() => sorted.map((d) => d.seriesCodes), [sorted]);
+  const seriesCodes = [...new Set(perDay.flat())];
+  const seriesNames = (codes: string[]) => data.series.filter((s) => codes.includes(s.code)).map((s) => s.name);
+  const rules = useMemo(() => evaluateRules(data.rules, perDay, data.packages), [data.rules, perDay, data.packages]);
   const allowedPackages = data.packages.filter((p) => p.sortOrder >= rules.minSort);
   const recommended = useMemo(
     () => recommendPackage(allowedPackages, Number(perspectives) || 1, Number(speakers) || 0),
@@ -85,6 +92,27 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
   );
   const chosen = data.packages.find((p) => p.code === packageCode);
   const pkg = chosen && chosen.sortOrder >= rules.minSort ? chosen : rules.customOffer && packageCode === "" ? undefined : recommended;
+  // Subvention: je Paket berechnet, sobald eine geförderte Meisterschaft gewählt ist. Der Paketpreis gilt für den ersten Tag.
+  const funded = Object.fromEntries(data.packages.map((p) => [p.code, fundingFor(data.funding, p.code, perDay)]));
+  const fundVars = (code: string) => ({ verband: listNames(funded[code].parts.map((x) => x.funder)), betrag: euro(funded[code].total) });
+  const fundPrice = (p: { code: string; priceCategory: string }) => (funded[p.code].firstDay ? reducePriceText(p.priceCategory, funded[p.code].firstDay) : null);
+  const priceOf = (p: { code: string; priceCategory: string }) => fundPrice(p) ?? p.priceCategory;
+  const fundNotes = (p: { code: string; priceCategory: string }) =>
+    funded[p.code].total
+      ? [fill(!fundPrice(p) ? t.setup_subvention_offen : days.length > 1 ? t.setup_subvention_tage : t.setup_subvention, fundVars(p.code)), data.funding.show === "BETRAG" ? fill(t.setup_subvention_betrag, fundVars(p.code)) : ""].filter(Boolean)
+      : [];
+  /** Zuschuss je Tag zum gewählten Paket, nur wenn der Betrag gezeigt werden soll */
+  const fundRows = pkg && data.funding.show === "BETRAG" ? funded[pkg.code].rows : [];
+  const demands = data.series.filter((s) => seriesCodes.includes(s.code)).flatMap((s) => { const rules = Object.hasOwn(data.funding.series, s.code) ? data.funding.series[s.code].rules : ""; return rules ? [{ ...s, rules }] : []; });
+  const fundTable = fundRows.length > 0 && (
+    <div className="rounded-xl border border-emerald-700 bg-emerald-950/40 p-4 text-sm text-emerald-100">
+      <h3 className="mb-2 font-semibold text-emerald-300">{t.setup_zuschuss_titel}</h3>
+      {fundRows.map((r) => <div key={`${r.day}${r.funder}`} className="flex justify-between gap-3 border-b border-emerald-900 py-1"><span>{fmtDate(sorted[r.day].date)}, {r.funder}</span><span className="whitespace-nowrap">{euro(r.amount)}</span></div>)}
+      <div className="flex justify-between gap-3 pt-2 font-semibold"><span>{t.setup_zuschuss_summe}</span><span className="whitespace-nowrap">{euro(funded[pkg!.code].total)}</span></div>
+    </div>
+  );
+  const fundHint = data.packages.some((p) => fundPrice(p)) ? t.va_subvention : t.va_subvention_offen;
+  const funders = [...new Set(Object.values(funded).flatMap((f) => f.parts.map((x) => x.funder)))];
   const included = new Set(pkg?.includedAddonCodes ?? []);
   const excluded = new Set(pkg?.excludedAddonCodes ?? []);
   const allAddons = data.addonCategories.flatMap((c) => c.addons);
@@ -146,8 +174,8 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
         const codes = new Set(data.addonCategories.flatMap((c) => c.addons.map((a) => a.code)));
         const sizes = new Set(data.ledSizes.map((x) => x.label));
         setEvent((p) => ({ ...p, ...d.event }));
-        setDays(d.days);
-        setSeriesCodes(d.seriesCodes.filter((c: string) => data.series.some((x) => x.code === c)));
+        // Ältere Entwürfe kennen nur eine gemeinsame Auswahl für alle Tage
+        setDays(d.days.map((x: Day) => ({ ...x, noSeries: !!x.noSeries, seriesCodes: (x.seriesCodes ?? d.seriesCodes ?? []).filter((c: string) => data.series.some((s) => s.code === c)) })));
         setClassList(d.classList);
         setAnswers(d.answers);
         setPerspectives(d.perspectives);
@@ -182,7 +210,7 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
     return () => window.removeEventListener("popstate", onPop);
   }, [stepCount]);
 
-  const draft = JSON.stringify({ event, days, seriesCodes, classList, answers, perspectives, speakers, packageCode, addonDays, ledSource: ledSourceChoice, ledPlayout: ledPlayoutChoice, wallDays: wallDayChoice, led });
+  const draft = JSON.stringify({ event, days, classList, answers, perspectives, speakers, packageCode, addonDays, ledSource: ledSourceChoice, ledPlayout: ledPlayoutChoice, wallDays: wallDayChoice, led });
   const emptyDraft = useRef(draft);
   useEffect(() => {
     if (!ready || sent.current || draft === emptyDraft.current) return;
@@ -212,6 +240,7 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
       const r = eventSchema.safeParse(eventPayload());
       if (!r.success) Object.assign(result, toErrors(r.error));
       if (!classList.length) result.classes = "Bitte mindestens eine Klasse wählen";
+      if (data.series.length) days.forEach((d, i) => { if (!d.seriesCodes.length && !d.noSeries) result[`days.${i}.series`] = "Bitte Meisterschaft wählen"; });
       for (const q of data.questions) if (q.required && !answers[q.id]?.trim()) result[`q.${q.id}`] = "Bitte beantworten";
     } else if (id === "SETUP") {
       const r = setupSchema.safeParse({ perspectives, speakers, ledPlayout, packageCode: pkg?.code ?? "", ledWallSource: "KEINE" });
@@ -395,10 +424,30 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
                       <button type="button" className="btn-ghost" onClick={() => removeDay(d.key)}>Entfernen</button>
                     )}
                   </div>
+                  {data.series.length > 0 && (
+                    <div className="col-span-full" role="group" aria-label={`Tag ${i + 1}: ${t.va_serie_tag}`}>
+                      <span className="mb-2 block text-sm text-neutral-400">{t.va_serie_tag}</span>
+                      <div className="flex flex-wrap gap-2">
+                        {data.series.map((s) => (
+                          <Chip key={s.code} color={s.color} active={d.seriesCodes.includes(s.code)} onClick={() => setDays((p) => p.map((x) => (x.key === d.key ? { ...x, noSeries: false, seriesCodes: x.seriesCodes.includes(s.code) ? x.seriesCodes.filter((c) => c !== s.code) : [...x.seriesCodes, s.code] } : x)))}>
+                            {s.name}
+                          </Chip>
+                        ))}
+                        <Chip active={d.noSeries} onClick={() => setDays((p) => p.map((x) => (x.key === d.key ? { ...x, noSeries: !x.noSeries, seriesCodes: [] } : x)))}>{t.va_serie_keine}</Chip>
+                      </div>
+                      {!d.seriesCodes.length && !d.noSeries && errors[`days.${i}.series`] && <p className="mt-1 text-sm text-red-400">{errors[`days.${i}.series`]}</p>}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
             <button type="button" className="btn-ghost mt-3" onClick={() => setDays((p) => [...p, newDay()])}>+ Tag hinzufügen</button>
+            {((funders.length > 0 && fundHint) || demands.length > 0) && (
+              <div role="status" className="mt-3 space-y-3 rounded-lg border border-emerald-700 bg-emerald-950/40 p-3 text-sm text-emerald-100">
+                {demands.map((s) => <div key={s.code}><div className="font-semibold">{fill(t.va_vorgaben, { serie: s.name })}</div><p className="whitespace-pre-line">{s.rules}</p></div>)}
+                {funders.length > 0 && fundHint && <p className="whitespace-pre-line">{fill(fundHint, { verband: listNames(funders) })}</p>}
+              </div>
+            )}
           </div>
 
           <div>
@@ -408,15 +457,7 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
           </div>
 
           <div>
-            <h3 className="mb-2 font-semibold">{t.va_serien}</h3>
-            <div className="flex flex-wrap gap-2">
-              {data.series.map((s) => (
-                <Chip key={s.code} color={s.color} active={seriesCodes.includes(s.code)} onClick={() => setSeriesCodes((p) => (p.includes(s.code) ? p.filter((c) => c !== s.code) : [...p, s.code]))}>
-                  {s.name}
-                </Chip>
-              ))}
-            </div>
-            <div className="mt-3"><Field label={t.va_andere_serie}><input className="input" placeholder={t.va_andere_serie_beispiel} value={event.otherSeries} onChange={setEv("otherSeries")} /></Field></div>
+            <Field label={t.va_andere_serie}><input className="input" placeholder={t.va_andere_serie_beispiel} value={event.otherSeries} onChange={setEv("otherSeries")} /></Field>
           </div>
 
           {data.questions.length > 0 && (
@@ -469,9 +510,12 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
           </Grid>
           <div className="rounded-lg bg-neutral-900 p-3 text-sm text-neutral-300">
             <div><span className="text-neutral-500">Klassen:</span> {classList.join(", ") || "–"}</div>
-            <div><span className="text-neutral-500">Serie:</span> {[...data.series.filter((s) => seriesCodes.includes(s.code)).map((s) => s.name), event.otherSeries].filter(Boolean).join(", ") || "–"}</div>
+            <div><span className="text-neutral-500">Serie:</span> {[...seriesNames(seriesCodes), event.otherSeries].filter(Boolean).join(", ") || "–"}</div>
           </div>
           <RuleBanner rules={rules} note={t.setup_eigenes_angebot} />
+          {rules.topDay != null && t.setup_groesster_tag && (
+            <p className="whitespace-pre-line rounded-lg border border-sky-700 bg-sky-950/40 p-3 text-sm text-sky-100">{fill(t.setup_groesster_tag, { tag: fmtDate(sorted[rules.topDay].date), paketname: rules.minPackage?.name ?? "" })}</p>
+          )}
           <div>
             <h3 className="mb-2 font-semibold">Paket{rules.customOffer ? " (zur Orientierung, optional)" : ""}</h3>
             {errors.packageCode && <p className="mb-2 text-sm text-red-400">{errors.packageCode}</p>}
@@ -490,8 +534,9 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
                   {packageImages[p.code] && <img src={imageUrl(packageImages[p.code])} alt="" loading="lazy" className="mb-3 aspect-video w-full rounded-lg object-cover" />}
                   <div className="flex flex-wrap items-center justify-between gap-x-3">
                     <span className="font-semibold">{p.name}</span>
-                    <span className="whitespace-nowrap text-amber-400">{p.priceCategory}</span>
+                    <span className="whitespace-nowrap text-amber-400">{priceOf(p)}</span>
                   </div>
+                  {fundNotes(p).map((n) => <div key={n} className="mt-1 text-xs text-emerald-300">{n}</div>)}
                   {recommended?.code === p.code && <div className="mt-1 text-xs font-semibold uppercase text-amber-400">Empfohlen</div>}
                   <p className="mt-2 text-sm text-neutral-400">{p.description}</p>
                   {p.rigText && <p className="mt-2 text-sm text-neutral-300">{p.rigText}</p>}
@@ -504,6 +549,7 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
               })}
             </div>
           </div>
+          {fundTable}
         </section>
       )}
 
@@ -664,18 +710,21 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
           <Summary title="Veranstaltung">
             <Row k="VA" v={`${event.eventName}, ${event.eventLocation}`} />
             <Row k="Veranstalter" v={`${event.organizer} (${event.contactName}, ${event.contactEmail})`} />
-            <Row k="Tage" v={days.map((d) => `${fmtDate(d.date)} ${d.startTime}–${d.endTime}`).join(" · ")} />
+            <Row k="Tage" v={sorted.map((d) => `${fmtDate(d.date)} ${d.startTime}–${d.endTime}${d.seriesCodes.length ? ` (${seriesNames(d.seriesCodes).join(", ")})` : ""}`).join(" · ")} />
             <Row k="Klassen" v={classList.join(", ")} />
-            <Row k="Serien" v={[...data.series.filter((s) => seriesCodes.includes(s.code)).map((s) => s.name), event.otherSeries].filter(Boolean).join(", ") || "–"} />
+            <Row k="Serien" v={[...seriesNames(seriesCodes), event.otherSeries].filter(Boolean).join(", ") || "–"} />
             {data.questions.filter((q) => answers[q.id]).map((q) => (
               <Row key={q.id} k={q.label} v={q.type === "YESNO" ? (answers[q.id] === "ja" ? "Ja" : "Nein") : answers[q.id]} />
             ))}
+            {demands.map((x) => <Row key={x.code} k={fill(t.va_vorgaben, { serie: x.name })} v={x.rules} />)}
             {event.notes && <Row k="Nachricht" v={event.notes} />}
           </Summary>
           <Summary title="Grundsetup">
-            <Row k="Paket" v={pkg ? `${pkg.name} (${pkg.priceCategory})` : "Individuelles Angebot"} />
+            <Row k="Paket" v={pkg ? `${pkg.name} (${priceOf(pkg)})` : "Individuelles Angebot"} />
+            {pkg && fundNotes(pkg).length > 0 && <Row k="Subvention" v={fundNotes(pkg).join(". ")} />}
             <Row k="Perspektiven / Sprecher" v={`${perspectives} / ${speakers}`} />
           </Summary>
+          {fundTable}
           <Summary title="Add-ons">
             {selectedAddons.length === 0 && <p className="text-neutral-400">Keine</p>}
             {selectedAddons.map((c) => (

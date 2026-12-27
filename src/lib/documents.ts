@@ -4,6 +4,8 @@ import { categoryTree } from "./articles";
 import { stockOverview } from "./stock";
 import { POS_KINDS, customerName, type PosKind } from "./positions";
 import { inFixedUnit } from "./sets";
+import { mergeFunding } from "./funding";
+import { loadFunding } from "./fundingDb";
 
 export type DocLine = {
   number: string | null;
@@ -87,6 +89,7 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
   const physical = (l: DocLine) => l.kind === "ARTICLE" || l.kind === "RENT_FREE";
   if (type === "LIEFERSCHEIN" || type === "PACKLISTE") lines = lines.filter(physical);
   const priced = (l: DocLine) => !["HEADING", "SUBTOTAL", "NOTE"].includes(l.kind);
+  if (type !== "AUFTRAGSBESTAETIGUNG" && type !== "RECHNUNG") lines = lines.filter((l) => l.kind !== "FUNDING");
   if (type === "ANFRAGE") lines = lines.filter((l) => !l.hidden);
   if (type === "AUFTRAGSBESTAETIGUNG" || type === "RECHNUNG") {
     // Kundendokumente: interne Positionen weg, Anlagenmenge nicht berechnen, Preis-0-Material nur als Info
@@ -94,6 +97,8 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
       .filter((l) => !l.hidden)
       .map((l) => (priced(l) && l.includedQty ? { ...l, quantity: Math.max(0, l.quantity - l.includedQty), description: [l.description, `Zusatzmaterial (${l.includedQty.toLocaleString("de-DE")} in der Anlage enthalten)`].filter(Boolean).join(" · ") } : l))
       .filter((l) => !priced(l) || (l.quantity > 0 && (l.unitPrice > 0 || l.kind !== "ARTICLE")));
+    const funding = await loadFunding();
+    if (funding.show === "HINWEIS") lines = mergeFunding(lines);
     // leere Überschriften entfernen
     lines = lines.filter((l, i) => l.kind !== "HEADING" || (lines[i + 1] && lines[i + 1].kind !== "HEADING" && lines[i + 1].kind !== "SUBTOTAL"));
   }

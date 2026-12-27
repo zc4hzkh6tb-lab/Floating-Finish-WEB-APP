@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, LED_SOURCE, ledOnSiteNeeds, type LedPlacement, type LedSource } from "@/lib/booking";
 import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, RENT_STATUS, gross } from "@/lib/pricing";
 import { jobCalc } from "@/lib/calc";
+import { seriesPerDay } from "@/lib/funding";
+import { jobFunding } from "@/lib/fundingDb";
 import { ownMaterialCost } from "@/lib/costingDb";
 import { loadBookingTexts } from "@/lib/bookingTextsDb";
 import { FileUpload } from "@/components/FileUpload";
@@ -21,7 +23,9 @@ import { headers } from "next/headers";
 import { jobLoad, travelInfo, vehicleConflicts } from "@/lib/logistics";
 import { removeJobVehicle, setDeparture } from "../../vehicle-actions";
 import { createInvoice, deleteJobCost, saveCostPrice, saveJobCost, saveStaffFee } from "../../finance-actions";
-import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
+import { applyFunding } from "../../position-actions";
+import { posTotal } from "@/lib/positions";
+import { CONTACT_AREAS, DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import {
   addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, printOfferFromPositions, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, saveTime, deleteTime, setOwnerTeam, updateBasics,
@@ -30,7 +34,9 @@ import { StatusBadge } from "../../StatusBadge";
 import { Progress, jobSteps } from "../../Progress";
 import { blockedAddons, jobRig } from "@/lib/addonFit";
 import { createStaffRequests, withdrawStaffRequest, addBookingAddon, addHistoryEntry, removeBookingAddon, saveInternalNotes, setBookingPackage, setBookingStatus } from "../../actions";
-import { loadJob, type Job } from "./data";
+import { jobCheck, loadJob, type Job } from "./data";
+import { SeriesCheckCard } from "./SeriesCheckCard";
+import { openItems } from "@/lib/seriesCheck";
 import { Card, DayChecks, Hidden, R } from "./ui";
 import { PositionsEditor } from "./PositionsEditor";
 import { TemplatePanel } from "./TemplatePanel";
@@ -90,6 +96,10 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   if (!b) notFound();
   const short = stock.shortages.get(b.id) ?? [];
   const stageIdx = PIPELINE.indexOf(b.status);
+  // Nach der Veranstaltung hilft die Kontrolle nicht mehr
+  const missing = ["DURCHGEFUEHRT", "ABGERECHNET", "ABGESAGT"].includes(b.status) ? [] : openItems(jobCheck(b));
+  const counted = missing.filter((i) => i.kind === "ZAHL");
+  const ticks = missing.length - counted.length;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
@@ -158,6 +168,18 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         </div>
       )}
 
+      {missing.length > 0 && (
+        <div className={`mt-3 rounded-xl border p-3 text-sm ${counted.length ? "border-red-700 bg-red-950/40 text-red-100" : "border-neutral-700 bg-neutral-900/60 text-neutral-300"}`}>
+          <Link href={`/backoffice/anfragen/${b.id}?tab=anforderungen`} className="font-semibold hover:underline">{counted.length ? "⚠ Vorgaben der Serien noch nicht erfüllt" : `Vorgaben der Serien: noch ${ticks} ${ticks === 1 ? "Punkt" : "Punkte"} abzuhaken`}</Link>
+          {counted.length > 0 && (
+            <ul className="mt-1">
+              {counted.map((i) => <li key={i.key}>{i.series}: {i.text}</li>)}
+              {ticks > 0 && <li>Außerdem noch {ticks} {ticks === 1 ? "Punkt" : "Punkte"} abzuhaken</li>}
+            </ul>
+          )}
+        </div>
+      )}
+
       {(b.customOffer || b.ruleHints.length > 0) && (
         <div className={`mt-4 rounded-xl border p-3 text-sm ${b.customOffer ? "border-sky-600 bg-sky-950/40" : "border-amber-700 bg-amber-950/30"}`}>
           {b.customOffer && <div className="font-semibold text-sky-300">Laut Regel: eigenes Angebot nötig</div>}
@@ -189,13 +211,20 @@ export default async function JobPage({ params, searchParams }: { params: Promis
 }
 
 async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: string }[] }) {
-  const [organizers, locations, series] = await Promise.all([
+  const [organizers, locations, series, partners] = await Promise.all([
     prisma.organizer.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.location.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.series.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.series.findMany({ where: { bookings: { some: { bookingId: b.id } } }, orderBy: { sortOrder: "asc" }, include: { contacts: { orderBy: [{ area: "asc" }, { createdAt: "asc" }] } } }),
   ]);
   const inp = (name: string, label: string, v: string | number | null | undefined, cls = "") => (
     <label className={`block ${cls}`}><span className="mb-1 block text-xs text-neutral-400">{label}</span><input name={name} defaultValue={v ?? ""} className="input" /></label>
+  );
+  const perDay = seriesPerDay(b.days, b.series.map((x) => x.series.code));
+  const daySeries = (key: string, codes: string[]) => (
+    <span key={key + codes.join()} className="flex flex-wrap gap-x-2 text-xs">
+      {series.filter((s) => s.active || codes.includes(s.code)).map((s) => <label key={s.id} className="flex items-center gap-1"><input type="checkbox" name="daySeries" value={s.code} defaultChecked={codes.includes(s.code)} className="size-3.5 accent-amber-500" />{s.code}</label>)}
+    </span>
   );
   const area = (name: string, label: string, v: string | null) => (
     <label className="block"><span className="mb-1 block text-xs text-neutral-400">{label}</span><textarea name={name} defaultValue={v ?? ""} rows={2} className="input" /></label>
@@ -216,7 +245,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
         </form>
       </Card>
       <TemplatePanel b={b} />
-      <form action={updateBasics} key={b.id + b.eventName + b.perspectives + "/" + b.speakers} className="grid gap-4 lg:grid-cols-2">
+      <form action={updateBasics} key={b.id + b.eventName + b.perspectives + "/" + b.speakers + b.series.map((x) => x.seriesId).join()} className="grid gap-4 lg:grid-cols-2">
         <Hidden id={b.id} />
         <Card title="Veranstaltung">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -225,7 +254,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
             {inp("expectedVisitors", "Zuschauer", b.expectedVisitors)}
             {inp("classes", "Klassen", b.classes)}
             <div className="sm:col-span-2">
-              <span className="mb-1 block text-xs text-neutral-400">Serien</span>
+              <span className="mb-1 block text-xs text-neutral-400">Serien (je Tag unter „VA-Tage“)</span>
               <div className="flex flex-wrap gap-3">
                 {series.map((s) => <label key={s.id} className="flex items-center gap-1.5"><input type="checkbox" name="seriesCodes" value={s.code} defaultChecked={b.series.some((x) => x.seriesId === s.id)} className="size-4 accent-amber-500" />{s.name}</label>)}
               </div>
@@ -260,7 +289,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="VA-Tage">
-          {b.days.map((d) => (
+          {b.days.map((d, i) => (
             <div key={d.id} className="flex flex-wrap items-center gap-2">
               <form action={saveDay} className="flex flex-wrap items-center gap-2">
                 <Hidden id={b.id} />
@@ -268,6 +297,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
                 <input name="date" type="date" defaultValue={d.date.toISOString().slice(0, 10)} className="input !w-40 !py-1" />
                 <input name="startTime" type="time" defaultValue={d.startTime} className="input !w-24 !py-1" />
                 <input name="endTime" type="time" defaultValue={d.endTime} className="input !w-24 !py-1" />
+                {daySeries(d.id, perDay[i])}
                 <button className="text-xs text-amber-400">speichern</button>
               </form>
               <form action={deleteDay}><Hidden id={b.id} /><input type="hidden" name="dayId" value={d.id} /><button className="text-xs text-red-400">×</button></form>
@@ -278,8 +308,16 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
             <input name="date" type="date" className="input !w-40 !py-1" required />
             <input name="startTime" type="time" defaultValue="09:00" className="input !w-24 !py-1" />
             <input name="endTime" type="time" defaultValue="18:00" className="input !w-24 !py-1" />
+            {daySeries("neu", perDay.at(-1) ?? [])}
             <button className="btn-ghost !py-1">+ Tag</button>
           </form>
+          {partners.filter((x) => x.rules || x.contacts.length).map((x) => (
+            <div key={x.id} className="mt-3 rounded-lg border border-neutral-800 p-2 text-sm">
+              <div className="flex items-baseline justify-between gap-2"><span className="font-semibold">{x.name}</span><Link href={`/backoffice/stammdaten/serien/${x.id}`} className="text-xs text-amber-400 hover:underline">Serie öffnen</Link></div>
+              {x.rules && <p className="whitespace-pre-line text-neutral-300">{x.rules}</p>}
+              {x.contacts.map((k) => <div key={k.id} className="mt-1 text-xs text-neutral-400">{CONTACT_AREAS[k.area] ?? k.area}: {[k.name, k.phone, k.email].filter(Boolean).join(" · ")}</div>)}
+            </div>
+          ))}
         </Card>
         <Card title="Zeiten für das Team">
           <p className="mb-2 text-xs text-neutral-400">Treffpunkt, Abfahrt, Aufbau, Start, Abbau … Erscheinen in der Team-App und im Kalender-Abo der zugesagten Leute.</p>
@@ -352,6 +390,7 @@ async function TabAnforderungen({ b }: { b: Job }) {
   const answers = (Array.isArray(b.customAnswers) ? b.customAnswers : []) as { label: string; answer: string }[];
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <SeriesCheckCard bookingId={b.id} items={jobCheck(b)} />
       <Card title="Grundsetup & Paket">
         <R k="Perspektiven" v={b.perspectives} />
         <R k="Sprecher" v={b.speakers} />
@@ -806,17 +845,41 @@ async function InvoiceForm({ b }: { b: Job }) {
 }
 
 async function TabKalkulation({ b }: { b: Job }) {
-  const [c, { level }, suppliers, own] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), ownMaterialCost(b.id)]);
+  const [c, { level }, suppliers, own, fund] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), ownMaterialCost(b.id), jobFunding(b.id)]);
+  const fundParts = c.positions.filter((p) => p.kind === "FUNDING");
+  const managed = -fundParts.filter((p) => fund.names.includes(p.name)).reduce((n, p) => n + posTotal(p), 0);
+  const hasPositions = c.positions.length > 0;
+  const shares = [["Kunde", c.customer, "bg-amber-500"], ["Verbände (Subvention)", c.funding, "bg-emerald-500"]] as const;
+  const positive = shares.reduce((n, [, v]) => n + Math.max(0, v), 0);
   const ro = level !== "EDIT" && level !== "REQUEST";
   const row = (k: string, v: number, cls = "") => <div className={`flex justify-between ${cls}`}><span>{k}</span><span>{eur(v)}</span></div>;
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Erlös (Positionen, netto)</div><div className="text-2xl font-bold">{eur(c.revenue)}</div></div>
+        <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Einnahmen gesamt (netto)</div><div className="text-2xl font-bold">{eur(c.revenue)}</div></div>
         <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Kosten</div><div className="text-2xl font-bold">{eur(c.cost)}</div></div>
         <div className={`rounded-xl border p-4 ${c.margin < 0 ? "border-red-800" : "border-emerald-800"}`}><div className="text-xs text-neutral-400">Deckungsbeitrag</div><div className="text-2xl font-bold">{eur(c.margin)} <span className="text-sm font-normal text-neutral-400">{c.marginPct.toFixed(0)} %</span></div></div>
         <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Berechnet / offen</div><div className="text-lg font-bold">{eur(c.invoiced)} <span className="text-sm font-normal text-neutral-400">netto</span></div><div className="text-sm text-amber-400">{eur(c.open)} offen</div></div>
       </div>
+      <Card title="Wer bezahlt den Stream?">
+        {positive > 0 && <div className="mb-3 flex h-4 gap-0.5 overflow-hidden rounded-full" aria-hidden>{shares.filter(([, v]) => v > 0).map(([k, v, color]) => <div key={k} className={color} style={{ width: `${(v / positive) * 100}%` }} />)}</div>}
+        <div className="grid gap-2 text-sm sm:grid-cols-2">
+          {shares.map(([k, v, color]) => (
+            <div key={k} className="flex items-start gap-2">
+              <span className={`mt-1 size-3 shrink-0 rounded-full ${color}`} />
+              <div><div className="text-neutral-400">{k}</div><div className="text-lg font-semibold">{eur(v)}{positive > 0 && v > 0 && <span className="ml-1 text-sm font-normal text-neutral-400">{((v / positive) * 100).toFixed(0)} %</span>}</div></div>
+            </div>
+          ))}
+        </div>
+        {c.customer < 0 && <p className="mt-3 text-sm text-red-300">Die Subvention ist höher als der Preis der Positionen. Bitte prüfe den Paketpreis.</p>}
+        {fundParts.length > 0 && <p className="mt-3 text-sm text-neutral-400">{fundParts.map((p) => `${p.name}${p.description ? ` ${p.description}` : ""}: ${eur(-posTotal(p))}`).join(" · ")}</p>}
+        {Math.abs(fund.total - managed) > 0.005 && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-amber-700 bg-amber-500/10 p-3 text-sm text-amber-100">
+            <span className="flex-1">Nach den Einstellungen gibt es {fund.lines.map((l) => `${eur(l.amount)} ${l.name} ${l.description}`).join(" und ") || "für diesen Job keine Subvention"}. Im Job {managed > 0 ? `stehen ${eur(managed)}` : "ist noch nichts eingetragen"}.{!hasPositions && " Importiere zuerst die Anfrage in die Positionen."}</span>
+            {!ro && hasPositions && <form action={applyFunding}><input type="hidden" name="bookingId" value={b.id} /><button className="btn-ghost !py-1.5 text-sm">Übernehmen</button></form>}
+          </div>
+        )}
+      </Card>
       <Card title="Kostenübersicht">
         <div className="max-w-sm space-y-1 text-sm">
           {row("Zumiete / Fremdleistung (EK)", c.rentCost)}

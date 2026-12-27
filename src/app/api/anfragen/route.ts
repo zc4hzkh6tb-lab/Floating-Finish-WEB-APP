@@ -3,6 +3,7 @@ import { mailRequestReceived } from "@/lib/autoMail";
 import { prisma } from "@/lib/db";
 import { bookingSchema, cameraBudget, evaluateRules } from "@/lib/booking";
 import { loadMasterData } from "@/lib/masterdata";
+import { seriesPerDay } from "@/lib/funding";
 import { packageAddons } from "@/lib/addonFit";
 
 export async function POST(req: Request) {
@@ -20,13 +21,15 @@ export async function POST(req: Request) {
     .filter((q) => answers[q.id]?.trim())
     .map((q) => ({ label: q.label, answer: q.type === "YESNO" ? (answers[q.id] === "ja" ? "Ja" : "Nein") : answers[q.id].trim() }));
 
+  // Serien je Tag; ältere offene Buchungsseiten schicken nur eine gemeinsame Auswahl
+  const perDay = seriesPerDay(event.days, event.seriesCodes);
   const [pkg, series, addonRows] = await Promise.all([
     prisma.package.findUnique({ where: { code: setup.packageCode }, include: { includedAddons: { include: { addon: true } }, excludedAddons: { include: { addon: true } }, rig: { include: { excludedAddons: { include: { addon: true } } } } } }),
-    prisma.series.findMany({ where: { code: { in: event.seriesCodes } } }),
+    prisma.series.findMany({ where: { code: { in: perDay.flat() } } }),
     prisma.addon.findMany({ where: { code: { in: addons.map((a) => a.code) } } }),
   ]);
   const md = await loadMasterData();
-  const rules = evaluateRules(md.rules, event.seriesCodes, md.packages);
+  const rules = evaluateRules(md.rules, perDay, md.packages);
   if (!pkg && !rules.customOffer) return NextResponse.json({ error: "Bitte ein Paket wählen" }, { status: 400 });
   if (pkg && pkg.sortOrder < rules.minSort) return NextResponse.json({ error: `Bei den gewählten Serien ist mindestens das Paket ${rules.minPackage?.name} nötig` }, { status: 400 });
   if (setup.ledPlayout && !md.ledPlayouts.some((o) => o.code === setup.ledPlayout)) return NextResponse.json({ error: "Unbekannte LED-Bespielung" }, { status: 400 });
@@ -78,9 +81,9 @@ export async function POST(req: Request) {
       },
     });
     const dayIds = new Map<string, string>();
-    for (const d of event.days) {
+    for (const [i, d] of event.days.entries()) {
       const row = await tx.bookingDay.create({
-        data: { bookingId: b.id, date: new Date(d.date + "T00:00:00Z"), startTime: d.startTime, endTime: d.endTime, note: d.note || null },
+        data: { bookingId: b.id, date: new Date(d.date + "T00:00:00Z"), startTime: d.startTime, endTime: d.endTime, note: d.note || null, seriesCodes: series.map((s) => s.code).filter((c) => perDay[i].includes(c)) },
       });
       dayIds.set(d.key, row.id);
     }

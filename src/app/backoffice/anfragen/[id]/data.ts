@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/db";
-import { jobFitInclude } from "@/lib/addonFit";
+import { blockedAddons, jobFitInclude, jobRig } from "@/lib/addonFit";
+import { seriesPerDay } from "@/lib/funding";
+import { fmtDay } from "@/lib/labels";
+import { checkSeries, plannedCameras } from "@/lib/seriesCheck";
 
 export async function loadJob(id: string) {
   return prisma.bookingRequest.findUnique({
@@ -7,7 +10,7 @@ export async function loadJob(id: string) {
     include: {
       days: { orderBy: { date: "asc" } },
       times: { orderBy: [{ date: "asc" }, { time: "asc" }] },
-      package: { include: { ...jobFitInclude.package.include, includedAddons: { include: { addon: true } } } },
+      package: { include: { ...jobFitInclude.package.include, includedAddons: { include: { addon: { include: { category: true } } } } } },
       series: { include: { series: true } },
       addons: { include: { addon: { include: { category: true } }, days: { include: { day: true } } }, orderBy: { addon: { sortOrder: "asc" } } },
       ledWall: true,
@@ -29,3 +32,23 @@ export async function loadJob(id: string) {
   });
 }
 export type Job = NonNullable<Awaited<ReturnType<typeof loadJob>>>;
+
+/** Vorgaben aller Serien dieses Jobs gegen den aktuellen Stand geprüft. */
+export function jobCheck(b: Job) {
+  const included = new Set(b.package?.includedAddons.map((i) => i.addonId));
+  const blocked = blockedAddons(b.package, jobRig(b));
+  return checkSeries({
+    series: b.series.map((x) => x.series),
+    days: seriesPerDay(b.days, b.series.map((x) => x.series.code)),
+    cameras: plannedCameras({
+      days: b.days.map((d) => d.id),
+      hasPackage: !!b.package,
+      included: b.package?.includedCameras ?? b.package?.includedAddons.filter((i) => i.addon.category.group === "KAMERA" && !blocked.has(i.addonId)).length ?? 0,
+      perspectives: b.perspectives,
+      extras: b.addons.filter((a) => a.addon.category.group === "KAMERA" && !included.has(a.addonId) && !blocked.has(a.addonId)).map((a) => ({ dayIds: a.days.map((d) => d.dayId) })),
+    }),
+    speakers: b.speakers,
+    done: b.seriesDone,
+    dayName: (i) => fmtDay(b.days[i].date),
+  });
+}

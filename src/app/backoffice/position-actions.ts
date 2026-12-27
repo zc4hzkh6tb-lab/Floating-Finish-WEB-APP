@@ -5,13 +5,14 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
 import { DUMMY_NUMBER } from "@/lib/articles";
-import { POS_KINDS, type Pos, type PosKind } from "@/lib/positions";
+import { POS_KINDS, signedPrice, type Pos, type PosKind } from "@/lib/positions";
 import { rentFactor } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
 import { inFixedUnit } from "@/lib/sets";
 import type { Prisma } from "@prisma/client";
 import { devicePicker } from "@/lib/placeholders";
 import { availabilityFor } from "@/lib/stock";
+import { jobFunding } from "@/lib/fundingDb";
 
 export type NewPos = { kind: string; articleId?: string; name?: string; quantity?: number; unitPrice?: number; description?: string; unit?: string; days?: number; includedQty?: number; fromSiteId?: string | null };
 
@@ -95,10 +96,10 @@ async function build(bookingId: string, items: NewPos[], resolve = true) {
         quantity,
         unit: i.unit ?? a?.unit ?? (def.rent ? "Stk" : kind === "SERVICE" ? "Std" : "Stk"),
         days,
-        unitPrice: i.unitPrice ?? (a ? (a.rentalPrice ?? 0) : 0),
+        unitPrice: signedPrice(kind, i.unitPrice ?? (a ? (a.rentalPrice ?? 0) : 0)),
         bundleChild: false,
         includedQty: i.includedQty ?? 0,
-        discount: def.priced && custDiscount > 0 ? custDiscount : 0,
+        discount: def.priced && kind !== "FUNDING" && custDiscount > 0 ? custDiscount : 0,
         children: a ? parts(a.id, quantity, i.includedQty ?? 0, days, fromSiteId, []) : [],
       };
     })
@@ -162,6 +163,10 @@ export async function updatePosition(bookingId: string, id: string, patch: Parti
   const data: Record<string, unknown> = {};
   for (const k of ["name", "description", "unit", "number"] as const) if (typeof patch[k] === "string") data[k] = patch[k];
   for (const k of ["quantity", "days", "unitPrice", "discount", "includedQty", "costPrice"] as const) if (typeof patch[k] === "number" && Number.isFinite(patch[k])) data[k] = patch[k];
+  if (typeof data.unitPrice === "number" && data.unitPrice > 0) {
+    const pos = await prisma.jobPosition.findFirst({ where: { id, bookingId }, select: { kind: true } });
+    if (pos) data.unitPrice = signedPrice(pos.kind, data.unitPrice);
+  }
   if (typeof patch.rentIn === "boolean") data.rentIn = patch.rentIn;
   if (typeof patch.hidden === "boolean") data.hidden = patch.hidden;
   if (typeof data.discount === "number") data.discount = Math.min(100, Math.max(0, data.discount as number));
@@ -247,6 +252,7 @@ export async function importRequest(bookingId: string, rigId: string | null = nu
     const qty = a.addon.isLedWall && b.ledWall ? b.ledWall.count : 1;
     items.push({ kind: "RENT_FLAT", name: a.addon.name, description: a.addon.isLedWall && b.ledWall ? `${b.ledWall.count} × ${b.ledWall.size}` : (a.addon.description ?? undefined), quantity: qty, days: a.days.length || 1, unitPrice: a.addon.price ?? 0 });
   }
+  items.push(...(await jobFunding(bookingId)).lines.map(fundingLine));
   items.push({ kind: "SUBTOTAL", name: "Zwischensumme Livestream" });
   const mat = new Map<string, number>();
   const rigItems = rigId ? await prisma.rigItem.findMany({ where: { rigId } }) : (b.package?.rig?.items ?? []);
@@ -260,6 +266,26 @@ export async function importRequest(bookingId: string, rigId: string | null = nu
   const res = await addPositions(bookingId, items, null);
   await log(bookingId, `Anfrage in Positionen importiert (${items.length} Zeilen)`);
   return res;
+}
+
+const fundingLine = (x: { name: string; description: string; amount: number }): NewPos => ({ kind: "FUNDING", name: x.name, description: x.description, quantity: 1, unit: "pauschal", unitPrice: x.amount });
+
+/** Subventionen nach den Einstellungen in den Job übernehmen oder an geänderte Tage, Serien und Pakete anpassen. Von Hand eingetragene Zuschüsse bleiben. */
+export async function applyFunding(f: FormData) {
+  await gate("jobs", "position.applyFunding", "Subvention in Positionen übernehmen", f);
+  await requireBackoffice();
+  const bookingId = String(f.get("bookingId") ?? "");
+  const x = await jobFunding(bookingId);
+  const rows = await prisma.jobPosition.findMany({ where: { bookingId }, orderBy: { sortOrder: "asc" }, select: { id: true, kind: true, name: true } });
+  if (!rows.length) return;
+  const old = new Set(rows.filter((r) => r.kind === "FUNDING" && x.names.includes(r.name)).map((r) => r.id));
+  const lastOld = rows.findLastIndex((r) => old.has(r.id));
+  // An derselben Stelle ersetzen, sonst vor die erste Zwischensumme
+  const before = lastOld >= 0 ? rows[lastOld + 1] : rows.find((r) => r.kind === "SUBTOTAL");
+  await prisma.jobPosition.deleteMany({ where: { id: { in: [...old] } } });
+  if (x.lines.length) await addPositions(bookingId, x.lines.map(fundingLine), before?.id ?? null);
+  await log(bookingId, `Subvention übernommen: ${x.lines.map((l) => `${l.name} ${l.amount.toLocaleString("de-DE", { style: "currency", currency: "EUR" })}`).join(", ") || "keine"}`);
+  revalidatePath(`/backoffice/anfragen/${bookingId}`);
 }
 
 type Built = Awaited<ReturnType<typeof build>>;

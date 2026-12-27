@@ -7,6 +7,7 @@ import { eur, fmtDay } from "./labels";
 import { isEmailList, mailConfigured, mailHtml, sendMail } from "./mail";
 import { NEED_AREAS } from "./needs";
 import { getSettings } from "./settings";
+import { loadFunding } from "./fundingDb";
 
 const MAX_PER_HOUR = 3; // je Adresse, damit niemand über das Formular fremde Postfächer füllt
 /** Freitext aus dem öffentlichen Formular: ohne Links, damit sich die Mail nicht für Werbung missbrauchen lässt. */
@@ -41,13 +42,15 @@ export async function mailRequestReceived(bookingId: string) {
     ]);
     if (!b?.contactEmail || !s.mail_anfrage_text.trim()) return;
     const playout = b.ledPlayout ? await prisma.ledPlayoutOption.findUnique({ where: { code: b.ledPlayout } }) : null;
+    const funding = await loadFunding();
     const lines: [string, string | null | undefined][] = [
       ["Anfrage", `#${b.number}`],
       ["Veranstaltung", safe(b.eventName)],
       ["Veranstalter", safe(b.organizer)],
       ["Ort", safe(b.eventLocation)],
-      ["Termine", b.days.map((d) => (b.source === "SCHNELL" ? fmtDay(d.date) : `${fmtDay(d.date)}, ${d.startTime}–${d.endTime} Uhr`)).join("\n  ")],
+      ["Termine", b.days.map((d) => (b.source === "SCHNELL" ? fmtDay(d.date) : `${fmtDay(d.date)}, ${d.startTime}–${d.endTime} Uhr${d.seriesCodes.length ? ` (${b.series.filter((x) => d.seriesCodes.includes(x.series.code)).map((x) => x.series.name).join(", ")})` : ""}`)).join("\n  ")],
       ["Serien", [...b.series.map((x) => x.series.name), safe(b.otherSeries)].filter(Boolean).join(", ")],
+      ...b.series.map((x): [string, string | undefined] => [`Vorgaben ${x.series.name}`, funding.series[x.series.code]?.rules.replace(/\n/g, "\n  ")]),
       ["Klassen", safe(b.classes, 500)],
       ["Paket", b.package?.name ?? (b.source === "BUCHUNG" ? "individuelles Angebot" : null)],
       ["Kameraperspektiven", b.perspectives?.toString()],

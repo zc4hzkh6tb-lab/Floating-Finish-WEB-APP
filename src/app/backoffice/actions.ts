@@ -4,6 +4,7 @@ import { gate, inApproval } from "@/lib/gate";
 import { sendPush } from "@/lib/push";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { Prisma, type AddonGroup, type BookingStatus, type QuestionType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { BOOKING_TEXTS, bookingTextDbKey, type BookingTextDef, type BookingTextKey } from "@/lib/bookingTexts";
@@ -90,6 +91,7 @@ export async function deleteSeries(f: FormData) {
   const id = str(f, "id");
   await deleteOrDeactivate(() => prisma.series.delete({ where: { id } }), () => prisma.series.update({ where: { id }, data: { active: false } }));
   done("/backoffice/stammdaten/serien");
+  redirect("/backoffice/stammdaten/serien");
 }
 
 // ---------- Klassen ----------
