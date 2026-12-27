@@ -122,7 +122,7 @@ function Menu({ main, settings, badges, canCreate, perms, admin }: MenuProps) {
         </div>
       ) : (
         <>
-          {canCreate && <Link href="/backoffice/schnellanfrage" className="btn-primary mb-3 block !px-3 !py-2 text-center text-sm">+ Neue Anfrage</Link>}
+          {canCreate && <Link href="/backoffice/schnellanfrage" className="btn-primary mb-3 block w-full !px-3 !py-2 text-center text-sm">+ Neue Anfrage</Link>}
           <FavoriteList allowed={(f) => mayOpen(f.href, perms, admin)} current={here.exact && here.tab ? here.tab.href : path} badges={badges} />
         </>
       )}

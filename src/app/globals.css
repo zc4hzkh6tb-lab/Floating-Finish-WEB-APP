@@ -63,6 +63,6 @@
   .ff-cards > tbody > tr > td[data-l]:not(.ff-main, .ff-bare)::before { content: attr(data-l) ": "; color: var(--color-neutral-500); font-size: 0.75rem; }
   .ff-cards > tbody > tr > td[data-empty]:not(.ff-main) { display: none; }
   .ff-cards > tbody > tr > td > div { display: inline-block; vertical-align: baseline; }
-  .ff-cards > tbody > tr > td:not(.ff-main) > * + div { margin-left: 0.4rem; }
+  .ff-cards > tbody > tr > td:not(.ff-main, .ff-bare) > div:not(:only-child) { margin-left: 0.4rem; }
   .ff-cards > tbody > tr > td.ff-main > div { display: block; }
 }
