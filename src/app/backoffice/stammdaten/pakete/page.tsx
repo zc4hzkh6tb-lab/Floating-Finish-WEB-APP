@@ -1,4 +1,5 @@
 import { requireArea } from "@/lib/gate";
+import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { deletePackage, savePackage } from "../../actions";
 import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../../ui";
@@ -54,7 +55,7 @@ function Fields({ p, rigs }: { rigs: Rig[]; p?: { name: string; description: str
 export default async function PaketePage() {
   await requireArea("buchungstool");
   const [packages, categories, rigs] = await Promise.all([
-    prisma.package.findMany({ orderBy: { sortOrder: "asc" }, include: { includedAddons: true, excludedAddons: true } }),
+    prisma.package.findMany({ orderBy: { sortOrder: "asc" }, include: { includedAddons: true, excludedAddons: true, rig: { include: { excludedAddons: { include: { addon: true } } } } } }),
     prisma.addonCategory.findMany({ orderBy: { sortOrder: "asc" }, include: { addons: { where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } } } }),
     prisma.rig.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
   ]);
@@ -67,6 +68,11 @@ export default async function PaketePage() {
             <Fields p={p} rigs={rigs} />
             <AddonPicker categories={categories} selected={new Set(p.includedAddons.map((i) => i.addonId))} title="Im Paket enthalten (wird in der Buchung als „im Paket enthalten“ markiert)" />
             <AddonPicker categories={categories} selected={new Set(p.excludedAddons.map((i) => i.addonId))} name="excludedIds" accent="accent-red-500" title="Funktioniert NICHT mit diesem Paket (in der Buchung ausgegraut)" />
+            {!!p.rig?.excludedAddons.length && (
+              <p className="text-xs text-red-400 sm:col-span-4">
+                Mit {p.rig.name} nicht möglich und deshalb in diesem Paket gesperrt, auch wenn oben angehakt: {p.rig.excludedAddons.map((e) => e.addon.name).join(", ")}. <Link href="/backoffice/stammdaten/addon-anlagen" className="underline">Ändern</Link>
+              </p>
+            )}
             <div className="flex items-center gap-4 sm:col-span-4">
               <Check name="active" label="aktiv" defaultChecked={p.active} />
               <SaveButton />

@@ -1,6 +1,6 @@
 "use server";
 
-import { gate } from "@/lib/gate";
+import { gate, inApproval } from "@/lib/gate";
 import { sendPush } from "@/lib/push";
 
 import { revalidatePath } from "next/cache";
@@ -9,6 +9,7 @@ import { prisma } from "@/lib/db";
 import { BOOKING_TEXTS, bookingTextDbKey, type BookingTextDef, type BookingTextKey } from "@/lib/bookingTexts";
 import { STATUS_LABEL, fmtDay } from "@/lib/labels";
 import { requireBackoffice } from "@/lib/auth";
+import { blockedAddons, jobFitInclude, jobRig } from "@/lib/addonFit";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const optStr = (f: FormData, k: string) => str(f, k) || null;
@@ -221,6 +222,24 @@ export async function deletePackage(f: FormData) {
   done("/backoffice/stammdaten/pakete");
 }
 
+/** Matrix „Add-ons je Anlage“: Jede gezeigte Kombination steht in „pair“, die erlaubten zusätzlich in „ok“. Gespeichert werden nur die Sperren. */
+export async function saveAddonFit(f: FormData) {
+  await gate("buchungstool", "actions.saveAddonFit", "Add-ons je Anlage speichern", f);
+  await requireBackoffice();
+  const ok = new Set(f.getAll("ok").map(String));
+  const pairs = f.getAll("pair").map(String).map((key) => { const [rigId, addonId] = key.split(":"); return { key, rigId, addonId }; });
+  if (!pairs.length) return;
+  // Bei Genehmigung kann inzwischen etwas gelöscht sein
+  const [rigs, addons] = await Promise.all([prisma.rig.findMany({ select: { id: true } }), prisma.addon.findMany({ select: { id: true } })]);
+  const known = new Set([...rigs, ...addons].map((x) => x.id));
+  const blocked = pairs.filter((p) => !ok.has(p.key) && known.has(p.rigId) && known.has(p.addonId)).map(({ rigId, addonId }) => ({ rigId, addonId }));
+  await prisma.$transaction([
+    prisma.rigExcludedAddon.deleteMany({ where: { OR: pairs.map(({ rigId, addonId }) => ({ rigId, addonId })) } }),
+    prisma.rigExcludedAddon.createMany({ data: blocked }),
+  ]);
+  done("/backoffice/stammdaten/addon-anlagen", "/backoffice/stammdaten/addons", "/backoffice/stammdaten/pakete");
+}
+
 // ---------- Eigene Fragen ----------
 export async function saveQuestion(f: FormData) {
   await gate("buchungstool", "actions.saveQuestion", "Frage speichern", f);
@@ -295,6 +314,13 @@ export async function addBookingAddon(f: FormData) {
     await prisma.bookingAddonDay.deleteMany({ where: { bookingAddonId: existing.id } });
     await prisma.bookingAddonDay.createMany({ data: dayIds.map((dayId) => ({ bookingAddonId: existing.id, dayId })) });
   } else {
+    // Die Auswahl sperrt Unpassendes schon; das hier fängt veraltete Seiten ab
+    const b = await prisma.bookingRequest.findUniqueOrThrow({ where: { id }, include: jobFitInclude });
+    if (blockedAddons(b.package, jobRig(b)).has(addonId)) {
+      if (inApproval()) throw new Error(`${addon.name} passt nicht zur Anlage oder zum Paket dieses Jobs`);
+      revalidatePath(`/backoffice/anfragen/${id}`);
+      return;
+    }
     await prisma.bookingAddon.create({ data: { bookingId: id, addonId, days: { create: dayIds.map((dayId) => ({ dayId })) } } });
   }
   const days = await prisma.bookingDay.findMany({ where: { id: { in: dayIds } }, orderBy: { date: "asc" } });
