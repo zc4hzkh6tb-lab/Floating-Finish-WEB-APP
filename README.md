@@ -80,3 +80,12 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - Die Formeln stehen in `src/lib/costing.ts` (Server und Client), das Laden der Daten in `src/lib/costingDb.ts`. Leere Felder rechnen mit den Vorgaben, gespeichert als JSON in `Setting` unter `kalkulation_vorgaben`.
 - Preise landen erst durch einen eigenen Knopf in Artikel, Paket oder Job.
 - Formulare mit mehreren Absende-Knöpfen dürfen kein Feld namens `id` haben, sonst geht der Wert des geklickten Knopfs verloren.
+
+### Auftraggebermappe (Stand 27.12.2026)
+
+- Eine Mappe je Angebot: Kurztext, Inhalt, Beistellungen mit Bestätigung, Angebot, Material, Pläne, LED-Daten. Inhalt baut `buildFolder` in `src/lib/folderDb.ts`, Anzeige `src/components/FolderSheet.tsx` (Kunde `/angebot/[token]`, Backoffice `/backoffice/angebote/[id]/mappe`). Interne Gerätelisten werden vor der Ausgabe entfernt.
+- **Bestätigung:** Der Kunde bestätigt genau den Stand, den er sieht (Prüfsumme im Formular). Der Stand wird in `Offer.accepted` gespeichert und danach immer angezeigt.
+- **Beistellungen:** Vorlagen unter `/backoffice/daten/beistellungen`, je Job in `JobNeed`.
+- **Aussehen und Texte** unter `/backoffice/einstellungen/mappe` (Setting `mappe`); Logo, Farbe und Bilder kommen aus der Gestaltung.
+- **PDF** entsteht im Browser (`src/lib/pdf.ts`): Jedes `data-doc-page` beginnt auf einer neuen Seite, Links bleiben klickbar.
+- **Automatische Mails** (`src/lib/autoMail.ts`) nach einer Anfrage und nach der Bestätigung, höchstens drei je Adresse und Stunde.
