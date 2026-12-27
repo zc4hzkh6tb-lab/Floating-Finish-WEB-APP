@@ -72,8 +72,14 @@ Alles zu einer Rennserie steht unter Einstellungen → Buchungsseite → **Serie
 
 ### Menü und Event-Vorlagen (Stand 25.12.2026)
 
-- Der Menüaufbau steht in `src/lib/nav.ts`: Hauptmenü mit aufklappbaren Gruppen, dazu die Einstellungen als eigener Bereich (öffnet am Desktop ein eigenes Fenster).
+- Der Menüaufbau steht in `src/lib/nav.ts`: Hauptmenü mit aufklappbaren Gruppen; verwandte Seiten teilen sich einen Menüpunkt und erscheinen auf der Seite als Reiter (`SectionTabs`). Eine neue Seite möglichst als Reiter eines vorhandenen Punkts eintragen, dazu die Einstellungen als eigener Bereich (öffnet am Desktop ein eigenes Fenster).
 - **Event-Vorlagen** (`/backoffice/vorlagen`) bündeln je Anlage Paket, Add-ons, Zeiten, Zusatzmaterial, Checklisten und Pläne. Übernahme im Job oder bei einer neuen Anfrage (`src/lib/eventTemplates.ts`); Vorhandenes wird dabei nicht überschrieben.
+
+### Schnellzugriff und Bedienung am Handy (Stand 27.12.2026)
+
+- **Schnellzugriff:** Stern neben dem Seitentitel (`PinButton`), gespeichert je Nutzer in `User.favorites`. Unter 1024 px zeigt eine Leiste am unteren Rand die ersten drei Favoriten (sonst Jobs, Kalender, Inventar) und das Menü (`MobileBar`).
+- **Listen:** Klasse `ff-cards` an der Tabelle macht am Handy aus jeder Zeile eine Karte. `ff-main` = Titelzelle, `ff-first` = steht darüber, `ff-bare` = ohne Beschriftung. Die Beschriftung kommt aus der Titelzeile (`TableTools`).
+- **Bausteine:** `Fold` für aufklappbare Stammdaten, `Filters` für Filterleisten (am Handy eingeklappt), `TabBar` für Reiter, `Page` mit `back` für den Rücksprung; lange Erklärungen klappt `Page` selbst ein.
 
 ### Sets und Artikeltabelle (Stand 25.12.2026)
 
@@ -97,3 +103,9 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **Aussehen und Texte** unter `/backoffice/einstellungen/mappe` (Setting `mappe`); Logo, Farbe und Bilder kommen aus der Gestaltung.
 - **PDF** entsteht im Browser (`src/lib/pdf.ts`): Jedes `data-doc-page` beginnt auf einer neuen Seite, Links bleiben klickbar.
 - **Automatische Mails** (`src/lib/autoMail.ts`) nach einer Anfrage und nach der Bestätigung, höchstens drei je Adresse und Stunde.
+
+### Material bei Personen (Stand 27.12.2026)
+
+- **PersonStock**: Artikel, die dauerhaft bei einer Person liegen (`/backoffice/inventar/personen`, Personalakte, Artikelseite). Sie bleiben Inventar, sind aber nicht frei buchbar. Je Eintrag lässt sich festlegen, bei welchen Positionen sie mitkommen; leer bedeutet bei allen.
+- **Position mit eigenem Material** (`Position.bringsGear`): legt den Platzhalter „… mit Material“ an (`Article.crewPositionId`), der in Anlagen, Add-ons und Jobs gehört. Mit der Zusage hängt `applyGear` (`src/lib/gear.ts`) das Material unter den Platzhalter, bei Absage oder Rückzug entfernt `clearGear` es.
+- Solche Job-Positionen tragen `staffRequestId`. Sie sind intern, zählen in `stockOverview` nur gegen den Bestand bei der Person und stehen auf der Packliste, nicht auf dem Lieferschein.

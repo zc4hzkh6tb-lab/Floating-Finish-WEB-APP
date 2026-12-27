@@ -17,13 +17,13 @@ export default async function AngebotePage() {
   return (
     <Page title="Angebote" intro="Angebote entstehen aus einer Anfrage (Button „Angebot aus Anfrage erstellen“) und lassen sich frei bearbeiten.">
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
-        <table className="w-full text-sm">
+        <table className="ff-cards w-full text-sm">
           <thead className="bg-neutral-900 text-left text-xs text-neutral-400"><tr><th className="p-2">Nr.</th><th className="p-2">Anfrage</th><th className="p-2">VA-Datum</th><th className="p-2">Erstellt</th><th className="p-2">Bearbeiter</th><th className="p-2 text-right">Netto</th><th className="p-2">Angebot</th><th className="p-2">Job</th></tr></thead>
           <tbody>
             {offers.map((o) => (
               <RowLink key={o.id} href={`/backoffice/angebote/${o.id}`} className="border-t border-neutral-800">
-                <td className="p-2"><Link href={`/backoffice/angebote/${o.id}`} className="text-amber-400">A-{o.number}</Link></td>
-                <td className="p-2"><Link href={`/backoffice/anfragen/${o.bookingId}`} className="hover:underline">#{o.booking.number} {o.booking.eventName}</Link><div className="text-xs text-neutral-500">{o.booking.organizer}</div></td>
+                <td className="ff-first ff-bare p-2"><Link href={`/backoffice/angebote/${o.id}`} className="text-amber-400">A-{o.number}</Link></td>
+                <td className="ff-main p-2"><Link href={`/backoffice/anfragen/${o.bookingId}`} className="hover:underline">#{o.booking.number} {o.booking.eventName}</Link><div className="text-xs text-neutral-500">{o.booking.organizer}</div></td>
                 <td className="p-2">{o.booking.days[0]?.date.toLocaleDateString("de-DE", { timeZone: "UTC" }) ?? "–"}</td>
                 <td className="p-2">{o.createdAt.toLocaleDateString("de-DE")}<div className="text-xs text-neutral-500">{o.title}</div></td>
                 <td className="p-2 text-neutral-300">{o.booking.owner?.name ?? "–"}</td>

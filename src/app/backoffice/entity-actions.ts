@@ -8,6 +8,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
 import { entityByKey, type Field } from "@/lib/entities";
+import { syncGearArticle } from "@/lib/gear";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const model = (name: string) => (prisma as any)[name];
@@ -71,6 +72,10 @@ export async function saveEntity(f: FormData) {
       if (!(e instanceof Prisma.PrismaClientKnownRequestError)) throw e; // doppelter Name: ignorieren
     }
   }
+  if (ent.model === "position") {
+    const p = await prisma.position.findUnique({ where: id ? { id } : { name: String(data.name) }, select: { id: true } });
+    if (p) await syncGearArticle(p.id);
+  }
   revalidatePath(`/backoffice/daten/${ent.key}`);
   revalidatePath("/buchen");
 }
@@ -82,6 +87,8 @@ export async function deleteEntity(f: FormData) {
   if (!ent) return;
   const id = String(f.get("id"));
   const m = model(ent.model);
+  // Der Platzhalter „… mit Material“ geht mit der Position außer Betrieb
+  if (ent.model === "position") await prisma.article.updateMany({ where: { crewPositionId: id }, data: { active: false } });
   try {
     await m.delete({ where: { id } });
   } catch (e) {

@@ -60,7 +60,20 @@ export function TableTools({ children }: { children: React.ReactNode }) {
     };
     const sizes = new ResizeObserver(schedule);
 
+    // Kartenansicht am Handy (.ff-cards): Spaltentitel an die Zellen schreiben, leere Zellen markieren
+    const label = () => {
+      for (const t of el.querySelectorAll<HTMLTableElement>("table.ff-cards")) {
+        const titles = headCells(t).map((c) => (c.textContent ?? "").replace(/[▲▼↕]/g, "").trim());
+        for (const r of t.tBodies[0]?.rows ?? []) for (const [i, c] of [...r.cells].entries()) {
+          if (c.colSpan > 1) continue;
+          if (titles[i] && c.getAttribute("data-l") !== titles[i]) c.setAttribute("data-l", titles[i]);
+          c.toggleAttribute("data-empty", /^[–-]?$/.test((c.textContent ?? "").trim()) && !c.querySelector("input, select, button, a, img"));
+        }
+      }
+    };
+
     const scan = () => {
+      label();
       for (const t of tables) if (!t.isConnected) { tables.delete(t); sizes.unobserve(t); }
       for (const t of el.querySelectorAll("table")) {
         if (tables.has(t) || !t.tHead || t.closest("[data-doc-sheet], .bg-white")) continue;

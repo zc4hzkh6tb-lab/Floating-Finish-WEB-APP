@@ -31,6 +31,7 @@ export type Pos = {
   sortOrder: number;
   parentId: string | null;
   bundleChild: boolean;
+  staffRequestId?: string | null; // Material, das die zugesagte Person mitbringt
   includedQty: number;
   discount: number;
   hidden: boolean;

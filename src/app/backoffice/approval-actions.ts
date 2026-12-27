@@ -24,13 +24,14 @@ import * as position from "./position-actions";
 import * as calendar from "../calendar-actions";
 import * as template from "./vorlagen/actions";
 import * as site from "./site-actions";
+import * as gear from "./gear-actions";
 import * as costing from "./kalkulation/actions";
 import * as folder from "./folder-actions";
 import * as funding from "./funding-actions";
 import * as design from "./design-actions";
 
 type Fn = (...a: unknown[]) => Promise<unknown>;
-const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position, veranstalter, termine, dispo, damage, finance, vehicle, show, task, template, calendar, costing, site, design, folder, funding };
+const MODULES: Record<string, Record<string, unknown>> = { actions, entity, job, lager, personal, plaene, system, position, veranstalter, termine, dispo, damage, finance, vehicle, show, task, template, calendar, costing, site, gear, design, folder, funding };
 
 export async function approveChange(f: FormData) {
   const admin = await requireAdmin();

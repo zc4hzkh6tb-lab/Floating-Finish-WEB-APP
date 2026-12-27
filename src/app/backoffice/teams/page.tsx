@@ -1,7 +1,7 @@
 import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { saveTeam, deleteTeam } from "../personal/actions";
-import { Card, L, NewTitle, Page, SaveButton } from "../ui";
+import { Card, Fold, L, Page, SaveButton } from "../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Teams" };
@@ -59,14 +59,13 @@ export default async function TeamsPage() {
           </details>
         </Card>
       ))}
-      <Card>
-        <NewTitle>Neues Team</NewTitle>
+      <Fold isNew title="Neues Team">
         <form action={saveTeam} className="grid gap-3 sm:grid-cols-4">
           {fields()}
           <Members selected={new Set()} />
           <div><SaveButton label="Anlegen" /></div>
         </form>
-      </Card>
+      </Fold>
     </Page>
   );
 }

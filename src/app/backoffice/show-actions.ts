@@ -126,7 +126,9 @@ export async function copyJobNextYear(f: FormData) {
   for (const a of b.addons) await prisma.bookingAddon.create({ data: { bookingId: copy.id, addonId: a.addonId, days: { create: a.days.map((x) => ({ dayId: dayMap.get(x.dayId)! })).filter((x) => x.dayId) } } });
   // Positionen mit Baum
   const posMap = new Map<string, string>();
-  for (const p of b.positions) {
+  // Mitgebrachtes Material kommt erst mit der neuen Zusage wieder hinein
+  const kept = b.positions.filter((p) => !p.staffRequestId);
+  for (const p of kept) {
     const { id: oldId, bookingId: _b, parentId, rentStatus: _r, supplierId: _s, ...rest } = p;
     void _b; void _r; void _s;
     const np = await prisma.jobPosition.create({ data: { ...rest, bookingId: copy.id, parentId: parentId ? posMap.get(parentId) ?? null : null, packed: false } });

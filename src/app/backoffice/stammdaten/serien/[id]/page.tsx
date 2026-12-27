@@ -32,7 +32,7 @@ export default async function SeriePage({ params }: { params: Promise<{ id: stri
     </>
   );
   return (
-    <Page title={s.name} intro={<Back href="/backoffice/stammdaten/serien" label="Alle Serien" />}>
+    <Page title={s.name} back={<Back href="/backoffice/stammdaten/serien" label="Alle Serien" />}>
       <Card title="Grunddaten">
         <form action={saveSeries} key={JSON.stringify([s.name, s.color, s.note, s.sortOrder, s.active])} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="id" value={s.id} />

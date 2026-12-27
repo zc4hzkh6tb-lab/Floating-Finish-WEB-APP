@@ -47,3 +47,42 @@
 @media screen { [data-pdf-only] { display: none; } }
 .ff-site .ff-paper [data-doc-sheet] :is(h1, h2) { text-transform: none; letter-spacing: normal; }
 @media print { .ff-site { background: none; } }
+
+/* Backoffice: aufklappbare Einträge und Reiter */
+.ff-fold > summary { list-style: none; }
+.ff-fold > summary::-webkit-details-marker { display: none; }
+.ff-fold[open] > summary .ff-arrow { transform: rotate(90deg); }
+.ff-tabs { scrollbar-width: none; }
+
+/* Backoffice am Handy und Tablet */
+@media screen and (max-width: 1023px) {
+  body:has(.ff-bo) > header { display: none; } /* die Seitenleiste oben steckt im Menü */
+  .ff-menu-open { overflow: hidden; }
+  .ff-bo :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select, textarea) { font-size: 16px; } /* sonst zoomt iOS beim Tippen */
+  .ff-bo :is(input[type="checkbox"], input[type="radio"]) { min-width: 1.25rem; min-height: 1.25rem; }
+  .ff-bo .btn-ghost, .ff-bo .btn-primary { min-height: 2.5rem; }
+  .ff-bo a:is(.btn-ghost, .btn-primary):not(.hidden) { display: inline-flex; align-items: center; justify-content: center; }
+}
+@media (pointer: coarse) {
+  /* kleine Text-Knöpfe: größere Tippfläche, ohne das Layout zu verschieben */
+  .ff-bo :is(button, summary):not(.btn-ghost, .btn-primary, .absolute) { position: relative; }
+  .ff-bo :is(.ff-tap, button.text-xs):not(.btn-ghost, .btn-primary, .absolute)::after { content: ""; position: absolute; inset: -0.6rem -0.4rem; }
+}
+
+/* Listen am Handy: jede Zeile wird eine Karte. Beschriftung (data-l) setzt TableTools aus der Titelzeile. */
+@media screen and (max-width: 639px) {
+  :has(> .ff-cards) { overflow: visible !important; border: 0 !important; }
+  .ff-cards, .ff-cards > tbody { display: block; width: auto !important; }
+  .ff-cards > thead { display: none; }
+  .ff-cards > tbody > tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; margin-bottom: 0.6rem; padding: 0.7rem 0.85rem; border-width: 1px; border-top-color: var(--color-neutral-800); border-right-color: var(--color-neutral-800); border-bottom-color: var(--color-neutral-800); border-radius: 0.75rem; background-color: color-mix(in srgb, var(--color-neutral-900) 60%, transparent); }
+  .ff-cards > tbody > tr:not(.border-l-4) { border-left-color: var(--color-neutral-800); }
+  .ff-cards > tbody > tr.border-l-4 { border-left-width: 4px; }
+  .ff-cards > tbody > tr > td { max-width: 100%; padding: 0 !important; text-align: left; font-size: 0.875rem; }
+  .ff-cards > tbody > tr > td.ff-main { flex: 1 1 100%; order: -1; font-size: 1rem; }
+  .ff-cards > tbody > tr > td.ff-first { order: -2; }
+  .ff-cards > tbody > tr > td[data-l]:not(.ff-main, .ff-bare)::before { content: attr(data-l) ": "; color: var(--color-neutral-500); font-size: 0.75rem; }
+  .ff-cards > tbody > tr > td[data-empty]:not(.ff-main) { display: none; }
+  .ff-cards > tbody > tr > td > div { display: inline-block; vertical-align: baseline; }
+  .ff-cards > tbody > tr > td:not(.ff-main, .ff-bare) > div:not(:only-child) { margin-left: 0.4rem; }
+  .ff-cards > tbody > tr > td.ff-main > div { display: block; }
+}

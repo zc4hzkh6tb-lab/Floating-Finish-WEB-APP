@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "./db";
 import { inFixedUnit, itemsByBundle, setContents, setKind } from "./sets";
 
-export type Shortage = { articleId: string; name: string; number: string | null; need: number; have: number; date: string; others: number[]; site?: string };
+export type Shortage = { articleId: string; name: string; number: string | null; need: number; have: number; date: string; others: number[]; site?: string; person?: string };
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Artikel mit eigenem Bestand: Einzelartikel und feste Einheiten. Lose Sets bestehen nur aus ihren Teilen, Platzhalter sind nur eine Geräteart. */
@@ -13,6 +13,7 @@ export type StockLevel = {
   number: string | null;
   owned: number; // einsatzbereit insgesamt
   tied: number; // davon fest in Einheiten verbaut
+  held: number; // davon bei Personen
   have: number; // einzeln buchbar
   toSpread: number; // auf Standorte verteilbar (Bestand ohne fest verbaute Teile, Defekte zählen mit)
 };
@@ -21,11 +22,12 @@ const OUT = new Set(["DEFEKT", "REPARATUR", "AUSGEMUSTERT"]);
 
 /** Bestand je Artikel: Defekte und Geräte in Reparatur sind abgezogen, ebenso Teile, die in festen Einheiten stecken. */
 export async function stockLevels() {
-  const [articles, bundleItems, sites, siteRows] = await Promise.all([
-    prisma.article.findMany({ select: { id: true, name: true, number: true, quantity: true, active: true, isBundle: true, bundleFixed: true, placeholder: true, standsForId: true, units: { select: { status: true, siteId: true } } } }),
+  const [articles, bundleItems, sites, siteRows, personRows] = await Promise.all([
+    prisma.article.findMany({ select: { id: true, name: true, number: true, quantity: true, active: true, isBundle: true, bundleFixed: true, placeholder: true, standsForId: true, units: { select: { status: true, siteId: true, holderId: true } } } }),
     prisma.bundleItem.findMany({ select: { bundleId: true, articleId: true, quantity: true } }),
     prisma.site.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.articleStock.findMany(),
+    prisma.personStock.findMany({ include: { user: { select: { name: true } } } }),
   ]);
   const byId = new Map(articles.map((a) => [a.id, a]));
   const items = itemsByBundle(bundleItems);
@@ -36,18 +38,30 @@ export async function stockLevels() {
     const count = Math.max(0, a.quantity - a.units.filter((u) => u.status === "AUSGEMUSTERT").length);
     for (const [part, qty] of setContents(a.id, byId, items)) tied.set(part, (tied.get(part) ?? 0) + qty * count);
   }
+  // Material bei Personen: Artikel → Person → Menge. Es ist reserviert und fehlt im frei buchbaren Bestand.
+  const held = new Map<string, Map<string, number>>();
+  const holders = new Map<string, string>();
+  for (const r of personRows) {
+    holders.set(r.userId, r.user.name);
+    if (r.quantity > 0) held.set(r.articleId, (held.get(r.articleId) ?? new Map<string, number>()).set(r.userId, r.quantity));
+  }
+  /** Einsatzbereit bei einer Person. */
+  const personHave = (id: string, userId: string) => Math.max(0, (held.get(id)?.get(userId) ?? 0) - (byId.get(id)?.units.filter((u) => u.holderId === userId && OUT.has(u.status)).length ?? 0));
   const stock = new Map<string, StockLevel>();
   for (const a of articles) {
     const owned = a.quantity - a.units.filter((u) => OUT.has(u.status)).length;
     const t = tied.get(a.id) ?? 0;
-    stock.set(a.id, { name: a.name, number: a.number, owned, tied: t, have: t ? Math.max(0, owned - t) : owned, toSpread: Math.max(0, a.quantity - t) });
+    const people = [...(held.get(a.id) ?? [])];
+    const away = people.reduce((n, [userId]) => n + personHave(a.id, userId), 0);
+    const total = people.reduce((n, [, q]) => n + q, 0);
+    stock.set(a.id, { name: a.name, number: a.number, owned, tied: t, held: total, have: t || total ? Math.max(0, owned - t - away) : owned, toSpread: Math.max(0, a.quantity - t - total) });
   }
   // Lose Sets: so oft, wie der Bestand der Teile reicht
   for (const a of articles) {
     if (setKind(a) !== "loose") continue;
     const parts = [...setContents(a.id, byId, items)];
     const possible = parts.length ? Math.max(0, Math.min(...parts.map(([id, qty]) => Math.floor((stock.get(id)?.have ?? 0) / qty)))) : 0;
-    stock.set(a.id, { name: a.name, number: a.number, owned: possible, tied: 0, have: possible, toSpread: 0 });
+    stock.set(a.id, { name: a.name, number: a.number, owned: possible, tied: 0, held: 0, have: possible, toSpread: 0 });
   }
   // Platzhalter: alle Geräte, die dafür eingesetzt werden können
   const devices = new Map<string, string[]>();
@@ -55,7 +69,7 @@ export async function stockLevels() {
   for (const a of articles) {
     if (!a.placeholder) continue;
     const n = (devices.get(a.id) ?? []).reduce((sum, id) => sum + (stock.get(id)?.have ?? 0), 0);
-    stock.set(a.id, { name: a.name, number: a.number, owned: n, tied: 0, have: n, toSpread: 0 });
+    stock.set(a.id, { name: a.name, number: a.number, owned: n, tied: 0, held: 0, have: n, toSpread: 0 });
   }
 
   // Standorte: Artikel → Standort → Menge
@@ -84,7 +98,7 @@ export async function stockLevels() {
   };
   /** Was ein Artikel im Bestand belegt: sich selbst, bei losen Sets die Teile. */
   const partsOf = (id: string): [string, number][] => (setKind(byId.get(id) ?? {}) === "loose" ? [...setContents(id, byId, items)] : [[id, 1]]);
-  return { stock, articles: byId, items, sites, spread, isSpread, siteHave, partsOf, devices };
+  return { stock, articles: byId, items, sites, spread, isSpread, siteHave, partsOf, devices, held, holders, personHave };
 }
 export type StockLevels = Awaited<ReturnType<typeof stockLevels>>;
 
@@ -105,12 +119,14 @@ export async function stockOverview() {
   const [all, levels] = await Promise.all([
     prisma.jobPosition.findMany({
       where: { kind: "ARTICLE", articleId: { not: null }, booking: { status: { not: "ABGESAGT" } } },
-      select: { id: true, parentId: true, bundleChild: true, rentIn: true, articleId: true, quantity: true, bookingId: true, fromSiteId: true, booking: { select: { number: true, team: { select: { siteId: true } }, days: { select: { date: true } } } } },
+      select: { id: true, parentId: true, bundleChild: true, rentIn: true, articleId: true, quantity: true, bookingId: true, fromSiteId: true, staffRequest: { select: { userId: true, days: { select: { day: { select: { date: true } } } } } }, booking: { select: { number: true, team: { select: { siteId: true } }, days: { select: { date: true } } } } },
     }),
     stockLevels(),
   ]);
   const { stock, articles } = levels;
-  const rows = countedPositions(all, articles).filter((r) => !r.rentIn);
+  const counted = countedPositions(all, articles).filter((r) => !r.rentIn);
+  // Von Personen mitgebrachtes Material wird unten für sich gegen den Bestand bei der Person geprüft
+  const rows = counted.filter((r) => !r.staffRequest);
   // Datum → Artikel → Job und Herkunft → Menge
   type Use = { bookingId: string; qty: number; number: number; siteId: string | null };
   const use = new Map<string, Map<string, Map<string, Use>>>();
@@ -129,7 +145,7 @@ export async function stockOverview() {
     }
   }
   const shortages = new Map<string, Shortage[]>();
-  const check = (articleId: string, date: string, jobs: Use[], have: number, affected = jobs, site?: string) => {
+  const check = (articleId: string, date: string, jobs: Use[], have: number, affected = jobs, site?: string, person?: string) => {
     const s = stock.get(articleId);
     const need = jobs.reduce((n, x) => n + x.qty, 0);
     if (!s || need <= have) return;
@@ -137,8 +153,8 @@ export async function stockOverview() {
       const list = shortages.get(bookingId) ?? [];
       const others = [...new Set(jobs.filter((x) => x.bookingId !== bookingId).map((x) => x.number))];
       const ex = list.find((x) => x.articleId === articleId);
-      if (!ex) list.push({ articleId, name: s.name, number: s.number, need, have, date, others, site });
-      else if (need - have > ex.need - ex.have) Object.assign(ex, { need, have, date, others, site });
+      if (!ex) list.push({ articleId, name: s.name, number: s.number, need, have, date, others, site, person });
+      else if (need - have > ex.need - ex.have) Object.assign(ex, { need, have, date, others, site, person });
       shortages.set(bookingId, list);
     }
   };
@@ -157,6 +173,19 @@ export async function stockOverview() {
       }
     }
   }
+  const brought = new Map<string, { articleId: string; userId: string; date: string; jobs: Use[] }>();
+  for (const r of counted) {
+    if (!r.staffRequest) continue;
+    const { userId, days } = r.staffRequest;
+    for (const { day: d } of days) {
+      const date = day(d.date);
+      const key = `${date}|${r.articleId}|${userId}`;
+      const cur = brought.get(key) ?? { articleId: r.articleId!, userId, date, jobs: [] };
+      cur.jobs.push({ bookingId: r.bookingId, qty: r.quantity, number: r.booking.number, siteId: null });
+      brought.set(key, cur);
+    }
+  }
+  for (const b of brought.values()) check(b.articleId, b.date, b.jobs, levels.personHave(b.articleId, b.userId), b.jobs, undefined, levels.holders.get(b.userId));
   return { shortages, stock, use, levels };
 }
 /**

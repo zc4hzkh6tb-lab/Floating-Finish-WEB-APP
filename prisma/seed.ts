@@ -481,6 +481,13 @@ async function seedV3() {
       { name: "Anhänger Regie (Beispiel)", plate: "XX-FF 201", payloadKg: 1300, volumeM3: 9, sortOrder: 2 },
     ] });
   });
+  await once("seed_v16_eigenes_material", async () => {
+    // Positionen, bei denen die Person ihr Material mitbringt, je mit Platzhalter für Anlagen, Add-ons und Jobs
+    for (const name of ["Startkamera", "Zielkamera", "Drohnenpilot", "Sprecher"]) {
+      const p = await prisma.position.upsert({ where: { name }, create: { name, sortOrder: 3, bringsGear: true }, update: { bringsGear: true } });
+      if (p.active) await prisma.article.upsert({ where: { crewPositionId: p.id }, create: { name: `${name} mit Material`, placeholder: true, quantity: 0, unit: "Pers.", customerVisible: true, crewPositionId: p.id }, update: {} });
+    }
+  });
   await once("seed_v15_kalendergruppen", async () => {
     if (await prisma.calendarGroup.count()) return;
     await prisma.calendarGroup.createMany({ data: [

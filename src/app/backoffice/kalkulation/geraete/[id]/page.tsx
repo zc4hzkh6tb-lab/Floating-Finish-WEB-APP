@@ -17,7 +17,7 @@ export default async function DevicePage({ params }: { params: Promise<{ id: str
   if (a.isSet) redirect(`/backoffice/kalkulation/sets/a-${id}`);
   const actual = await actualUse(a.id, a.quantity);
   return (
-    <Page title={a.name} intro={<Back href="/backoffice/kalkulation" label="Einzelgeräte" />} actions={perms.material !== "NONE" && <Link href={`/backoffice/inventar/${a.id}`} className="btn-ghost">Zum Artikel</Link>}>
+    <Page title={a.name} back={<Back href="/backoffice/kalkulation" label="Einzelgeräte" />} actions={perms.material !== "NONE" && <Link href={`/backoffice/inventar/${a.id}`} className="btn-ghost">Zum Artikel</Link>}>
       <DeviceCalculator
         article={{ id: a.id, kind: a.kind, purchasePrice: a.purchasePrice, rentalPrice: a.rentalPrice }}
         saved={a.costing}

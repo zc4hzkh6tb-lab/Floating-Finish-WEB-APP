@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { applyGear } from "@/lib/gear";
 import { fmtDay } from "@/lib/labels";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -24,9 +25,11 @@ async function respond(f: FormData, accept: boolean) {
   if (!sr || sr.userId !== user.id || sr.status === "ZURUECKGEZOGEN") return;
   const note = str(f, "note") || null;
   await prisma.staffRequest.update({ where: { id }, data: { status: accept ? "ZUGESAGT" : "ABGESAGT", respondedAt: new Date(), responseNote: note } });
+  // Zusage auf einer Position mit eigenem Material: das Material der Person kommt in den Job, bei Absage wieder heraus
+  const gear = await applyGear(id);
   const days = sr.days.map((d) => d.day).sort((a, b) => +a.date - +b.date).map((d) => fmtDay(d.date)).join(", ");
   await prisma.bookingEvent.create({
-    data: { bookingId: sr.bookingId, actor: user.name, text: `${accept ? "Zugesagt" : "Abgesagt"}: ${sr.task} (${days})${note ? ` – „${note}“` : ""}` },
+    data: { bookingId: sr.bookingId, actor: user.name, text: `${accept ? "Zugesagt" : "Abgesagt"}: ${sr.task} (${days})${note ? ` – „${note}“` : ""}${gear.length ? `. Bringt mit: ${gear.join(", ")}` : ""}` },
   });
   revalidatePath("/app");
   revalidatePath(`/backoffice/anfragen/${sr.bookingId}`);

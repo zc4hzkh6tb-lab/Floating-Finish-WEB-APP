@@ -19,7 +19,7 @@ export default async function OrganizerPage({ params }: { params: Promise<{ id: 
   const v = (x: string | null) => x ?? "";
   const loc = o.eventLocationId ? await prisma.location.findUnique({ where: { id: o.eventLocationId } }) : null;
   return (
-    <Page title={o.name} intro={<Back href="/backoffice/veranstalter" label="Veranstalter" />}>
+    <Page title={o.name} back={<Back href="/backoffice/veranstalter" label="Veranstalter" />}>
       <form action={saveOrganizer} className="space-y-4">
         <input type="hidden" name="id" value={o.id} />
         <input type="hidden" name="_hasActive" value="1" />

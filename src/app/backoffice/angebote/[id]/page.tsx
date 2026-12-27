@@ -22,7 +22,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
   return (
     <Page
       title={`Angebot A-${o.number}`}
-      intro={<Back href={`/backoffice/anfragen/${o.bookingId}?tab=positionen`} label={`Job #${o.booking.number} ${o.booking.eventName}`} />}
+      back={<Back href={`/backoffice/anfragen/${o.bookingId}?tab=positionen`} label={`Job #${o.booking.number} ${o.booking.eventName}`} />}
       actions={<><Link href={`/backoffice/angebote/${o.id}/mappe`} className="btn-primary !py-2">Auftraggebermappe</Link><Link href={`/backoffice/angebote/${o.id}/druck`} target="_blank" className="btn-ghost">Nur Angebot drucken / PDF</Link></>}
     >
       <Card>

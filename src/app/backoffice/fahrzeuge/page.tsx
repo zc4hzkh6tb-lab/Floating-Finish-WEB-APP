@@ -1,7 +1,7 @@
 import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { deleteVehicle, saveVehicle } from "../vehicle-actions";
-import { Card, L, Page, SaveButton } from "../ui";
+import { Fold, L, Page, SaveButton } from "../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Fahrzeuge" };
@@ -24,7 +24,7 @@ export default async function VehiclesPage() {
   return (
     <Page title="Fahrzeuge" intro="Transporter und Anhänger. Im Job unter „Personal“ einplanen; das System prüft Doppelbelegung und ob Gewicht und Volumen der Packliste passen. Der benötigte Führerschein bestimmt, wer als Fahrer vorgeschlagen wird.">
       {list.map((v) => (
-        <Card key={v.id}>
+        <Fold key={v.id} muted={!v.active} title={v.name} meta={v.active ? undefined : "inaktiv"}>
           <div className="flex flex-wrap items-end gap-2">
             <form action={saveVehicle} className="grid flex-1 gap-2 sm:grid-cols-4">
               <input type="hidden" name="id" value={v.id} />
@@ -36,12 +36,12 @@ export default async function VehiclesPage() {
             </form>
             {!ro && v._count.jobs === 0 && <form action={deleteVehicle}><input type="hidden" name="id" value={v.id} /><button className="btn-ghost text-red-400">×</button></form>}
           </div>
-        </Card>
+        </Fold>
       ))}
       {!ro && (
-        <Card title="Fahrzeug anlegen">
+        <Fold isNew title="Fahrzeug anlegen">
           <form action={saveVehicle} className="grid gap-2 sm:grid-cols-4">{fields()}<div className="flex items-end"><SaveButton label="Anlegen" /></div></form>
-        </Card>
+        </Fold>
       )}
     </Page>
   );

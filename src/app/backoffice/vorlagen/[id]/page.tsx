@@ -55,7 +55,7 @@ export default async function EventTemplatePage({ params }: { params: Promise<{ 
   return (
     <Page
       title={t.name}
-      intro={<Back href="/backoffice/vorlagen" label="Event-Vorlagen" />}
+      back={<Back href="/backoffice/vorlagen" label="Event-Vorlagen" />}
       actions={<><form action={duplicateEventTemplate}>{hidden}<button className="btn-ghost">Kopieren</button></form><DeleteButton action={deleteEventTemplate} id={t.id} /></>}
     >
       <form action={saveEventTemplate} className="space-y-4">

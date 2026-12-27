@@ -6,14 +6,14 @@ import { inFixedUnit, setKind } from "@/lib/sets";
 import { addPositions, deletePositions, borrowFromSite, importRequest, matchTeamDevices, saveTree, updatePosition, type NewPos } from "../../position-actions";
 
 export type CatalogCat = { id: string; name: string; parentId: string | null };
-export type CatalogArticle = { id: string; number: string | null; name: string; categoryId: string | null; rentalPrice: number | null; unit: string; quantity: number; internalName?: string | null; isBundle?: boolean; bundleFixed?: boolean; placeholder?: boolean; standsForId?: string | null };
+export type CatalogArticle = { id: string; number: string | null; name: string; categoryId: string | null; rentalPrice: number | null; unit: string; quantity: number; internalName?: string | null; isBundle?: boolean; bundleFixed?: boolean; placeholder?: boolean; standsForId?: string | null; crewPositionId?: string | null };
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 const DRAG = "application/x-ff-pos";
 type DragData = { t: "article"; id: string } | { t: "block"; kind: PosKind } | { t: "row"; id: string };
 
 /** Positionen eines Jobs: links Artikelbaum und Bausteine, rechts die Positionsliste. Ziehen oder Klicken fügt ein. */
-export function PositionsEditor({ bookingId, initial, cats, articles: allArticles, readOnly, avail, discountLimit = null, packing = false }: { bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean; avail: { have: Record<string, number>; other: Record<string, number>; tied: Record<string, number>; site: { id: string; name: string } | null; team: string | null; pool: string[] | null; unspread: string[]; elsewhere: { id: string; name: string; free: Record<string, number> }[] }; discountLimit?: number | null; packing?: boolean }) {
+export function PositionsEditor({ bookingId, initial, cats, articles: allArticles, readOnly, avail, discountLimit = null, packing = false, bringers = {} }: { bringers?: Record<string, string>; bookingId: string; initial: Pos[]; cats: CatalogCat[]; articles: CatalogArticle[]; readOnly?: boolean; avail: { have: Record<string, number>; other: Record<string, number>; tied: Record<string, number>; site: { id: string; name: string } | null; team: string | null; pool: string[] | null; unspread: string[]; elsewhere: { id: string; name: string; free: Record<string, number> }[] }; discountLimit?: number | null; packing?: boolean }) {
   const [rows, setRows] = useState<Pos[]>(initial);
   // Materialpool: zuerst nur, was am Standort des Teams liegt; ein anderer Standort lässt sich zum Zubuchen wählen
   const [sourceId, setSourceId] = useState("");
@@ -27,6 +27,8 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
   const [notice, setNotice] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [catalog, setCatalog] = useState(false); // am Handy: Artikelliste aufgeklappt?
+  const [added, setAdded] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pending, start] = useTransition();
@@ -93,9 +95,20 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
       commit([...rest.slice(0, idx), ...moved, ...rest.slice(idx)]);
       return;
     }
+    setAdded(d.t === "article" ? allArticles.find((a) => a.id === d.id)?.name ?? "Artikel" : POS_KINDS[d.kind].label);
     const item: NewPos = d.t === "article" ? { kind: "ARTICLE", articleId: d.id, fromSiteId: source?.id } : { kind: d.kind };
     if (asChild && target) run(() => addPositions(bookingId, [item], null, target.id));
     else run(() => addPositions(bookingId, [item], beforeId));
+  };
+  /** Ohne Ziehen (Handy): Zeile samt Unterpositionen vor das vorige Geschwister setzen. */
+  const moveUp = (r: Pos) => {
+    const i = rows.findIndex((x) => x.id === r.id);
+    const prev = rows.slice(0, i).reverse().find((x) => x.parentId === r.parentId);
+    if (!prev) return;
+    const moving = block(rows, r.id);
+    const rest = rows.filter((x) => !moving.includes(x));
+    const at = rest.findIndex((x) => x.id === prev.id);
+    commit([...rest.slice(0, at), ...moving, ...rest.slice(at)]);
   };
   const onDrop = (e: React.DragEvent, beforeId: string | null) => {
     e.preventDefault();
@@ -146,12 +159,16 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
   const needKey = (r: Pos) => `${r.articleId}|${lent(r)?.id ?? ""}`;
   const kinds = new Map(allArticles.map((a) => [a.id, setKind(a)]));
   const placeholders = new Set(allArticles.filter((a) => a.placeholder).map((a) => a.id));
-  const unfilled = rows.filter((r) => r.articleId && placeholders.has(r.articleId) && !r.rentIn);
+  // Platzhalter für Personen mit eigenem Material: besetzt wird über die Zusage, nicht über den Lagerort
+  const crew = new Set(allArticles.filter((a) => a.crewPositionId).map((a) => a.id));
+  const seatsLeft = (r: Pos) => r.quantity - new Set(rows.filter((c) => c.parentId === r.id && c.staffRequestId).map((c) => c.staffRequestId)).size;
+  const vacant = rows.filter((r) => r.articleId && crew.has(r.articleId) && seatsLeft(r) > 0);
+  const unfilled = rows.filter((r) => r.articleId && placeholders.has(r.articleId) && !crew.has(r.articleId) && !r.rentIn);
   const foreign = avail.site ? rows.filter((r) => r.placeholderId && r.articleId && !r.rentIn && !r.fromSiteId && !(avail.have[r.articleId] > 0)) : [];
   const isSet = (r: Pos) => !!r.articleId && kinds.get(r.articleId) === "loose"; // loses Set: gezählt werden die Teile
   const isUnit = (r: Pos) => !!r.articleId && kinds.get(r.articleId) === "fixed"; // feste Einheit: zählt selbst
   const locked = new Set(rows.filter((r) => inFixedUnit(r, byId, (id) => kinds.get(id) === "fixed")).map((r) => r.id));
-  rows.forEach((r) => { if (r.kind === "ARTICLE" && r.articleId && !r.rentIn && !placeholders.has(r.articleId) && !isSet(r) && !locked.has(r.id)) { const k = needKey(r); ownNeed.set(k, (ownNeed.get(k) ?? 0) + r.quantity); } });
+  rows.forEach((r) => { if (r.kind === "ARTICLE" && r.articleId && !r.staffRequestId && !r.rentIn && !placeholders.has(r.articleId) && !isSet(r) && !locked.has(r.id)) { const k = needKey(r); ownNeed.set(k, (ownNeed.get(k) ?? 0) + r.quantity); } });
   const free = (key: string) => {
     const [id, siteId] = key.split("|");
     return siteId ? (avail.elsewhere.find((s) => s.id === siteId)?.free[id] ?? 0) : (avail.have[id] ?? 0) - (avail.other[id] ?? 0);
@@ -182,7 +199,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
             <button
               type="button"
               onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })}
-              className="flex w-full items-center gap-1.5 rounded px-1 py-1 text-left text-sm hover:bg-neutral-800"
+              className="flex w-full items-center gap-1.5 rounded px-1 py-2.5 lg:py-1 text-left text-sm hover:bg-neutral-800"
               style={{ paddingLeft: 4 + depth * 14 }}
             >
               <span className="w-3 text-neutral-500">{isOpen ? "▾" : "▸"}</span>
@@ -206,29 +223,34 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
       draggable={!readOnly}
       onDragStart={dragStart({ t: "article", id: a.id })}
       onDoubleClick={() => insert({ t: "article", id: a.id }, null, true)}
-      className="group flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 text-xs hover:bg-neutral-800 active:cursor-grabbing"
+      className="group flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 text-sm lg:text-xs hover:bg-neutral-800 active:cursor-grabbing"
       style={{ paddingLeft: 22 + depth * 14 }}
       title="In die Positionen ziehen oder doppelklicken"
     >
       <span className="w-10 shrink-0 font-mono text-[10px] text-neutral-500">{a.number}</span>
       <span className="flex-1">{a.name}{avail.site && unspread.has(a.id) && <span className="ml-1 text-[9px] text-neutral-500" title="Noch keinem Lagerort zugewiesen, steht allen Teams zur Verfügung">nicht verteilt</span>}</span>
-      <span className="text-[10px] text-neutral-600" title={source ? `Frei bei ${source.name} an den VA-Tagen` : setKind(a) === "loose" ? "So oft aus dem Bestand möglich" : "Einzeln buchbarer Bestand"}>{source ? source.free[a.id] : (avail.have[a.id] ?? a.quantity)}</span>
-      {a.placeholder && <span className="rounded bg-emerald-900/60 px-1 text-[9px] text-emerald-200" title="Wird mit einem Gerät vom Lagerort des Teams besetzt">Platzhalter</span>}
+      <span className="text-[10px] text-neutral-600" title={source ? `Frei bei ${source.name} an den VA-Tagen` : setKind(a) === "loose" ? "So oft aus dem Bestand möglich" : "Einzeln buchbarer Bestand"}>{a.crewPositionId ? "" : source ? source.free[a.id] : (avail.have[a.id] ?? a.quantity)}</span>
+      {a.placeholder && <span className="rounded bg-emerald-900/60 px-1 text-[9px] text-emerald-200" title={a.crewPositionId ? "Das Material kommt mit der Person, die zusagt" : "Wird mit einem Gerät vom Lagerort des Teams besetzt"}>{a.crewPositionId ? "Person" : "Platzhalter"}</span>}
       {a.isBundle && <span className={`rounded px-1 text-[9px] ${a.bundleFixed ? "bg-sky-900/60 text-sky-200" : "bg-violet-900/60 text-violet-200"}`}>{a.bundleFixed ? "Einheit" : "Set"}</span>}
-      {!readOnly && <button type="button" onClick={() => insert({ t: "article", id: a.id }, null, true)} className="rounded px-1 text-amber-400 opacity-0 group-hover:opacity-100">＋</button>}
+      {!readOnly && <button type="button" onClick={() => insert({ t: "article", id: a.id }, null, true)} aria-label={`${a.name} hinzufügen`} className="rounded px-1 text-amber-400 lg:opacity-0 lg:group-hover:opacity-100 max-lg:size-10 max-lg:text-xl">＋</button>}
     </div>
   );
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row">
       {!readOnly && (
-        <aside className="shrink-0 space-y-3 lg:sticky lg:top-12 lg:max-h-[calc(100vh-4rem)] lg:w-80 lg:overflow-y-auto">
+        <button type="button" onClick={() => setCatalog(!catalog)} aria-expanded={catalog} className={`lg:hidden ${catalog ? "btn-ghost" : "btn-primary"}`}>{catalog ? "Fertig, zurück zur Liste" : "＋ Artikel oder Baustein hinzufügen"}</button>
+      )}
+      {!readOnly && (
+        <aside className={`${catalog ? "" : "hidden lg:block"} shrink-0 space-y-3 lg:sticky lg:top-12 lg:max-h-[calc(100vh-4rem)] lg:w-80 lg:overflow-y-auto`}>
+          {catalog && added && <p role="status" className="sticky top-12 z-10 rounded-lg border border-emerald-700 bg-emerald-950 px-3 py-2 text-sm text-emerald-200 lg:hidden">✓ {added} hinzugefügt</p>}
           <div className="rounded-xl border border-neutral-800 p-2">
             <div className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Bausteine</div>
             <div className="grid grid-cols-2 gap-1">
               {BLOCKS.map((k) => (
-                <div key={k} draggable onDragStart={dragStart({ t: "block", kind: k })} onDoubleClick={() => insert({ t: "block", kind: k }, null, true)} className="cursor-grab rounded bg-neutral-800 px-2 py-1 text-xs hover:bg-neutral-700" title="Ziehen oder doppelklicken">
+                <div key={k} draggable onDragStart={dragStart({ t: "block", kind: k })} onDoubleClick={() => insert({ t: "block", kind: k }, null, true)} className="flex cursor-grab items-center justify-between gap-1 rounded bg-neutral-800 px-2 py-1 text-xs hover:bg-neutral-700" title="Ziehen oder doppelklicken">
                   {POS_KINDS[k].label}
+                  <button type="button" onClick={() => insert({ t: "block", kind: k }, null, true)} aria-label={`${POS_KINDS[k].label} hinzufügen`} className="size-9 shrink-0 text-lg text-amber-400 lg:hidden">＋</button>
                 </div>
               ))}
             </div>
@@ -271,7 +293,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
         </aside>
       )}
 
-      <div className="min-w-0 flex-1 space-y-2">
+      <div className={`${catalog ? "hidden lg:block" : ""} min-w-0 flex-1 space-y-2`}>
         {!readOnly && (
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => run(() => importRequest(bookingId))} className="btn-ghost !py-1.5 text-sm" disabled={pending}>⤓ Anfrage importieren</button>
@@ -292,6 +314,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
             {!readOnly && avail.site && !packing && <button type="button" disabled={pending} onClick={() => run(() => matchTeamDevices(bookingId))} className="btn-ghost !py-1.5 text-sm">Geräte neu zuordnen</button>}
           </div>
         )}
+        {vacant.length > 0 && <div className="rounded-xl border border-amber-700 bg-amber-500/10 p-3 text-sm text-amber-100">Noch zu besetzen: {vacant.map((r) => `${seatsLeft(r).toLocaleString("de-DE")}× ${r.name}`).join(", ")}. Das Material steht hier, sobald die angefragte Person zusagt (Reiter „Personal“).</div>}
         {missing.length > 0 && (
           <div className="rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
             <div className="font-semibold text-red-200">⚠ Engpass: {missing.length} Artikel reichen an den VA-Tagen nicht</div>
@@ -312,7 +335,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
                 <th className="w-6 p-2" />
                 <th className="p-2">Pos</th>
                 <th className="p-2">Nr.</th>
-                <th className="min-w-40 p-2">Bezeichnung</th>
+                <th className="min-w-52 p-2 lg:min-w-40">Bezeichnung</th>
                 <th className="p-2 text-right">Menge</th>
                 <th className="p-2 text-right" title="Frei an den VA-Tagen (Bestand minus andere Jobs)">frei</th>
                 <th className="p-2">Einh.</th>
@@ -371,7 +394,8 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
                         />
                       )}
                       {def.priced && r.kind !== "ARTICLE" && <span className="px-1 text-[10px] uppercase text-neutral-500">{def.short}</span>}
-                      {r.articleId && placeholders.has(r.articleId) && <span className="px-1 text-[10px] uppercase text-amber-300">Platzhalter, noch kein Gerät</span>}
+                      {r.articleId && crew.has(r.articleId) ? <span className={`px-1 text-[10px] uppercase ${seatsLeft(r) > 0 ? "text-amber-300" : "text-emerald-300"}`}>{seatsLeft(r) > 0 ? "Person noch offen" : "besetzt"}</span> : r.articleId && placeholders.has(r.articleId) && <span className="px-1 text-[10px] uppercase text-amber-300">Platzhalter, noch kein Gerät</span>}
+                      {r.staffRequestId && !r.bundleChild && <span className="px-1 text-[10px] font-semibold text-emerald-300">bringt {bringers[r.staffRequestId] ?? "die Person"} mit</span>}
                       {r.placeholderId && <span className="px-1 text-[10px] text-emerald-300">für {allArticles.find((a) => a.id === r.placeholderId)?.name ?? "Platzhalter"}</span>}
                       {lent(r) && !r.bundleChild && <span className="px-1 text-[10px] font-semibold text-sky-300">von {lent(r)!.name}</span>}
                       {isSet(r) && <span className="px-1 text-[10px] uppercase text-violet-300">Loses Set</span>}
@@ -379,9 +403,10 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
                       {r.bundleChild && <span className="px-1 text-[10px] text-neutral-500">{locked.has(r.id) ? "fest in der Einheit" : "im Set enthalten"}</span>}
                       </div>
                       {!readOnly && r.kind !== "SUBTOTAL" && !locked.has(r.id) && (
-                        <span className="flex shrink-0 gap-0.5 opacity-0 group-hover/name:opacity-100">
-                          {r.parentId && <button type="button" onClick={() => outdent(r)} title="Ausrücken (eine Ebene höher)" className="rounded px-1 text-xs text-neutral-400 hover:bg-neutral-700">←</button>}
-                          <button type="button" onClick={() => indent(r)} title="Einrücken (Unterposition der Zeile darüber)" className="rounded px-1 text-xs text-neutral-400 hover:bg-neutral-700">→</button>
+                        <span className={`${selected.has(r.id) ? "flex" : "hidden lg:flex"} shrink-0 gap-0.5 lg:opacity-0 lg:group-hover/name:opacity-100`}>
+                          <button type="button" onClick={() => moveUp(r)} aria-label={`${r.name} nach oben`} title="Nach oben" className="rounded px-1 text-xs text-neutral-400 hover:bg-neutral-700 max-lg:size-9 max-lg:text-lg lg:hidden">↑</button>
+                          {r.parentId && <button type="button" onClick={() => outdent(r)} title="Ausrücken (eine Ebene höher)" className="rounded px-1 text-xs text-neutral-400 hover:bg-neutral-700 max-lg:size-9 max-lg:text-lg">←</button>}
+                          <button type="button" onClick={() => indent(r)} title="Einrücken (Unterposition der Zeile darüber)" className="rounded px-1 text-xs text-neutral-400 hover:bg-neutral-700 max-lg:size-9 max-lg:text-lg">→</button>
                         </span>
                       )}
                       </div>
@@ -391,7 +416,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
                         <td className="p-1 text-right">{num("quantity")}{r.includedQty > 0 && <div className="px-1 text-[10px] leading-tight text-teal-400" title="Diese Menge steckt in der Anlage/im Paket und wird nicht berechnet">{r.includedQty.toLocaleString("de-DE")} in Anlage{r.quantity > r.includedQty ? ` +${(r.quantity - r.includedQty).toLocaleString("de-DE")} Zusatz` : ""}</div>}</td>
                         <td className="p-1 text-right text-xs">
                           {r.kind === "ARTICLE" && r.articleId ? (
-                            isSet(r) ? <span className="text-violet-300">Set</span> : locked.has(r.id) ? <span className="text-neutral-500">fest</span> : r.rentIn ? <span className="text-sky-400">Zumiete</span> : (ownNeed.get(needKey(r)) ?? 0) > free(needKey(r)) ? <span className="font-semibold text-red-400" title="Nicht genug im Bestand">⚠ {free(needKey(r))}</span> : <span className="text-emerald-400">{free(needKey(r))}</span>
+                            r.staffRequestId || crew.has(r.articleId) ? <span className="text-neutral-600">–</span> : isSet(r) ? <span className="text-violet-300">Set</span> : locked.has(r.id) ? <span className="text-neutral-500">fest</span> : r.rentIn ? <span className="text-sky-400">Zumiete</span> : (ownNeed.get(needKey(r)) ?? 0) > free(needKey(r)) ? <span className="font-semibold text-red-400" title="Nicht genug im Bestand">⚠ {free(needKey(r))}</span> : <span className="text-emerald-400">{free(needKey(r))}</span>
                           ) : <span className="text-neutral-600">–</span>}
                         </td>
                         <td className="p-1"><input key={r.id + r.unit} defaultValue={r.unit} disabled={readOnly} onBlur={(e) => e.target.value !== r.unit && patch(r.id, { unit: e.target.value })} className="w-12 rounded bg-transparent px-1 hover:bg-neutral-800 focus:outline-none" /></td>
@@ -415,7 +440,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={12} className="p-10 text-center text-neutral-500">
-                    Noch keine Positionen. Klicke auf „Anfrage importieren“ oder ziehe Artikel und Bausteine von links hierher.
+                    Noch keine Positionen. Klicke auf „Anfrage importieren“ oder füge Artikel und Bausteine hinzu<span className="hidden lg:inline"> (von links hierher ziehen)</span>.
                   </td>
                 </tr>
               )}

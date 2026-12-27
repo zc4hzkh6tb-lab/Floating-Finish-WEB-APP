@@ -5,6 +5,7 @@ import { categoryTree } from "@/lib/articles";
 import { STATUS_LABEL } from "@/lib/labels";
 import { countedPositions, PHYSICAL, stockLevels } from "@/lib/stock";
 import { deleteBoard, saveBoard } from "./actions";
+import { Filters } from "../Filters";
 import { Card, L, NewTitle, Page, SaveButton } from "../ui";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
     prisma.article.findMany({ where: { active: true, ...PHYSICAL }, orderBy: { number: "asc" } }),
     prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.jobPosition.findMany({
-      where: { kind: "ARTICLE", articleId: { not: null }, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
+      where: { kind: "ARTICLE", articleId: { not: null }, staffRequestId: null, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
       select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, fromSiteId: true, rentStatus: true, supplier: { select: { name: true } }, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true, siteId: true } }, days: { select: { date: true } } } } },
     }),
     stockLevels(),
@@ -74,7 +75,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
   const editing = sp.edit ? (sp.edit === "neu" ? null : boards.find((b) => b.id === sp.edit) ?? null) : undefined;
 
   return (
-    <Page title="Dispo" intro="Wer braucht wann welches Material? Grün = frei, gelb = teilweise belegt, rot = überbucht. Farbige Striche zeigen das Kamerateam des Jobs, schraffiert = Zumiete (zählt nicht gegen den eigenen Bestand).">
+    <Page title="Material-Dispo" intro="Wer braucht wann welches Material? Grün = frei, gelb = teilweise belegt, rot = überbucht. Farbige Striche zeigen das Kamerateam des Jobs, schraffiert = Zumiete (zählt nicht gegen den eigenen Bestand).">
       <div className="flex flex-wrap items-center gap-2">
         <Link href={link({ board: undefined })} className={chip(!board)}>Alle Artikel</Link>
         {boards.map((b) => <Link key={b.id} href={link({ board: b.id })} className={chip(board?.id === b.id)}>★ {b.name}{b.ownerId && <span className="ml-1 text-xs opacity-60">(privat)</span>}</Link>)}
@@ -121,28 +122,26 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
         </Card>
       )}
 
-      <form className="flex flex-wrap items-center gap-2 text-sm">
+      <Filters className="flex flex-wrap items-center gap-2 text-sm" submit="Anzeigen" active={[sp.team, sp.ort, sp.nur].filter(Boolean).length} search={<input name="q" type="search" defaultValue={sp.q} placeholder="Artikel suchen" aria-label="Artikel suchen" className="input min-w-0 max-lg:flex-1 lg:!w-48" />}>
         {sp.board && <input type="hidden" name="board" value={sp.board} />}
         <input type="date" name="von" defaultValue={iso(start)} className="input !w-auto" />
         <select name="tage" defaultValue={String(days)} className="input !w-auto"><option value="14">2 Wochen</option><option value="28">4 Wochen</option><option value="56">8 Wochen</option><option value="91">3 Monate</option></select>
         <select name="team" defaultValue={sp.team ?? ""} className="input !w-auto"><option value="">alle Teams</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
         {levels.sites.length > 0 && <select name="ort" defaultValue={sp.ort ?? ""} aria-label="Lagerort" className="input !w-auto"><option value="">alle Lagerorte</option>{levels.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
         <select name="nur" defaultValue={sp.nur ?? ""} className="input !w-auto"><option value="">alle Artikel</option><option value="belegt">nur belegte</option><option value="engpass">nur Engpässe</option></select>
-        <input name="q" defaultValue={sp.q} placeholder="Artikel suchen" className="input !w-48" />
-        <button className="btn-ghost">Anzeigen</button>
-        <span className="ml-auto flex gap-1">
+      </Filters>
+        <div className="flex justify-end gap-1">
           <Link href={link({ von: iso(addDays(start, -7)) })} className="btn-ghost !py-1.5">‹ Woche</Link>
           <Link href={link({ von: undefined })} className="btn-ghost !py-1.5">Heute</Link>
           <Link href={link({ von: iso(addDays(start, 7)) })} className="btn-ghost !py-1.5">Woche ›</Link>
-        </span>
-      </form>
+        </div>
       {shortCount > 0 && <p className="rounded-lg border border-red-800 bg-red-950/40 px-3 py-2 text-sm text-red-200">⚠ {shortCount} Artikel sind im Zeitraum überbucht. <Link href={link({ nur: "engpass" })} className="underline">nur Engpässe zeigen</Link></p>}
 
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
-        <table className="border-collapse text-xs">
+        <table className="border-collapse text-xs [&_:is(td,th):first-child]:max-lg:max-w-32">
           <thead className="bg-neutral-900 text-neutral-400">
             <tr>
-              <th className="sticky left-0 z-10 min-w-56 bg-neutral-900 p-2 text-left">Artikel</th>
+              <th className="sticky left-0 z-10 min-w-32 bg-neutral-900 lg:min-w-56 p-2 text-left">Artikel</th>
               <th className="p-2 text-right">Bestand</th>
               {dates.map((d) => {
                 const we = d.getUTCDay() === 0 || d.getUTCDay() === 6;
@@ -179,7 +178,16 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
                     );
                     return (
                       <td key={iso(d)} title={title} className={`border-l border-neutral-800 p-0 ${bg}`} style={u.rent && !u.own ? { backgroundImage: "repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.12) 4px 8px)" } : undefined}>
-                        {jobIds.length === 1 ? <Link href={`/backoffice/anfragen/${jobIds[0]}?tab=positionen`} className="block">{content}</Link> : content}
+                        {jobIds.length === 1 ? <Link href={`/backoffice/anfragen/${jobIds[0]}?tab=positionen`} className="block">{content}</Link> : (
+                          <>
+                            <button type="button" popoverTarget={`d-${a.id}-${iso(d)}`} className="block w-full">{content}</button>
+                            <div id={`d-${a.id}-${iso(d)}`} popover="auto" className="m-auto w-80 max-w-[90vw] rounded-xl border border-neutral-700 bg-neutral-900 p-4 text-sm text-neutral-100 backdrop:bg-black/60">
+                              <div className="font-semibold">{a.name}</div>
+                              <div className="mb-2 text-xs text-neutral-400">{d.toLocaleDateString("de-DE", { timeZone: "UTC" })}: {u.own} von {h} belegt{u.rent ? `, ${u.rent} Zumiete` : ""}</div>
+                              {u.jobs.map((j, i) => <Link key={i} href={`/backoffice/anfragen/${j.id}?tab=positionen`} className="block border-t border-neutral-800 py-2 text-amber-400">#{j.number} {j.name}: {j.qty}{j.rent ? " (Zumiete)" : ""}</Link>)}
+                            </div>
+                          </>
+                        )}
                       </td>
                     );
                   })}
@@ -196,7 +204,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
         <span><span className="mr-1 inline-block size-3 bg-red-600/70 align-middle" />überbucht</span>
         <span><span className="mr-1 inline-block size-3 bg-sky-900/60 align-middle" />nur Zumiete (Z✓ bestätigt, <span className="text-amber-300">Z?</span> angefragt/offen)</span>
         {teams.map((t) => <span key={t.id}><span className="mr-1 inline-block h-1 w-4 align-middle" style={{ background: t.color }} />{t.name}</span>)}
-        <span>Zelle anklicken öffnet den Job (bei einem Job), Maus darüber zeigt alle Jobs.</span>
+        <span>Eine Zelle öffnet den Job, bei mehreren Jobs eine Auswahl.</span>
       </div>
     </Page>
   );

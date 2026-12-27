@@ -1,7 +1,7 @@
 import { requireArea } from "@/lib/gate";
 import { prisma } from "@/lib/db";
 import { deleteLedSize, saveLedSize } from "../../actions";
-import { Card, Check, DeleteButton, L, NewTitle, Page, SaveButton } from "../../ui";
+import { Check, DeleteButton, Fold, L, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "LED-Größen" };
@@ -11,8 +11,7 @@ export default async function LedPage() {
   const items = await prisma.ledSize.findMany({ orderBy: [{ sortOrder: "asc" }, { label: "asc" }] });
   return (
     <Page title="LED-Größen" intro="Größen, die der Kunde auf der LED-Wand-Seite auswählen kann. Strom und Ballast gelten je Wand und werden dem Kunden angezeigt, sobald er die Größe wählt. Leer = „nennen wir im Angebot“.">
-      <Card>
-        <NewTitle>Neue Größe</NewTitle>
+      <Fold isNew title="Neue Größe">
         <form action={saveLedSize} className="flex flex-wrap items-end gap-3">
           <L label="Größe" className="min-w-40 flex-1"><input name="label" className="input" placeholder="z. B. 4 × 2,5 m" required /></L>
           <L label="Strom je Wand" className="min-w-48 flex-1"><input name="power" className="input" placeholder="z. B. 1 × CEE 16 A" /></L>
@@ -20,9 +19,9 @@ export default async function LedPage() {
           <L label="Reihenfolge"><input name="sortOrder" type="number" defaultValue={items.length} className="input w-24" /></L>
           <SaveButton label="Hinzufügen" />
         </form>
-      </Card>
+      </Fold>
       {items.map((c) => (
-        <Card key={c.id} muted={!c.active}>
+        <Fold key={c.id} muted={!c.active} title={c.label} meta={[c.power, c.ballast, c.active ? null : "inaktiv"].filter(Boolean).join(" · ")}>
           <div className="flex flex-wrap items-end gap-3">
             <form action={saveLedSize} className="flex flex-1 flex-wrap items-end gap-3">
               <input type="hidden" name="id" value={c.id} />
@@ -35,7 +34,7 @@ export default async function LedPage() {
             </form>
             <DeleteButton action={deleteLedSize} id={c.id} />
           </div>
-        </Card>
+        </Fold>
       ))}
     </Page>
   );

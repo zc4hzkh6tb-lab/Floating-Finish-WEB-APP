@@ -16,6 +16,8 @@ import { driverBlock, jobDrivers } from "@/lib/drivers";
 import { VehicleForm } from "./VehicleForm";
 import { getSettings } from "@/lib/settings";
 import { crewConflicts } from "@/lib/crew";
+import { jobGear } from "@/lib/gear";
+import { refreshGear } from "../../gear-actions";
 import { StaffPicker } from "./StaffPicker";
 import { RUNDOWN_KINDS, TECH_ITEMS } from "@/lib/show";
 import { copyJobNextYear, deleteCustomerFile, deleteRundownItem, disablePortal, enablePortal, importClasses, moveRundownItem, saveReport, saveRundownItem } from "../../show-actions";
@@ -30,6 +32,8 @@ import {
   addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, printOfferFromPositions, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, saveTime, deleteTime, setOwnerTeam, updateBasics,
 } from "../../job-actions";
+import { PinButton } from "../../Favorites";
+import { TabBar } from "../../TabBar";
 import { StatusBadge } from "../../StatusBadge";
 import { Progress, jobSteps } from "../../Progress";
 import { blockedAddons, jobRig } from "@/lib/addonFit";
@@ -63,17 +67,15 @@ const NEXT: Partial<Record<BookingStatus, [BookingStatus | "OFFER", string, bool
   ABGERECHNET: [["DURCHGEFUEHRT", "Aus dem Archiv wieder öffnen", false]],
   ABGESAGT: [["ANFRAGE", "Wieder als Anfrage öffnen", false]],
 };
-const TABS = [
-  ["allgemein", "Allgemein"],
-  ["anforderungen", "Anforderungen Kunde"],
-  ["positionen", "Positionen"],
-  ["kalkulation", "Kalkulation & Rechnungen"],
-  ["personal", "Personal"],
-  ["team", "Team & Checklisten"],
-  ["sendung", "Sendung & Kunde"],
-  ["plaene", "Pläne & Dokumente"],
-  ["historie", "Wiedervorlagen & Historie"],
-] as const;
+/** Reiter im Ablauf eines Jobs. Zwei verwandte Seiten teilen sich einen Reiter und stehen darunter zur Wahl. */
+const TABS: [label: string, pages: [key: string, label: string][]][] = [
+  ["Veranstaltung", [["allgemein", "Eckdaten"], ["anforderungen", "Wünsche des Kunden"]]],
+  ["Material", [["positionen", "Positionen"]]],
+  ["Crew", [["personal", "Personal & Fahrzeuge"], ["team", "Team-Chat & Checklisten"]]],
+  ["Ablauf & Pläne", [["sendung", "Sendung & Kunde"], ["plaene", "Pläne & Dokumente"]]],
+  ["Finanzen", [["kalkulation", "Kalkulation & Rechnungen"]]],
+  ["Verlauf", [["historie", "Wiedervorlagen & Historie"]]],
+];
 
 const fmtTime = (d: Date) => d.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -86,7 +88,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   await requireArea("jobs");
   const { id } = await params;
   const { tab: tabParam } = await searchParams;
-  const tab = TABS.some(([k]) => k === tabParam) ? tabParam! : "allgemein";
+  const main = TABS.find(([, pages]) => pages.some(([k]) => k === tabParam)) ?? TABS[0];
+  const tab = main[1].find(([k]) => k === tabParam)?.[0] ?? main[1][0][0];
   const [b, users, teams, stock] = await Promise.all([
     loadJob(id),
     prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, orderBy: { name: "asc" } }),
@@ -101,50 +104,56 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const counted = missing.filter((i) => i.kind === "ZAHL");
   const ticks = missing.length - counted.length;
 
+  const ownerForm = (
+    <form action={setOwnerTeam} className="flex flex-wrap items-end gap-2 text-sm">
+      <Hidden id={b.id} />
+      <label><span className="block text-xs text-neutral-500">Bearbeiter</span>
+        <select key={`o${b.ownerId}`} name="ownerId" defaultValue={b.ownerId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+      </label>
+      <label><span className="block text-xs text-neutral-500">Team (intern)</span>
+        <select key={`t${b.teamId}`} name="teamId" defaultValue={b.teamId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+      </label>
+      <button className="btn-ghost !py-1.5">Übernehmen</button>
+    </form>
+  );
+  const pipeline = (
+    <div className="flex flex-wrap items-center gap-1">
+      {PIPELINE.map((st, i) => (
+        <form key={st} action={setBookingStatus} className="flex items-center">
+          <Hidden id={b.id} />
+          <input type="hidden" name="status" value={st} />
+          <button
+            title={`Status auf „${STATUS_LABEL[st]}“ setzen`}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${b.status === st ? "bg-amber-500 text-black" : stageIdx > i ? "bg-emerald-700/40 text-emerald-200" : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700"}`}
+          >
+            {stageIdx > i ? "✓ " : ""}{STATUS_LABEL[st]}
+          </button>
+          {i < PIPELINE.length - 1 && <span className="px-0.5 text-neutral-600">›</span>}
+        </form>
+      ))}
+      <form action={setBookingStatus} className="ml-auto">
+        <Hidden id={b.id} />
+        <input type="hidden" name="status" value="ABGESAGT" />
+        <button className={`rounded-full px-3 py-1 text-xs ${b.status === "ABGESAGT" ? "bg-red-600 text-white" : "text-red-400 hover:bg-red-950"}`}>Abgesagt</button>
+      </form>
+    </div>
+  );
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="mx-auto max-w-6xl px-4 py-4 lg:py-6">
       <Link href="/backoffice" className="text-sm text-neutral-400 hover:text-white">← Alle Jobs</Link>
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold">#{b.number} {b.eventName} <StatusBadge status={b.status} /></h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold lg:text-2xl">#{b.number} {b.eventName} <StatusBadge status={b.status} /><PinButton title={`#${b.number} ${b.eventName}`} /></h1>
           <p className="text-sm text-neutral-400">
             {b.organizer} · {b.days[0] ? fmtDay(b.days[0].date) : "ohne Termin"}{b.days.length > 1 ? ` (+${b.days.length - 1})` : ""} · eingegangen {fmtTime(b.createdAt)} über {SOURCE_LABEL[b.source] ?? b.source}
           </p>
           <div className="mt-2"><Progress steps={jobSteps(b)} /></div>
         </div>
-        <form action={setOwnerTeam} className="flex flex-wrap items-end gap-2 text-sm">
-          <Hidden id={b.id} />
-          <label><span className="block text-xs text-neutral-500">Bearbeiter</span>
-            <select key={`o${b.ownerId}`} name="ownerId" defaultValue={b.ownerId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-          </label>
-          <label><span className="block text-xs text-neutral-500">Team (intern)</span>
-            <select key={`t${b.teamId}`} name="teamId" defaultValue={b.teamId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-          </label>
-          <button className="btn-ghost !py-1.5">Übernehmen</button>
-        </form>
+        <div className="hidden lg:block">{ownerForm}</div>
       </div>
 
-      {/* Ablauf */}
-      <div className="mt-4 flex flex-wrap items-center gap-1">
-        {PIPELINE.map((st, i) => (
-          <form key={st} action={setBookingStatus} className="flex items-center">
-            <Hidden id={b.id} />
-            <input type="hidden" name="status" value={st} />
-            <button
-              title={`Status auf „${STATUS_LABEL[st]}“ setzen`}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${b.status === st ? "bg-amber-500 text-black" : stageIdx > i ? "bg-emerald-700/40 text-emerald-200" : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700"}`}
-            >
-              {stageIdx > i ? "✓ " : ""}{STATUS_LABEL[st]}
-            </button>
-            {i < PIPELINE.length - 1 && <span className="px-0.5 text-neutral-600">›</span>}
-          </form>
-        ))}
-        <form action={setBookingStatus} className="ml-auto">
-          <Hidden id={b.id} />
-          <input type="hidden" name="status" value="ABGESAGT" />
-          <button className={`rounded-full px-3 py-1 text-xs ${b.status === "ABGESAGT" ? "bg-red-600 text-white" : "text-red-400 hover:bg-red-950"}`}>Abgesagt</button>
-        </form>
-      </div>
+      <div className="mt-4 hidden lg:block">{pipeline}</div>
 
       {NEXT[b.status] && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/60 p-2 text-sm">
@@ -159,11 +168,16 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         </div>
       )}
 
+      <details className="mt-3 rounded-xl border border-neutral-800 px-3 lg:hidden">
+        <summary className="cursor-pointer py-2.5 text-sm text-neutral-300">Status, Bearbeiter und Team ändern</summary>
+        <div className="space-y-4 pb-3">{pipeline}{ownerForm}</div>
+      </details>
+
       {short.length > 0 && (
         <div className="mt-3 rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
           <Link href={`/backoffice/anfragen/${b.id}?tab=positionen`} className="font-semibold text-red-200 hover:underline">⚠ Materialengpass bei {short.length} Artikel{short.length > 1 ? "n" : ""}</Link>
           <ul className="mt-1 text-red-100">
-            {short.map((x) => <li key={x.articleId}>{x.name}: {x.need} gebraucht, {x.have} {x.site ? `am Lagerort ${x.site}` : "im Bestand"} ({new Date(x.date).toLocaleDateString("de-DE", { timeZone: "UTC" })}{x.others.length ? `, auch in Job ${x.others.map((n) => `#${n}`).join(", ")}` : ""})</li>)}
+            {short.map((x) => <li key={x.articleId}>{x.name}: {x.need} gebraucht, {x.have} {x.person ? `bei ${x.person}` : x.site ? `am Lagerort ${x.site}` : "im Bestand"} ({new Date(x.date).toLocaleDateString("de-DE", { timeZone: "UTC" })}{x.others.length ? `, auch in Job ${x.others.map((n) => `#${n}`).join(", ")}` : ""})</li>)}
           </ul>
         </div>
       )}
@@ -188,13 +202,20 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       )}
 
       {/* Tabs */}
-      <nav className="sticky top-0 z-10 -mx-4 mt-5 flex gap-1 overflow-x-auto border-b border-neutral-800 bg-neutral-950/95 px-4 backdrop-blur">
-        {TABS.map(([k, l]) => (
-          <Link key={k} href={`/backoffice/anfragen/${b.id}?tab=${k}`} scroll={false} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${tab === k ? "border-amber-500 font-semibold text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>
+      <TabBar label="Bereiche des Jobs" active={main[0]} sticky className="-mx-4 mt-5 px-4">
+        {TABS.map(([l, pages]) => (
+          <Link key={l} href={`/backoffice/anfragen/${b.id}?tab=${pages[0][0]}`} scroll={false} aria-current={main[0] === l ? "page" : undefined} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${main[0] === l ? "border-amber-500 font-semibold text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>
             {l}
           </Link>
         ))}
-      </nav>
+      </TabBar>
+      {main[1].length > 1 && (
+        <div className="mt-4 flex w-fit max-w-full gap-1 rounded-lg bg-neutral-900 p-1 text-sm">
+          {main[1].map(([k, l]) => (
+            <Link key={k} href={`/backoffice/anfragen/${b.id}?tab=${k}`} scroll={false} aria-current={tab === k ? "page" : undefined} className={`rounded-md px-3 py-1.5 ${tab === k ? "bg-neutral-700 font-medium text-white" : "text-neutral-400 hover:text-white"}`}>{l}</Link>
+          ))}
+        </div>
+      )}
       <div className="mt-5">
         {tab === "allgemein" && <TabAllgemein b={b} teams={teams} />}
         {tab === "anforderungen" && <TabAnforderungen b={b} />}
@@ -232,7 +253,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
   return (
     <div className="space-y-4">
       {b.status === "SCHNELLANFRAGE" && (
-        <p className="rounded-lg border border-cyan-700 bg-cyan-950/30 p-3 text-sm">Schnellanfrage: Ergänze die fehlenden Angaben hier und unter „Anforderungen Kunde“, dann oben auf „Anfrage“ klicken.</p>
+        <p className="rounded-lg border border-cyan-700 bg-cyan-950/30 p-3 text-sm">Schnellanfrage: Ergänze die fehlenden Angaben hier und unter „Wünsche des Kunden“, dann oben auf „Anfrage“ klicken.</p>
       )}
       <Card title="Team (intern, der Kunde sieht es nicht)">
         <form action={setOwnerTeam} className="flex flex-wrap items-end gap-3">
@@ -456,16 +477,18 @@ async function TabPositionen({ b }: { b: Job }) {
   const [positions, tree, articles, { level, user }, { levels: _levels, ...avail }, settings, scans] = await Promise.all([
     prisma.jobPosition.findMany({ where: { bookingId: b.id }, orderBy: { sortOrder: "asc" } }),
     categoryTree(),
-    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, internalName: true, isBundle: true, bundleFixed: true, placeholder: true, standsForId: true } }),
+    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, internalName: true, isBundle: true, bundleFixed: true, placeholder: true, standsForId: true, crewPositionId: true } }),
     requireArea("jobs"),
     availabilityFor(b.id),
     getSettings(),
     prisma.scanEvent.count({ where: { bookingId: b.id } }),
   ]);
   void _levels;
+  const bringers = Object.fromEntries(b.staff.map((r) => [r.id, r.user.name]));
   return (
     <div className="space-y-4">
       <PositionsEditor
+        bringers={bringers}
         key={b.teamId ?? "ohne"}
         packing={scans > 0}
         bookingId={b.id}
@@ -529,16 +552,20 @@ function DocPanel({ b }: { b: Job }) {
 }
 
 async function TabPersonal({ b }: { b: Job }) {
-  const [people, positions, conflicts] = await Promise.all([
+  const [people, positions, conflicts, gear, slots] = await Promise.all([
     prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, include: { positions: true } }),
     prisma.position.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     crewConflicts(b.id),
+    jobGear(b.id),
+    prisma.jobPosition.findMany({ where: { bookingId: b.id, article: { crewPositionId: { not: null } } }, select: { name: true, quantity: true, children: { where: { staffRequestId: { not: null } }, select: { staffRequestId: true } } } }),
   ]);
+  const openSlots = slots.map((x) => ({ name: x.name, n: x.quantity - new Set(x.children.map((c) => c.staffRequestId)).size })).filter((x) => x.n > 0);
   const teamIds = new Set(b.team?.members.map((m) => m.id) ?? []);
   const asked = new Set(b.staff.filter((x) => x.status === "OFFEN" || x.status === "ZUGESAGT").map((x) => x.userId));
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Angefragtes Personal">
+        {openSlots.length > 0 && <p className="mb-2 rounded-lg border border-amber-700 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">Noch zu besetzen: {openSlots.map((x) => `${x.n.toLocaleString("de-DE")}× ${x.name}`).join(", ")}</p>}
         {b.staff.length === 0 && <p className="text-neutral-500">Noch niemand angefragt.</p>}
         <div className="space-y-2">
           {b.staff.map((r) => (
@@ -548,6 +575,7 @@ async function TabPersonal({ b }: { b: Job }) {
                   <div className="font-medium">{r.user.name} <span className="text-neutral-400">· {r.task}</span></div>
                   <div className="text-xs text-neutral-500">{r.days.map((d) => d.day).sort((x, y) => +x.date - +y.date).map((d) => fmtDay(d.date)).join(", ")}</div>
                   {r.responseNote && <div className="mt-1 text-xs text-neutral-300">„{r.responseNote}“</div>}
+                  <GearNote r={r} gear={gear.get(r.id)} />
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <span className={`text-xs font-semibold ${STAFF_TEXT[r.status]}`}>{STAFF_LABEL[r.status]}</span>
@@ -577,6 +605,27 @@ async function TabPersonal({ b }: { b: Job }) {
         </form>
       </Card>
       <LogisticsCard b={b} />
+    </div>
+  );
+}
+
+/** Was die angefragte Person mitbringt, und ob das Material schon im Job steht. */
+function GearNote({ r, gear }: { r: Job["staff"][number]; gear?: { items: string[]; inJob: string[]; stale: boolean } }) {
+  if (!gear) return null;
+  const list = r.status === "ZUGESAGT" && gear.inJob.length ? gear.inJob : gear.items;
+  return (
+    <div className="mt-1 text-xs">
+      {list.length === 0 ? (
+        <span className="text-amber-300">Für diese Aufgabe liegt laut <Link href={`/backoffice/personal/${r.userId}#material`} className="underline">Personalakte</Link> kein Material bei {r.user.name}.</span>
+      ) : (
+        <span className="text-emerald-300">{r.status !== "ZUGESAGT" ? "Bringt nach der Zusage mit" : gear.inJob.length ? "Bringt mit" : "Liegt bei der Person, steht aber nicht im Job"}: {list.join(", ")}</span>
+      )}
+      {gear.stale && (
+        <form action={refreshGear} className="mt-1 text-amber-300">
+          <input type="hidden" name="staffRequestId" value={r.id} />
+          {gear.inJob.length > 0 && <>Die Personalakte nennt inzwischen: {gear.items.join(", ") || "nichts"}. </>}<button className="py-1 font-semibold underline">In den Job übernehmen</button>
+        </form>
+      )}
     </div>
   );
 }

@@ -22,7 +22,8 @@ export async function articleUse(jobs: Job[], levels: StockLevels, eventDays: nu
   const days = new Map<string, number>();
   const revenue = new Map<string, number>();
   for (const p of countedPositions(positions, levels.articles)) {
-    if (p.rentIn) continue;
+    // Mitgebrachtes Material gehört zu keinem Lagerort
+    if (p.rentIn || (siteId && p.staffRequestId)) continue;
     if (siteId && (p.fromSiteId ?? byId.get(p.bookingId)!.team?.siteId) !== siteId) continue;
     days.set(p.articleId!, (days.get(p.articleId!) ?? 0) + p.quantity * byId.get(p.bookingId)!.days.length);
     revenue.set(p.articleId!, (revenue.get(p.articleId!) ?? 0) + posTotal(p));
@@ -30,7 +31,7 @@ export async function articleUse(jobs: Job[], levels: StockLevels, eventDays: nu
   return articles
     .filter((a) => !siteId || (levels.isSpread(a.id) && levels.siteHave(a.id, siteId) > 0))
     .map((a) => {
-      const have = siteId ? levels.siteHave(a.id, siteId) : (levels.stock.get(a.id)?.have ?? 0);
+      const have = siteId ? levels.siteHave(a.id, siteId) : (levels.stock.get(a.id)?.have ?? 0) + [...(levels.held.get(a.id)?.keys() ?? [])].reduce((n, u) => n + levels.personHave(a.id, u), 0);
       return { id: a.id, name: a.name, have, pieceDays: days.get(a.id) ?? 0, capacity: have * eventDays, revenue: revenue.get(a.id) ?? 0 };
     });
 }

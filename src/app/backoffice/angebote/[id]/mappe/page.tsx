@@ -40,7 +40,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
   return (
     <Page
       title={`Auftraggebermappe zu A-${o.number}`}
-      intro={<Back href={`/backoffice/angebote/${o.id}`} label={`Angebot A-${o.number}, ${b.eventName}`} />}
+      back={<Back href={`/backoffice/angebote/${o.id}`} label={`Angebot A-${o.number}, ${b.eventName}`} />}
       actions={<Link href={doc} target="_blank" className="btn-primary !py-2">Mappe ansehen, PDF und Mail</Link>}
     >
       {o.status === "ANGENOMMEN" && o.accepted && (
