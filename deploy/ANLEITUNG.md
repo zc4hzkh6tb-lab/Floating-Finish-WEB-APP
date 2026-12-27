@@ -47,5 +47,15 @@ server {
 | Backup zurückspielen | `bash deploy/restore.sh deploy/backups/ff-….sql.gz` |
 | E-Mail einrichten | SMTP-Werte in `.env` eintragen, dann `docker compose up -d` |
 
+## So läuft ein Update
+
+1. Freien Speicher prüfen und Datenbank sichern. Klappt eins davon nicht, passiert nichts weiter.
+2. Neue Version bauen und in einem Probelauf starten. Die alte Version bleibt dabei online. Der Probelauf bringt auch die Datenbank auf den neuen Stand, Migrationen müssen deshalb zur alten Version passen (nur ergänzen, nichts umbenennen oder löschen).
+3. Erst wenn Buchungsseite und Anmeldung im Probelauf antworten, wird umgeschaltet (einige Sekunden Pause).
+4. Antwortet die neue Version danach nicht, startet automatisch wieder die alte.
+
+Eine gescheiterte Version steht in `.failed` und wird nicht automatisch wiederholt. Neu versuchen: `bash deploy/update.sh`.
+Protokoll: `/var/log/floating-finish-update.log`.
+
 Dateien der Kunden (Logos, Videos) liegen im Docker-Volume `uploads` und sind NICHT im Datenbank-Backup enthalten.
 Backups liegen in `deploy/backups/`. Zusätzlich empfohlen: Hetzner-Backups für den Server einschalten (ca. 20 % Aufpreis).
