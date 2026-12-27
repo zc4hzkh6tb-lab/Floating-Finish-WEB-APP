@@ -10,13 +10,14 @@ import { ownMaterialCost } from "@/lib/costingDb";
 import { loadBookingTexts } from "@/lib/bookingTextsDb";
 import { FileUpload } from "@/components/FileUpload";
 import { fmtSize } from "@/lib/uploadLimits";
+import { PORTAL_UPLOADER, portalUploadOpen } from "@/lib/portal";
 import { driverBlock, jobDrivers } from "@/lib/drivers";
 import { VehicleForm } from "./VehicleForm";
 import { getSettings } from "@/lib/settings";
 import { crewConflicts } from "@/lib/crew";
 import { StaffPicker } from "./StaffPicker";
 import { RUNDOWN_KINDS, TECH_ITEMS } from "@/lib/show";
-import { copyJobNextYear, deleteCustomerFile, deleteRundownItem, disablePortal, enablePortal, importClasses, moveRundownItem, saveReport, saveRundownItem } from "../../show-actions";
+import { copyJobNextYear, deleteCustomerFile, deleteRundownItem, disablePortal, enablePortal, importClasses, moveRundownItem, saveReport, saveRundownItem, toggleFileVisible } from "../../show-actions";
 import { headers } from "next/headers";
 import { jobLoad, travelInfo, vehicleConflicts } from "@/lib/logistics";
 import { removeJobVehicle, setDeparture } from "../../vehicle-actions";
@@ -889,10 +890,10 @@ async function TabSendung({ b }: { b: Job }) {
   const [rundown, checks, files, h] = await Promise.all([
     prisma.rundownItem.findMany({ where: { bookingId: b.id }, orderBy: [{ date: "asc" }, { sortOrder: "asc" }] }),
     prisma.techCheck.findMany({ where: { bookingId: b.id }, orderBy: { at: "desc" } }),
-    prisma.customerFile.findMany({ where: { bookingId: b.id, complete: true }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, size: true, mime: true, uploadedBy: true, createdAt: true } }),
+    prisma.customerFile.findMany({ where: { bookingId: b.id, complete: true }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, size: true, mime: true, uploadedBy: true, visibleToCustomer: true, createdAt: true } }),
     headers(),
   ]);
-  const full = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: b.id }, select: { portalToken: true, reportViews: true, reportPeak: true, reportText: true, reportLinks: true } });
+  const full = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: b.id }, select: { portalToken: true, portalAuto: true, portalBlocked: true, status: true, reportViews: true, reportPeak: true, reportText: true, reportLinks: true } });
   const { level } = await requireArea("jobs");
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host") ?? ""}`;
   const dayOpts = b.days.map((d) => d.date.toISOString().slice(0, 10));
@@ -953,19 +954,27 @@ async function TabSendung({ b }: { b: Job }) {
       <Card title="Kundenportal">
         {full.portalToken ? (
           <div className="space-y-2 text-sm">
-            <p>Der Kunde sieht Status, Termine, Zeiten, Sendeablauf, Angebote, Rechnungen und kann Logos, Grafiken und Werbevideos hochladen.</p>
+            <p>Der Kunde sieht Status, Termine, Sendeablauf, Auftraggebermappe, Rechnungen und die unten freigegebenen Dateien.{portalUploadOpen(full) ? " Eigene Dateien kann er dort hochladen." : " Hochladen kann er erst, wenn ein Angebot freigegeben ist."}</p>
             <a href={`/portal/${full.portalToken}`} target="_blank" className="block break-all font-mono text-xs text-amber-400">{origin}/portal/{full.portalToken}</a>
+            {!portalUploadOpen(full) && <form action={enablePortal}><Hidden id={b.id} /><button className="btn-ghost !py-1.5">Hochladen schon jetzt erlauben</button></form>}
             <form action={disablePortal}><Hidden id={b.id} /><button className="text-xs text-red-400">Link sperren</button></form>
           </div>
         ) : (
-          <form action={enablePortal}><Hidden id={b.id} /><button className="btn-primary !py-1.5">🔗 Kundenportal-Link erzeugen</button></form>
+          <>
+            {full.portalBlocked && <p className="mb-2 text-sm">Das Portal ist gesperrt. Mails und Mappe enthalten keinen Link dorthin.</p>}
+            <form action={enablePortal}><Hidden id={b.id} /><button className="btn-primary !py-1.5">🔗 {full.portalBlocked ? "Portal wieder freigeben (neuer Link)" : "Kundenportal-Link erzeugen"}</button></form>
+          </>
         )}
-        <h3 className="mt-4 text-sm font-semibold">Dateien vom Kunden ({files.length})</h3>
+        <h3 className="mt-4 text-sm font-semibold">Dateien ({files.length})</h3>
+        <p className="text-xs text-neutral-400">Dateien, die ihr hier hochladet, sieht der Kunde erst nach der Freigabe.</p>
         {files.map((f) => (
-          <div key={f.id} className="flex items-center gap-2 border-b border-neutral-800 py-1 text-sm">
-            <a href={`/dateien/${f.id}`} target="_blank" className="flex-1 truncate text-amber-400">{f.mime.startsWith("image/") ? "🖼" : f.mime.startsWith("video/") ? "🎬" : "📄"} {f.name}</a>
+          <div key={f.id} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1 text-sm">
+            <a href={`/dateien/${f.id}`} target="_blank" className="min-w-40 flex-1 truncate text-amber-400">{f.mime.startsWith("image/") ? "🖼" : f.mime.startsWith("video/") ? "🎬" : "📄"} {f.name}</a>
             <a href={`/dateien/${f.id}?dl=1`} className="text-xs text-neutral-400 hover:text-white" title="Herunterladen">⤓</a>
             <span className="text-xs text-neutral-500">{fmtSize(f.size)} · {f.uploadedBy} · {f.createdAt.toLocaleDateString("de-DE")}</span>
+            {f.uploadedBy !== PORTAL_UPLOADER && (
+              <form action={toggleFileVisible}><Hidden id={b.id} /><input type="hidden" name="fileId" value={f.id} /><input type="hidden" name="visible" value={f.visibleToCustomer ? "0" : "1"} /><button className={`text-xs underline ${f.visibleToCustomer ? "text-emerald-400" : "text-neutral-400"}`}>{f.visibleToCustomer ? "✓ im Portal, ausblenden" : "Für Kunden freigeben"}</button></form>
+            )}
             <form action={deleteCustomerFile}><Hidden id={b.id} /><input type="hidden" name="fileId" value={f.id} /><button className="text-xs text-red-400">×</button></form>
           </div>
         ))}

@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { mailRequestReceived } from "@/lib/autoMail";
+import { siteOrigin } from "@/lib/project";
 import { prisma } from "@/lib/db";
 import { bookingSchema, cameraBudget, evaluateRules } from "@/lib/booking";
 import { loadMasterData } from "@/lib/masterdata";
@@ -99,6 +100,7 @@ export async function POST(req: Request) {
     return b;
   });
 
-  after(() => mailRequestReceived(booking.id));
+  const origin = await siteOrigin();
+  after(() => mailRequestReceived(booking.id, origin));
   return NextResponse.json({ id: booking.id, number: booking.number }, { status: 201 });
 }

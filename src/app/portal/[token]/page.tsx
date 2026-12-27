@@ -7,6 +7,12 @@ import { eur, fmtDay, OFFER_STATUS, STATUS_LABEL } from "@/lib/labels";
 import { gross, INVOICE_STATUS, INVOICE_TYPES, paidSum } from "@/lib/pricing";
 import { RUNDOWN_KINDS } from "@/lib/show";
 import { FileUpload } from "@/components/FileUpload";
+import { onColor } from "@/lib/design";
+import type { Folder } from "@/lib/folder";
+import { buildFolder } from "@/lib/folderDb";
+import { offerExpired } from "@/lib/offers";
+import { PORTAL_UPLOADER, portalUploadOpen } from "@/lib/portal";
+import { partId } from "@/components/FolderSheet";
 import { fmtSize } from "@/lib/uploadLimits";
 
 export const dynamic = "force-dynamic";
@@ -23,15 +29,21 @@ export default async function Portal({ params }: { params: Promise<{ token: stri
       include: {
         days: { orderBy: { date: "asc" } },
         rundown: { orderBy: [{ date: "asc" }, { sortOrder: "asc" }] },
-        offers: { where: { publicToken: { not: null }, status: { not: "ENTWURF" } }, orderBy: { number: "asc" }, select: { number: true, title: true, status: true, variant: true, publicToken: true } },
+        offers: { where: { publicToken: { not: null }, status: { not: "ENTWURF" } }, orderBy: { number: "asc" }, select: { id: true, number: true, title: true, status: true, variant: true, publicToken: true, validUntil: true, accepted: true } },
         invoices: { where: { status: { not: "STORNIERT" } }, orderBy: { number: "asc" }, include: { payments: true } },
-        files: { where: { complete: true }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, size: true, uploadedBy: true, createdAt: true } },
+        files: { where: { complete: true, visibleToCustomer: true }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, size: true, uploadedBy: true, createdAt: true } },
       },
     }),
     getSettings(),
     loadDesign(),
   ]);
   if (!b) notFound();
+  // Aktive Angebote mit ihrer Mappe: bestätigte zeigen den bestätigten Stand
+  const folders = (await Promise.all(b.offers.filter((o) => o.status !== "ABGELEHNT").map(async (o) => ({ o, f: o.status === "ANGENOMMEN" && o.accepted ? (o.accepted as unknown as Folder) : await buildFolder(o.id) })))).filter((x) => x.f);
+  const declined = b.offers.filter((o) => o.status === "ABGELEHNT");
+  const own = b.files.filter((f) => f.uploadedBy === PORTAL_UPLOADER);
+  const ours = b.files.filter((f) => f.uploadedBy !== PORTAL_UPLOADER);
+  const fileList = (l: typeof b.files) => <ul className="mt-3 space-y-1 text-sm">{l.map((f) => <li key={f.id} className="flex justify-between gap-2"><a href={`/dateien/${f.id}?t=${token}`} target="_blank" className="truncate py-1 text-amber-400 underline">{f.name}</a><span className="shrink-0 py-1 text-xs text-neutral-500">{fmtSize(f.size)} · {f.createdAt.toLocaleDateString("de-DE")}</span></li>)}</ul>;
   return (
     <div className="text-neutral-100">
       <Blocks blocks={d.pages.portal} d={d} />
@@ -41,6 +53,27 @@ export default async function Portal({ params }: { params: Promise<{ token: stri
           <h1 className="text-2xl font-bold">{b.eventName}</h1>
           <p className="text-sm">Projekt #{b.number} · {b.eventLocation} · Status: <b>{STATUS_LABEL[b.status]}</b></p>
         </header>
+
+        {(b.offers.length > 0 || ours.length > 0) && (
+          <section className={box}>
+            <h2 className="font-semibold">Ihre Dokumente</h2>
+            {folders.map(({ o, f }) => {
+              const open = o.status === "VERSENDET" && !offerExpired(o);
+              return (
+                <div key={o.number} className="mt-3 rounded-lg border border-neutral-700 p-3 text-sm">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <b>{f!.title}{o.variant ? ` (Variante ${o.variant})` : ""}</b>
+                    <span className="text-xs text-neutral-400">Angebot A-{o.number} · {o.status === "ANGENOMMEN" ? "✓ verbindlich bestätigt" : open ? "wartet auf Ihre Bestätigung" : "abgelaufen"}</span>
+                  </div>
+                  <ul className="mt-2 flex flex-wrap gap-x-4">{f!.parts.map((p) => <li key={p.key}><a href={`/angebot/${o.publicToken}#${partId(p.key)}`} className="inline-block py-1 text-amber-400 underline">{p.title}</a></li>)}</ul>
+                  <a href={`/angebot/${o.publicToken}`} className="mt-3 inline-block rounded-lg px-4 py-2 font-bold" style={{ background: d.accent, color: onColor(d.accent) }}>{open ? "Mappe ansehen und bestätigen" : "Mappe ansehen"}</a>
+                </div>
+              );
+            })}
+            {declined.length > 0 && <p className="mt-3 text-xs text-neutral-500">Nicht mehr aktiv: {declined.map((o) => `A-${o.number}`).join(", ")}</p>}
+            {ours.length > 0 && fileList(ours)}
+          </section>
+        )}
 
         <section className={box}>
           <h2 className="font-semibold">Termine</h2>
@@ -56,13 +89,6 @@ export default async function Portal({ params }: { params: Promise<{ token: stri
           </section>
         )}
 
-        {b.offers.length > 0 && (
-          <section className={box}>
-            <h2 className="font-semibold">Angebote</h2>
-            <ul className="mt-2 space-y-1 text-sm">{b.offers.map((o) => <li key={o.number} className="flex justify-between gap-2"><a href={`/angebot/${o.publicToken}`} className="text-amber-400 underline">A-{o.number} {o.title}{o.variant ? ` (Variante ${o.variant})` : ""}</a><span>{OFFER_STATUS[o.status]}</span></li>)}</ul>
-          </section>
-        )}
-
         {b.invoices.length > 0 && (
           <section className={box}>
             <h2 className="font-semibold">Rechnungen</h2>
@@ -74,9 +100,9 @@ export default async function Portal({ params }: { params: Promise<{ token: stri
         )}
 
         <section className={box}>
-          <h2 className="font-semibold">Dateien (Logos, Grafiken, Werbevideos)</h2>
-          <FileUpload token={token} />
-          {b.files.length > 0 && <ul className="mt-3 space-y-1 text-sm">{b.files.map((f) => <li key={f.id} className="flex justify-between gap-2"><a href={`/dateien/${f.id}?t=${token}`} className="truncate text-amber-400 underline">{f.name}</a><span className="shrink-0 text-xs text-neutral-500">{fmtSize(f.size)} · {f.uploadedBy} · {f.createdAt.toLocaleDateString("de-DE")}</span></li>)}</ul>}
+          <h2 className="font-semibold">Ihre Dateien für uns (Logos, Grafiken, Werbevideos)</h2>
+          {portalUploadOpen(b) ? <FileUpload token={token} /> : <p className="mt-2 text-sm">Sobald Ihr Angebot da ist, können Sie hier Dateien hochladen.</p>}
+          {own.length > 0 && fileList(own)}
         </section>
 
         <p className="pb-6 text-center text-xs text-neutral-500">Fragen? {s.firma_kontakt}</p>

@@ -21,10 +21,16 @@ export async function sendMail(m: { to: string; cc?: string | null; replyTo?: st
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Einfache HTML-Fassung einer Textmail, auf Wunsch mit Knopf. */
-export function mailHtml(text: string, button?: { label: string; url: string } | null) {
-  const btn = button ? `<p style="margin:28px 0"><a href="${esc(button.url)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;font-weight:bold;padding:14px 22px;border-radius:8px">${esc(button.label)}</a></p><p style="font-size:12px;color:#666">Falls der Knopf nicht geht: ${esc(button.url)}</p>` : "";
+export type MailButton = { label: string; url: string };
+
+/** Einfache HTML-Fassung einer Textmail, auf Wunsch mit Knöpfen. Der erste ist hervorgehoben. */
+export function mailHtml(text: string, buttons: MailButton[] = []) {
+  const style = (first: boolean) => `display:inline-block;background:${first ? "#111" : "#fff"};color:${first ? "#fff" : "#111"};border:2px solid #111;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px`;
+  const btn = buttons.map((b, i) => `<p style="margin:${i ? 16 : 28}px 0 0"><a href="${esc(b.url)}" style="${style(i === 0)}">${esc(b.label)}</a></p><p style="margin:6px 0 0;font-size:12px;color:#666">Falls der Knopf nicht geht: ${esc(b.url)}</p>`).join("");
   return `<!doctype html><html lang="de"><body style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#111"><div style="max-width:600px">${esc(text).replace(/\n/g, "<br>")}${btn}</div></body></html>`;
 }
+
+/** Textfassung der Knöpfe. */
+export const mailLinks = (buttons: MailButton[]) => buttons.map((b) => `${b.label}: ${b.url}`).join("\n");
 
 export const isEmailList = (s: string) => s.split(/[,;]\s*/).filter(Boolean).every((x) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x.trim()));

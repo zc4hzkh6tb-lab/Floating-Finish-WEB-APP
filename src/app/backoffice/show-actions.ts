@@ -1,12 +1,12 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { gate } from "@/lib/gate";
 import { requireBackoffice } from "@/lib/auth";
 import { RUNDOWN_KINDS } from "@/lib/show";
+import { ensurePortal } from "@/lib/portal";
 import { removeCustomerFile } from "@/lib/uploads";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -77,18 +77,25 @@ export async function saveReport(f: FormData) {
 export async function enablePortal(f: FormData) {
   await gate("jobs", "show.enablePortal", "Kundenportal freigeben", f);
   const id = str(f, "id");
-  const b = await prisma.bookingRequest.findUniqueOrThrow({ where: { id } });
-  if (!b.portalToken) {
-    await prisma.bookingRequest.update({ where: { id }, data: { portalToken: randomBytes(18).toString("base64url") } });
-    await log(id, "Kundenportal freigegeben");
-  }
+  await prisma.bookingRequest.update({ where: { id }, data: { portalBlocked: false } });
+  await ensurePortal(id);
+  await log(id, "Kundenportal freigegeben");
   page(id);
 }
 export async function disablePortal(f: FormData) {
   await gate("jobs", "show.disablePortal", "Kundenportal sperren", f);
   const id = str(f, "id");
-  await prisma.bookingRequest.update({ where: { id }, data: { portalToken: null } });
+  await prisma.bookingRequest.update({ where: { id }, data: { portalToken: null, portalBlocked: true } });
   await log(id, "Kundenportal gesperrt");
+  page(id);
+}
+/** Datei im Kundenportal zeigen oder wieder ausblenden. */
+export async function toggleFileVisible(f: FormData) {
+  await gate("jobs", "show.toggleFileVisible", "Datei im Kundenportal zeigen/ausblenden", f);
+  const id = str(f, "id");
+  const visible = str(f, "visible") === "1";
+  const file = await prisma.customerFile.update({ where: { id: str(f, "fileId"), bookingId: id }, data: { visibleToCustomer: visible }, select: { name: true } });
+  await log(id, `Datei „${file.name}“ im Kundenportal ${visible ? "freigegeben" : "ausgeblendet"}`);
   page(id);
 }
 export async function deleteCustomerFile(f: FormData) {

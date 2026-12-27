@@ -96,7 +96,7 @@ function Part({ k, f }: { k: PartKey; f: Folder }) {
  * Auftraggebermappe: erste Seite mit Kurztext und Inhalt, dann die Beistellungen mit der Bestätigung, danach die Unterlagen.
  * only zeigt einen einzelnen Teil. confirm steht nur auf dem Bildschirm, im PDF steht dort ein Knopf mit Link.
  */
-export function FolderSheet({ f, look, link, confirm, controls, only }: { f: Folder; look: FolderLook; link?: string | null; confirm?: ReactNode; controls?: ReactNode; only?: PartKey }) {
+export function FolderSheet({ f, look, link, portal, confirm, controls, only }: { f: Folder; look: FolderLook; link?: string | null; portal?: string | null; confirm?: ReactNode; controls?: ReactNode; only?: PartKey }) {
   const parts = only ? f.parts.filter((p) => p.key === only) : f.parts;
   const gross = f.offer.items.reduce((n, i) => n + lineSum(i), 0) * (1 + f.offer.vatRate / 100);
   const first = f.parts[0]?.key === "beistellung" ? "beistellung" : null;
@@ -139,6 +139,12 @@ export function FolderSheet({ f, look, link, confirm, controls, only }: { f: Fol
           <ol className="mt-2">
             {f.parts.map((p, i) => <li key={p.key} className="border-b border-neutral-300"><a href={`#${partId(p.key)}`} className="flex gap-3 py-2"><span className="w-5 font-bold">{i + 1}</span>{p.title}</a></li>)}
           </ol>
+          {portal && (
+            <p className="mt-5 text-sm" data-keep>
+              Diese Mappe, alle Termine und weitere Dokumente liegen in Ihrem <a href={portal} className="font-bold underline">Kundenportal</a>. Dort können Sie auch Logos und Dateien für uns hochladen.
+              <span data-pdf-only className="mt-1 break-all text-[10px] text-neutral-600">{portal}</span>
+            </p>
+          )}
           {!first && confirmBox}
         </section>
       )}

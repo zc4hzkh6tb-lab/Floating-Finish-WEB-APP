@@ -25,6 +25,6 @@ export async function POST(req: Request) {
   if (!(await hasSpace(p.data.size + pending.reduce((n, f) => n + f.size - f.received, 0)))) return fail("Gerade ist nicht genug Speicherplatz frei. Bitte sprechen Sie uns an.", 507);
   const rel = `${who.bookingId}/${randomBytes(12).toString("hex")}`;
   await createFile(rel);
-  const f = await prisma.customerFile.create({ data: { bookingId: who.bookingId, name: p.data.name.slice(0, 200), mime: p.data.mime || "application/octet-stream", size: p.data.size, path: rel, complete: false, uploadedBy: who.name } });
+  const f = await prisma.customerFile.create({ data: { bookingId: who.bookingId, name: p.data.name.slice(0, 200), mime: p.data.mime || "application/octet-stream", size: p.data.size, path: rel, complete: false, uploadedBy: who.name, visibleToCustomer: who.portal } });
   return NextResponse.json({ id: f.id });
 }

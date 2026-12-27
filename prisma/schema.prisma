@@ -264,6 +264,8 @@ model BookingRequest {
   tasks      Task[]
   mails      MailLog[]
   portalToken  String?   @unique // Kundenportal-Link
+  portalBlocked Boolean  @default(false) // vom Büro gesperrt: Link nicht automatisch neu anlegen
+  portalAuto   Boolean   @default(false) // Link entstand allein durch die Anfrage, noch kein Hochladen
   // Bericht nach der Veranstaltung
   reportViews  Int?
   reportPeak   Int?
@@ -1300,6 +1302,7 @@ model CustomerFile {
   received   Int            @default(0) // bisher hochgeladene Bytes
   complete   Boolean        @default(true)
   uploadedBy String
+  visibleToCustomer Boolean @default(true) // Dateien vom Büro erst nach Freigabe im Portal
   createdAt  DateTime       @default(now())
 }
 
