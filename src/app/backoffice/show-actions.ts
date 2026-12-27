@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { autoSlot } from "@/lib/gear";
 import { prisma } from "@/lib/db";
 import { gate } from "@/lib/gate";
 import { requireBackoffice } from "@/lib/auth";
@@ -133,8 +134,9 @@ export async function copyJobNextYear(f: FormData) {
   for (const a of b.addons) await prisma.bookingAddon.create({ data: { bookingId: copy.id, addonId: a.addonId, days: { create: a.days.map((x) => ({ dayId: dayMap.get(x.dayId)! })).filter((x) => x.dayId) } } });
   // Positionen mit Baum
   const posMap = new Map<string, string>();
-  // Mitgebrachtes Material kommt erst mit der neuen Zusage wieder hinein
-  const kept = b.positions.filter((p) => !p.staffRequestId);
+  // Mitgebrachtes Material und dafür automatisch angelegte Platzhalter kommen erst mit der neuen Zusage wieder hinein
+  const gearParents = new Set(b.positions.filter((p) => p.staffRequestId).map((p) => p.parentId));
+  const kept = b.positions.filter((p) => !p.staffRequestId && !(gearParents.has(p.id) && autoSlot(p)));
   for (const p of kept) {
     const { id: oldId, bookingId: _b, parentId, rentStatus: _r, supplierId: _s, ...rest } = p;
     void _b; void _r; void _s;
