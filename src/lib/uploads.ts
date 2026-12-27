@@ -4,6 +4,7 @@ import path from "node:path";
 import { prisma } from "./db";
 import { currentUser } from "./auth";
 import { permsOf } from "./gate";
+import { PORTAL_UPLOADER, portalUploadOpen } from "./portal";
 import { sendPush } from "./push";
 
 const DIR = process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads");
@@ -14,8 +15,8 @@ export const uploadPath = (rel: string) => path.join(DIR, rel);
 /** Wer lädt hoch? Kunde über den Portal-Link oder angemeldete Person mit Bearbeitungsrecht für Jobs. */
 export async function uploader(bookingId: string | null, token: string | null): Promise<{ bookingId: string; name: string; portal: boolean } | null> {
   if (token) {
-    const b = await prisma.bookingRequest.findUnique({ where: { portalToken: token }, select: { id: true } });
-    return b && (!bookingId || bookingId === b.id) ? { bookingId: b.id, name: "Kunde (Portal)", portal: true } : null;
+    const b = await prisma.bookingRequest.findUnique({ where: { portalToken: token }, select: { id: true, portalAuto: true, status: true } });
+    return b && portalUploadOpen(b) && (!bookingId || bookingId === b.id) ? { bookingId: b.id, name: PORTAL_UPLOADER, portal: true } : null;
   }
   if (!bookingId) return null;
   const u = await currentUser();
@@ -57,7 +58,7 @@ export async function cleanupUploads() {
 }
 
 export async function notifyOffice(bookingId: string, name: string) {
-  await prisma.bookingEvent.create({ data: { bookingId, text: `Kunde hat eine Datei im Portal hochgeladen: ${name}`, actor: "Kunde (Portal)" } });
+  await prisma.bookingEvent.create({ data: { bookingId, text: `Kunde hat eine Datei im Portal hochgeladen: ${name}`, actor: PORTAL_UPLOADER } });
   const [b, office] = await Promise.all([
     prisma.bookingRequest.findUniqueOrThrow({ where: { id: bookingId }, select: { number: true, eventName: true } }),
     prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, select: { id: true } }),

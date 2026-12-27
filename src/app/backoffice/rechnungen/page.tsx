@@ -32,7 +32,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       </div>
       <div className="flex gap-2">{tab("offen", "Offen")}{tab("ueberfaellig", "Überfällig")}{tab("alle", "Alle")}</div>
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
-        <table className="w-full text-left text-sm">
+        <table className="ff-cards w-full text-left text-sm">
           <thead className="bg-neutral-900 text-xs text-neutral-400">
             <tr><th className="p-3">Nr.</th><th className="p-3">Art</th><th className="p-3">Job</th><th className="p-3">Datum</th><th className="p-3">fällig</th><th className="p-3 text-right">brutto</th><th className="p-3 text-right">offen</th><th className="p-3">Status</th></tr>
           </thead>
@@ -42,9 +42,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
               const late = i.status === "OFFEN" && i.dueDate < now;
               return (
                 <tr key={i.id} className="border-t border-neutral-800 hover:bg-neutral-900">
-                  <td className="p-3"><Link href={`/backoffice/rechnungen/${i.id}`} className="font-mono text-amber-400">R-{i.number}</Link></td>
+                  <td className="ff-first ff-bare p-3"><Link href={`/backoffice/rechnungen/${i.id}`} className="font-mono text-amber-400">R-{i.number}</Link></td>
                   <td className="p-3">{INVOICE_TYPES[i.type]}{i.percent ? ` ${i.percent} %` : ""}</td>
-                  <td className="p-3"><Link href={`/backoffice/anfragen/${i.booking.id}?tab=kalkulation`} className="hover:text-amber-400">#{i.booking.number} {i.booking.eventName}</Link><div className="text-xs text-neutral-500">{i.booking.organizer}</div></td>
+                  <td className="ff-main p-3"><Link href={`/backoffice/anfragen/${i.booking.id}?tab=kalkulation`} className="hover:text-amber-400">#{i.booking.number} {i.booking.eventName}</Link><div className="text-xs text-neutral-500">{i.booking.organizer}</div></td>
                   <td className="p-3">{i.date.toLocaleDateString("de-DE")}</td>
                   <td className={`p-3 ${late ? "font-semibold text-red-400" : ""}`}>{i.dueDate.toLocaleDateString("de-DE")}</td>
                   <td className="p-3 text-right">{eur(gross(i))}</td>

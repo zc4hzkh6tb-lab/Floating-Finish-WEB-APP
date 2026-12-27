@@ -5,6 +5,7 @@ import { AREAS, LEVELS, LEVEL_LABEL, LEVEL_SHORT, ROLE_KIND, effectivePerms, typ
 import { RowLink } from "../RowLink";
 import { RoleFields } from "./RoleFields";
 import { Card, L, NewTitle, Page, SaveButton } from "../ui";
+import { TabBar } from "../TabBar";
 import { createAccess, deleteAccessRole, saveAccessRole } from "./actions";
 import { approveChange, rejectChange } from "../approval-actions";
 
@@ -31,14 +32,14 @@ export default async function NutzerPage({ searchParams }: { searchParams: Promi
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "liste";
   const pending = await prisma.changeRequest.count({ where: { status: "OFFEN" } });
   return (
-    <Page title="Nutzer & Zugänge" intro="Nur für Systemadmins. Jeder Zugang gehört zu einer Person aus dem Personal. Was jemand im Backoffice sehen und ändern darf, legt die Rechte-Rolle fest.">
-      <nav className="-mt-2 flex gap-1 overflow-x-auto border-b border-neutral-800">
+    <Page title="Zugänge & Rechte" intro="Nur für Systemadmins. Jeder Zugang gehört zu einer Person aus dem Personal. Was jemand im Backoffice sehen und ändern darf, legt die Rechte-Rolle fest.">
+      <TabBar label="Zugänge & Rechte" active={tab}>
         {TABS.map(([k, l]) => (
-          <Link key={k} href={`/backoffice/nutzer?tab=${k}`} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${tab === k ? "border-amber-500 font-semibold text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>
+          <Link key={k} href={k === "liste" ? "/backoffice/nutzer" : `/backoffice/nutzer?tab=${k}`} aria-current={tab === k ? "page" : undefined} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${tab === k ? "border-amber-500 font-semibold text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>
             {l}{k === "genehmigungen" && pending > 0 && <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-black">{pending}</span>}
           </Link>
         ))}
-      </nav>
+      </TabBar>
       {sp.fehler && <p className="rounded-lg border border-red-700 bg-red-950/50 px-3 py-2 text-sm text-red-200">{sp.fehler}</p>}
       {tab === "liste" && <Liste />}
       {tab === "neu" && <Neu />}
@@ -54,14 +55,14 @@ async function Liste() {
   return (
     <>
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
-        <table className="w-full text-sm">
+        <table className="ff-cards w-full text-sm">
           <thead className="bg-neutral-900 text-left text-xs text-neutral-400">
             <tr><th className="p-2">Person</th><th className="p-2">Login</th><th className="p-2">Zugangsart</th><th className="p-2">Rechte-Rolle</th><th className="p-2">Status</th></tr>
           </thead>
           <tbody>
             {users.map((u) => (
               <RowLink key={u.id} href={`/backoffice/nutzer/${u.id}`} className="border-t border-neutral-800">
-                <td className="p-2 font-medium">{u.name}<div className="text-xs font-normal text-neutral-500">{u.email ?? ""}</div></td>
+                <td className="ff-main p-2 font-medium">{u.name}<div className="text-xs font-normal text-neutral-500">{u.email ?? ""}</div></td>
                 <td className="p-2 font-mono text-xs">{u.username}</td>
                 <td className="p-2">{ROLE_KIND[u.role]}</td>
                 <td className="p-2">{u.role === "PLANUNG" ? (u.accessRole?.name ?? <span className="text-neutral-400">alle Bereiche</span>) : <span className="text-neutral-600">–</span>}</td>

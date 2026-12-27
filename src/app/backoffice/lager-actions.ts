@@ -166,20 +166,28 @@ export async function saveUnit(f: FormData) {
   const articleId = str(f, "articleId");
   const hours = parseFloat(str(f, "hours").replace(",", "."));
   const data = { inventoryNo: opt(f, "inventoryNo"), serial: opt(f, "serial"), status: (str(f, "status") || "OK") as UnitStatus, purchaseDate: date(f, "purchaseDate"), note: opt(f, "note"), code: opt(f, "code"), ...(Number.isFinite(hours) ? { hours } : {}) };
-  const siteId = f.has("siteId") ? opt(f, "siteId") : undefined;
-  const old = id ? await prisma.inventoryUnit.findUniqueOrThrow({ where: { id }, select: { siteId: true } }) : null;
-  if (id) await prisma.inventoryUnit.update({ where: { id }, data: { ...data, siteId } });
-  else await prisma.inventoryUnit.create({ data: { ...data, articleId, siteId } });
+  // Wo das Gerät liegt: Lagerort oder „u:“ und die Person
+  const place = f.has("place") ? str(f, "place") : undefined;
+  const at = place === undefined ? {} : place.startsWith("u:") ? { siteId: null, holderId: place.slice(2) } : { siteId: place || null, holderId: null };
+  const old = id ? await prisma.inventoryUnit.findUniqueOrThrow({ where: { id }, select: { siteId: true, holderId: true } }) : null;
+  if (id) await prisma.inventoryUnit.update({ where: { id }, data: { ...data, ...at } });
+  else await prisma.inventoryUnit.create({ data: { ...data, ...at, articleId } });
   // Gerät umgezogen: ein Stück wandert auch in der Verteilung mit
-  if (siteId !== undefined && siteId !== (old?.siteId ?? null)) {
-    const { stock, spread } = await stockLevels();
-    const at = new Map(spread.get(articleId));
-    const move = async (site: string, n: number) => {
-      at.set(site, (at.get(site) ?? 0) + n);
-      await prisma.articleStock.upsert({ where: { articleId_siteId: { articleId, siteId: site } }, update: { quantity: at.get(site)! }, create: { articleId, siteId: site, quantity: at.get(site)! } });
+  const before = old?.holderId ? `u:${old.holderId}` : (old?.siteId ?? "");
+  if (place !== undefined && place !== before) {
+    const { stock, spread, held } = await stockLevels();
+    const count = (p: string) => (p.startsWith("u:") ? held.get(articleId)?.get(p.slice(2)) : spread.get(articleId)?.get(p)) ?? 0;
+    const move = async (p: string, n: number) => {
+      const quantity = count(p) + n;
+      const userId = p.slice(2);
+      if (!p.startsWith("u:")) await prisma.articleStock.upsert({ where: { articleId_siteId: { articleId, siteId: p } }, update: { quantity }, create: { articleId, siteId: p, quantity } });
+      else if (quantity > 0) await prisma.personStock.upsert({ where: { articleId_userId: { articleId, userId } }, update: { quantity }, create: { articleId, userId, quantity } });
+      else await prisma.personStock.deleteMany({ where: { articleId, userId } });
     };
-    if (old?.siteId && (at.get(old.siteId) ?? 0) > 0) await move(old.siteId, -1);
-    if (siteId && [...at.values()].reduce((a, b) => a + b, 0) < (stock.get(articleId)?.toSpread ?? 0)) await move(siteId, 1);
+    const taken = before && count(before) > 0 ? 1 : 0;
+    const spare = (stock.get(articleId)?.toSpread ?? 0) - [...(spread.get(articleId)?.values() ?? [])].reduce((a, b) => a + b, 0);
+    if (taken) await move(before, -1);
+    if (place && spare + taken > 0) await move(place, 1);
   }
   revalidatePath(`/backoffice/inventar/${articleId}`);
 }

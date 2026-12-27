@@ -19,7 +19,7 @@ export default async function SetPage({ params }: { params: Promise<{ ref: strin
   if (!set) notFound();
   const canSave = level === "EDIT" || level === "REQUEST";
   return (
-    <Page title={set.name} intro={<Back href="/backoffice/kalkulation/sets" label="Sets & Anlagen" />} actions={perms.material !== "NONE" && <Link href={rig ? `/backoffice/anlagen/${id}` : `/backoffice/inventar/${id}#set`} className="btn-ghost">Teile bearbeiten</Link>}>
+    <Page title={set.name} back={<Back href="/backoffice/kalkulation/sets" label="Sets & Anlagen" />} actions={perms.material !== "NONE" && <Link href={rig ? `/backoffice/anlagen/${id}` : `/backoffice/inventar/${id}#set`} className="btn-ghost">Teile bearbeiten</Link>}>
       <SetCalculator
         setRef={ref}
         parts={rig ? rig.parts : catalog.partsOf(article!.bundleItems)}

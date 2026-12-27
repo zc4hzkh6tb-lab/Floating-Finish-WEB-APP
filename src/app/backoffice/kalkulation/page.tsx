@@ -5,6 +5,7 @@ import { numText } from "@/lib/costing";
 import { loadCatalog } from "@/lib/costingDb";
 import { requireArea } from "@/lib/gate";
 import { ARTICLE_KIND, eur } from "@/lib/labels";
+import { Filters } from "../Filters";
 import { L, Page } from "../ui";
 import { applySuggestions } from "./actions";
 
@@ -33,16 +34,14 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
   return (
     <Page title="Einzelgeräte" intro="Welcher Mietpreis je Tag nötig ist, damit Anschaffung, Pflege, Wartung, Reparatur und Gewinn gedeckt sind. Ein Klick auf den Artikel öffnet den Rechner, dort lässt sich jeder Wert von Hand ändern.">
       {missing > 0 && <p className="text-sm text-amber-300">Bei {missing} von {all.length} Artikeln fehlt der Neupreis. Ohne ihn gibt es keinen Vorschlag. <Link href="?zeige=neupreis" className="underline">Diese anzeigen</Link></p>}
-      <form className="flex flex-wrap items-end gap-3">
-        <L label="Suche (Name, Nr.)" className="min-w-48 flex-1"><input name="q" defaultValue={sp.q} className="input" /></L>
+      <Filters active={[sp.cat, sp.kind, sp.zeige].filter(Boolean).length} search={<L label="Suche (Name, Nr.)" className="min-w-0 flex-1 lg:min-w-48"><input name="q" type="search" defaultValue={sp.q} className="input" /></L>}>
         <L label="Kategorie"><select name="cat" defaultValue={sp.cat ?? ""} className="input"><option value="">alle</option>{tree.flat.map((c) => <option key={c.id} value={c.id}>{c.path}</option>)}</select></L>
         <L label="Art"><select name="kind" defaultValue={sp.kind ?? ""} className="input"><option value="">alle</option>{Object.entries(ARTICLE_KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></L>
         <L label="Zeigen"><select name="zeige" defaultValue={sp.zeige ?? ""} className="input"><option value="">alle</option><option value="neupreis">ohne Neupreis</option><option value="mietpreis">ohne Mietpreis</option><option value="guenstig">Mietpreis unter Vorschlag</option></select></L>
-        <button className="btn-ghost">Filtern</button>
-      </form>
+      </Filters>
       <form action={applySuggestions} className="space-y-3">
         <div className="overflow-x-auto rounded-xl border border-neutral-800">
-          <table className="w-full text-sm">
+          <table className="ff-cards w-full text-sm">
             <thead className="bg-neutral-900 text-left text-xs text-neutral-400">
               <tr>{canApply && <th className="w-8 p-2" />}<th className="p-2">Nr.</th><th className="p-2">Artikel</th><th className="p-2">Art</th><th className="p-2 text-right">Neupreis</th><th className="p-2 text-right">Kosten / Miettag</th><th className="p-2 text-right">Vorschlag / Tag</th><th className="p-2 text-right">Mietpreis jetzt</th></tr>
             </thead>
@@ -53,7 +52,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
                   <tr key={a.id} className="border-t border-neutral-800">
                     {canApply && <td className="p-2">{a.suggested != null && a.suggested !== a.rentalPrice && <input type="checkbox" name="pick" value={`${a.id}|${numText(a.suggested)}`} aria-label={`Vorschlag für ${a.name} übernehmen`} className="size-4 accent-amber-500" />}</td>}
                     <td className="p-2 font-mono text-xs text-neutral-400">{a.number ?? "–"}</td>
-                    <td className="p-2"><Link href={`/backoffice/kalkulation/geraete/${a.id}`} className="font-medium text-amber-400 hover:underline">{a.name}</Link></td>
+                    <td className="ff-main p-2"><Link href={`/backoffice/kalkulation/geraete/${a.id}`} className="font-medium text-amber-400 hover:underline">{a.name}</Link></td>
                     <td className="p-2">{ARTICLE_KIND[a.kind]}</td>
                     <td className="p-2 text-right">{(a.costing?.newPrice ?? a.purchasePrice) != null ? eur((a.costing?.newPrice ?? a.purchasePrice)!) : <span className="text-amber-300">fehlt</span>}</td>
                     <td className="p-2 text-right">{a.cost != null ? eur(a.cost) : "–"}</td>

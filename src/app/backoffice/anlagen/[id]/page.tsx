@@ -17,7 +17,7 @@ export default async function RigPage({ params }: { params: Promise<{ id: string
   ]);
   if (!rig) notFound();
   return (
-    <Page title={rig.name} intro={<Back href="/backoffice/anlagen" label="Anlagen" />} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/sets/r-${rig.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
+    <Page title={rig.name} back={<Back href="/backoffice/anlagen" label="Anlagen" />} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/sets/r-${rig.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
       <Card>
         <form action={saveRig} className="grid gap-3 sm:grid-cols-4">
           <input type="hidden" name="id" value={rig.id} />

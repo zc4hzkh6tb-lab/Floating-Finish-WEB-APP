@@ -33,7 +33,7 @@ export default async function SetsPage() {
             <h2 className="text-lg font-semibold">{s.title} ({list.length})</h2>
             <p className="text-sm text-neutral-400">{s.help}</p>
             <div className="overflow-x-auto rounded-xl border border-neutral-800">
-              <table className="w-full text-sm">
+              <table className="ff-cards w-full text-sm">
                 <thead className="bg-neutral-900 text-left text-xs text-neutral-400">
                   <tr><th className="p-2">Nr.</th><th className="p-2">Name</th><th className="p-2">Inhalt</th><th className="p-2 text-right">{s.stock}</th><th className="p-2 text-right">Mietpreis / Tag</th></tr>
                 </thead>
@@ -41,7 +41,7 @@ export default async function SetsPage() {
                   {list.map((a) => (
                     <RowLink key={a.id} href={`/backoffice/inventar/${a.id}#set`} className={`border-t border-neutral-800 ${a.active ? "" : "opacity-50"}`}>
                       <td className="p-2 font-mono text-xs text-neutral-400">{a.number ?? "–"}</td>
-                      <td className="p-2"><span className="font-medium text-amber-400">{a.name}</span>{a.internalName && <div className="text-xs text-neutral-500">{a.internalName}</div>}</td>
+                      <td className="ff-main p-2"><span className="font-medium text-amber-400">{a.name}</span>{a.internalName && <div className="text-xs text-neutral-500">{a.internalName}</div>}</td>
                       <td className="p-2 text-neutral-300">{a.bundleItems.map((i) => `${n(i.quantity)}× ${i.article.name}`).join(", ") || <span className="text-amber-300">noch keine Teile</span>}</td>
                       <td className="whitespace-nowrap p-2 text-right">{n(stock.get(a.id)?.have ?? 0)}{s.kind === "fixed" ? ` von ${n(a.quantity)}` : "×"}</td>
                       <td className="whitespace-nowrap p-2 text-right">{a.rentalPrice != null ? a.rentalPrice.toLocaleString("de-DE", { style: "currency", currency: "EUR" }) : "–"}</td>

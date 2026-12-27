@@ -47,6 +47,7 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
   const shared = b.checklists.filter((c) => !c.userId);
   const notes = await prisma.note.findMany({ where: { bookingId: b.id, OR: [{ userId: user.id }, { shared: true }] }, include: { user: { select: { name: true } } }, orderBy: { createdAt: "desc" } });
   const answers = (Array.isArray(b.customAnswers) ? b.customAnswers : []) as { label: string; answer: string }[];
+  const gear = await prisma.jobPosition.findMany({ where: { bookingId: b.id, staffRequest: { userId: user.id, status: "ZUGESAGT" } }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, quantity: true, bundleChild: true } });
   const crew = b.staff.filter((s) => s.status === "ZUGESAGT");
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.eventLocation)}`;
 
@@ -80,6 +81,13 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
           </div>
         )}
       </Box>
+
+      {gear.length > 0 && (
+        <>
+          <H>Das bringst du mit</H>
+          <Box>{gear.map((g) => <div key={g.id} className={`py-0.5 text-sm ${g.bundleChild ? "pl-6 text-neutral-400" : ""}`}><span className="tabular-nums text-neutral-400">{g.quantity.toLocaleString("de-DE")}×</span> {g.name}</div>)}</Box>
+        </>
+      )}
 
       <H>Setup</H>
       <Box>

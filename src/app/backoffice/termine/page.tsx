@@ -47,14 +47,14 @@ export default async function TerminePage({ searchParams }: { searchParams: Prom
         <Link href={q({ nur: "ohne" })} className={chip(sp.nur === "ohne")}>ohne Auftrag {all.length - withOrder - withReq}</Link>
       </div>
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
-        <table className="w-full text-left text-sm">
+        <table className="ff-cards w-full text-left text-sm">
           <thead className="bg-neutral-900 text-xs text-neutral-400"><tr><th className="p-3">Datum</th><th className="p-3">Serie</th><th className="p-3">Veranstaltung</th><th className="p-3">Ort</th><th className="p-3">Auftrag</th><th className="p-3" /></tr></thead>
           <tbody>
             {rows.map((e) => (
               <tr key={e.id} className="border-t border-neutral-800 align-top">
                 <td className="whitespace-nowrap p-3">{day(e.date)}{e.endDate && ` – ${day(e.endDate)}`}</td>
                 <td className="p-3"><span className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white" style={{ background: e.series.color }}>{e.series.code}</span></td>
-                <td className="p-3">{e.name}{e.notes && <div className="text-xs text-neutral-500">{e.notes}</div>}</td>
+                <td className="ff-main p-3">{e.name}{e.notes && <div className="text-xs text-neutral-500">{e.notes}</div>}</td>
                 <td className="p-3">{e.place}</td>
                 <td className="p-3">
                   {e.job ? (

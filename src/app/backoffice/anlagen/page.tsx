@@ -2,7 +2,7 @@ import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { saveRig } from "../lager-actions";
-import { Card, L, NewTitle, Page, SaveButton } from "../ui";
+import { Fold, L, Page, SaveButton } from "../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Anlagen" };
@@ -24,13 +24,12 @@ export default async function AnlagenPage() {
           </Link>
         ))}
       </div>
-      <Card>
-        <NewTitle>Neue Anlage</NewTitle>
+      <Fold isNew title="Neue Anlage">
         <form action={saveRig} className="flex flex-wrap items-end gap-3">
           <L label="Name" className="min-w-64 flex-1"><input name="name" className="input" required /></L>
           <SaveButton label="Anlegen" />
         </form>
-      </Card>
+      </Fold>
       <h2 className="pt-6 text-lg font-semibold">Material je Add-on</h2>
       <p className="text-sm text-neutral-400">Was zusätzlich mitkommt, wenn ein Add-on gebucht ist. Daraus entsteht die Materialliste eines Jobs.</p>
       <div className="grid gap-2 sm:grid-cols-3">

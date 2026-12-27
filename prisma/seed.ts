@@ -481,6 +481,13 @@ async function seedV3() {
       { name: "Anhänger Regie (Beispiel)", plate: "XX-FF 201", payloadKg: 1300, volumeM3: 9, sortOrder: 2 },
     ] });
   });
+  await once("seed_v16_eigenes_material", async () => {
+    // Positionen, bei denen die Person ihr Material mitbringt, je mit Platzhalter für Anlagen, Add-ons und Jobs
+    for (const name of ["Startkamera", "Zielkamera", "Drohnenpilot", "Sprecher"]) {
+      const p = await prisma.position.upsert({ where: { name }, create: { name, sortOrder: 3, bringsGear: true }, update: { bringsGear: true } });
+      if (p.active) await prisma.article.upsert({ where: { crewPositionId: p.id }, create: { name: `${name} mit Material`, placeholder: true, quantity: 0, unit: "Pers.", customerVisible: true, crewPositionId: p.id }, update: {} });
+    }
+  });
   await once("seed_v15_kalendergruppen", async () => {
     if (await prisma.calendarGroup.count()) return;
     await prisma.calendarGroup.createMany({ data: [
@@ -490,6 +497,22 @@ async function seedV3() {
       { name: "Fremde Veranstaltungen Niederlande", color: "#f97316", external: true, sortOrder: 4 },
       { name: "Fremde Veranstaltungen Europa", color: "#14b8a6", external: true, sortOrder: 5 },
     ] });
+  });
+  await once("seed_v16_beistellungen", async () => {
+    // Startwerte ohne Leistungsangaben: die trägt das Büro ein
+    if (!(await prisma.needTemplate.count()))
+      await prisma.needTemplate.createMany({ data: [
+        { area: "STROM", name: "Stromanschluss für Regie und Technik", place: "am Regieplatz", sortOrder: 1 },
+        { area: "INTERNET", name: "Internetanschluss mit Netzwerkkabel", place: "am Regieplatz", sortOrder: 2 },
+        { area: "PLATZ", name: "Ebener Stellplatz für die Regie mit Sicht auf die Bahn", place: "nach Aufbauplan", sortOrder: 3 },
+        { area: "ZUFAHRT", name: "Freie Zufahrt zum Gelände für Auf- und Abbau", sortOrder: 4 },
+        { area: "PERSONAL", name: "Ansprechpartner vor Ort ab Aufbaubeginn", sortOrder: 5 },
+        { area: "WASSER", name: "Wasseranschluss zum Füllen des Ballasts", place: "an der LED-Wand", ledOnly: true, sortOrder: 6 },
+      ] });
+    if (!(await prisma.planSymbol.findFirst({ where: { shape: "WATER" } }))) {
+      const max = (await prisma.planSymbol.aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? 0;
+      await prisma.planSymbol.create({ data: { name: "Wasseranschluss", shape: "WATER", prefix: "W", color: "#0284c7", kind: "POINT", sortOrder: max + 1 } });
+    }
   });
 }
 

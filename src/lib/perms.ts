@@ -8,7 +8,7 @@ export const AREAS = [
   ["material", "Inventar & Anlagen", "Artikel, Geräte, Anlagen, Artikelkategorien"],
   ["kontakte", "Veranstalter, Locations, Lieferanten", "Kundendaten, Veranstaltungsorte, Zumiet-Partner"],
   ["personal", "Personal & Teams", "Personalakte, Kamerateams, Positionen, Qualifikationen"],
-  ["buchungstool", "Buchungstool", "Pakete, Add-ons, Regeln, Serien, Klassen, LED, eigene Fragen"],
+  ["buchungstool", "Buchungstool", "Gestaltung der Kundenseiten, Pakete, Add-ons, Regeln, Serien, Klassen, LED, eigene Fragen"],
   ["auswertungen", "Auswertungen", "Zahlen und Statistiken"],
   ["einstellungen", "Einstellungen", "Firmendaten und Texte"],
 ] as const;
@@ -54,6 +54,7 @@ const DATEN: Record<string, Area> = {
   "plan-symbole": "plaene",
   checklisten: "plaene",
   kalendergruppen: "jobs",
+  beistellungen: "plaene",
 };
 export const entityArea = (key: string): Area => DATEN[key] ?? "einstellungen";
 
@@ -83,6 +84,7 @@ export function areaForPath(path: string): Area | "system" | null {
     teams: "personal",
     stammdaten: "buchungstool",
     fragen: "buchungstool",
+    gestaltung: "buchungstool",
     auswertungen: "auswertungen",
     einstellungen: "einstellungen",
     nutzer: "system",

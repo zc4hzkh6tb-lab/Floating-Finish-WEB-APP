@@ -4,6 +4,8 @@ import type { PackageInfo, RuleInfo } from "./booking";
 import type { BookingTexts } from "./bookingTexts";
 import { loadBookingTexts } from "./bookingTextsDb";
 import { packageAddons } from "./addonFit";
+import { publicFunding, type FundingConfig } from "./funding";
+import { loadFunding } from "./fundingDb";
 
 export type AddonInfo = { code: string; name: string; description: string | null; priceHint: string | null; isLedWall: boolean };
 export type QuestionInfo = { id: string; label: string; help: string | null; type: "TEXT" | "NUMBER" | "YESNO" | "SELECT"; options: string[]; required: boolean };
@@ -17,10 +19,11 @@ export type MasterData = {
   rules: RuleInfo[];
   ledPlayouts: { code: string; name: string; description: string | null; addonCode: string | null }[];
   texts: BookingTexts;
+  funding: FundingConfig;
 };
 
 export async function loadMasterData(): Promise<MasterData> {
-  const [series, packages, categories, classes, ledSizes, questions, rules, playouts, texts] = await Promise.all([
+  const [series, packages, categories, classes, ledSizes, questions, rules, playouts, texts, funding] = await Promise.all([
     prisma.series.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.package.findMany({
       where: { active: true },
@@ -41,6 +44,7 @@ export async function loadMasterData(): Promise<MasterData> {
     prisma.bookingRule.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, include: { package: true } }),
     prisma.ledPlayoutOption.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" }, include: { addon: true } }),
     loadBookingTexts(),
+    loadFunding(),
   ]);
   return {
     series: series.map((s) => ({ code: s.code, name: s.name, color: s.color })),
@@ -69,5 +73,6 @@ export async function loadMasterData(): Promise<MasterData> {
     rules: rules.map((r) => ({ type: r.type, seriesCodes: r.seriesCodes, matchAll: r.matchAll, packageCode: r.package?.code ?? null, message: r.message })),
     ledPlayouts: playouts.map((o) => ({ code: o.code, name: o.name, description: o.description, addonCode: o.addon?.active ? o.addon.code : null })),
     texts,
+    funding: publicFunding(funding),
   };
 }

@@ -70,4 +70,7 @@ export const PRICED_DOCS = new Set(["AUFTRAGSBESTAETIGUNG", "RECHNUNG"]);
 /** Summe einer Angebots-/Dokumentzeile nach Rabatt. */
 export const lineSum = (i: { quantity: number; unitPrice: number; discount?: number | null; days?: number }) => i.quantity * (i.days ?? 1) * i.unitPrice * (1 - Math.min(100, Math.max(0, i.discount ?? 0)) / 100);
 
+/** Zuständigkeit der Ansprechpartner einer Serie */
+export const CONTACT_AREAS: Record<string, string> = { FINANZEN: "Finanzen & Zuschuss", GRAFIK: "Grafiken & Overlays", WERBUNG: "Werbung & Sponsoren", ORGA: "Organisation & Sport", SONSTIGES: "Sonstiges" };
+
 export const DAMAGE_STATUS: Record<string, string> = { OFFEN: "offen", REPARATUR: "in Reparatur", ERLEDIGT: "erledigt", AUSGEMUSTERT: "ausgemustert" };

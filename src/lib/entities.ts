@@ -1,6 +1,8 @@
 // Einfache Stammdaten, die über eine gemeinsame Bearbeitungsseite gepflegt werden.
 // Jede Liste lebt in der Datenbank und ist im Backoffice unter /backoffice/daten/<key> änderbar.
 
+import { NEED_AREAS } from "./needs";
+
 export type FieldType = "text" | "textarea" | "number" | "float" | "bool" | "date" | "color" | "select" | "lines" | "relation" | "multi" | "icon";
 
 export type Field = {
@@ -126,12 +128,12 @@ export const ENTITIES: Entity[] = [
     model: "position",
     title: "Positionen",
     singular: "Position",
-    intro: "Positionen, die bei einem Job besetzt werden können (Regie, Kamera, Sprecher …).",
+    intro: "Positionen, die bei einem Job besetzt werden können (Regie, Kamera, Sprecher …). „Bringt eigenes Material mit“ passt z. B. für Startkamera oder Drohnenpilot: Es entsteht der Platzhalter „Startkamera mit Material“ für Anlagen, Add-ons und Jobs. Nach der Zusage steht dort das Material, das bei der Person liegt.",
     titleField: "name",
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     hasActive: true,
     compact: true,
-    fields: [nameF, sort],
+    fields: [nameF, sort, { name: "bringsGear", label: "Bringt eigenes Material mit", type: "bool" }],
   },
   {
     key: "artikelkategorien",
@@ -150,7 +152,7 @@ export const ENTITIES: Entity[] = [
     title: "Buchungsregeln",
     singular: "Regel",
     intro:
-      "Abhängigkeiten in der Buchung. „Mindestpaket“: Bei diesen Serien sind kleinere Pakete gesperrt. „Eigenes Angebot“: Bei dieser Kombination bekommt der Kunde einen Hinweis, die Anfrage wird trotzdem vollständig abgefragt und markiert.",
+      "Abhängigkeiten in der Buchung. „Mindestpaket“: Bei diesen Serien sind kleinere Pakete gesperrt. „Eigenes Angebot“: Bei dieser Kombination bekommt der Kunde einen Hinweis, die Anfrage wird trotzdem vollständig abgefragt und markiert. Geprüft wird jeder Tag für sich: Der aufwendigste Tag bestimmt das Paket für die ganze Veranstaltung.",
     titleField: "name",
     orderBy: [{ sortOrder: "asc" }],
     hasActive: true,
@@ -158,7 +160,7 @@ export const ENTITIES: Entity[] = [
       nameF,
       { name: "type", label: "Art", type: "select", options: [["MIN_PACKAGE", "Mindestpaket"], ["CUSTOM_OFFER", "Eigenes Angebot nötig"]] },
       { name: "seriesCodes", label: "Serien", type: "multi", multi: "series", wide: true },
-      { name: "matchAll", label: "Nur wenn ALLE gewählten Serien dabei sind (sonst reicht eine)", type: "bool", wide: true },
+      { name: "matchAll", label: "Nur wenn ALLE gewählten Serien am selben Tag dabei sind (sonst reicht eine)", type: "bool", wide: true },
       { name: "packageId", label: "Mindestpaket (nur bei Art Mindestpaket)", type: "relation", relation: "package" },
       { name: "message", label: "Hinweis für den Kunden", type: "textarea", required: true, wide: true },
       sort,
@@ -211,6 +213,26 @@ export const ENTITIES: Entity[] = [
     orderBy: [{ favorite: "desc" }, { sortOrder: "asc" }],
     hasActive: true,
     fields: [nameF, sort, { name: "favorite", label: "★ Favorit", type: "bool" }, { name: "positionId", label: "Persönlich für Position", type: "relation", relation: "position", help: "jeder mit dieser Position bekommt sie automatisch in seinen Jobs" }, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
+  },
+  {
+    key: "beistellungen",
+    model: "needTemplate",
+    title: "Beistellungen des Auftraggebers",
+    singular: "Beistellung",
+    intro: "Was der Auftraggeber stellen muss: Strom, Wasser, Internet, Platz. Passende Zeilen kommen beim Erstellen eines Angebots in den Job und stehen in der Auftraggebermappe. Ohne Bedingung gilt eine Zeile immer. Strom und Ballast je LED-Wand stehen unter LED-Größen.",
+    titleField: "name",
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    hasActive: true,
+    fields: [
+      { name: "name", label: "Was wird gebraucht?", type: "text", required: true },
+      { name: "area", label: "Bereich", type: "select", options: Object.entries(NEED_AREAS) },
+      { name: "amount", label: "Menge / Leistung", type: "text", help: "z. B. 1 × CEE 16 A" },
+      { name: "place", label: "Wo?", type: "text" },
+      { name: "packageId", label: "Nur bei Paket", type: "relation", relation: "package" },
+      { name: "addonId", label: "Nur bei Add-on", type: "relation", relation: "addon" },
+      sort,
+      { name: "ledOnly", label: "Nur, wenn wir eine LED-Wand mitbringen", type: "bool", wide: true },
+    ],
   },
   {
     key: "kalendergruppen",

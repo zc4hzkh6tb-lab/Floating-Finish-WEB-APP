@@ -46,6 +46,14 @@ Alternativ manuell:
    - `BACKOFFICE_USER` und `BACKOFFICE_PASSWORD` – Zugang fürs Backoffice
 3. **Deploy** klicken. Beim Build laufen automatisch die Datenbank-Migrationen und die Startdaten (`vercel-build`).
 
+## Gestaltung der Kundenseiten
+
+Backoffice → Einstellungen → Buchungsseite → **Gestaltung** (`/backoffice/gestaltung`): Bausteine je Seite, Farben, Schrift, Logo, Social Media, Paketbilder, mit Live-Vorschau.
+
+- Regeln, Felder je Baustein und Farbberechnung: `src/lib/design.ts`. Neuer Baustein: Eintrag in `BLOCKS` plus Darstellung in `src/components/site/Blocks.tsx`, der Editor baut die Felder selbst.
+- Lesen: `loadDesign()` aus `src/lib/designDb.ts`. Gespeichert in `Setting` (`gestaltung.entwurf`, `gestaltung.live`, `gestaltung.vorher`).
+- Bilder liegen in der Tabelle `SiteImage` (im Datenbank-Backup enthalten) und sind öffentlich unter `/bilder/[id]`.
+
 ## Backoffice-Module (Stand 27.11.2026)
 
 - **Aufträge:** Anfragen mit Angeboten (Druckansicht/PDF), Materialliste aus Paket-Anlage und Add-on-Material, Checklisten, Aufbauplänen und Projekt-Chat. Schnellanfrage intern (`/backoffice/schnellanfrage`) und öffentlich (`/buchen/schnell`).
@@ -54,10 +62,24 @@ Alternativ manuell:
 - **Buchungstool:** Pakete (Anlage, interner Preis), Add-ons in Bereichen (Kameras / Add-ons / Sonstiges / LED), Regeln (Mindestpaket je Serie, Kombination → eigenes Angebot), LED-Bespielung.
 - **Auswertungen** nach Jahr und Serie; **Einstellungen** für Firmendaten und Buchungstexte.
 
+### Serien: Zuschuss, Vorgaben, Kontrolle (Stand 27.12.2026)
+
+Alles zu einer Rennserie steht unter Einstellungen → Buchungsseite → **Serien** (`/backoffice/stammdaten/serien/[id]`).
+
+- **Meisterschaft je Tag:** `BookingDay.seriesCodes`, lesen über `seriesPerDay()` (`src/lib/funding.ts`). Buchungsregeln werden je Tag geprüft, der aufwendigste Tag bestimmt das Mindestpaket für die ganze Veranstaltung.
+- **Zuschuss:** je Serie und Paketgröße ein Betrag für den ersten und für jeden weiteren Tag. Rechnung in `src/lib/funding.ts`, Laden in `src/lib/fundingDb.ts`. Im Job eine Position der Art `FUNDING` mit negativem Preis; für die Kalkulation zählt sie als Einnahme vom Verband (`src/lib/calc.ts`).
+- **Kontrolle im Job:** Mindestzahl Kameras und Sprecher sowie Punkte zum Abhaken. Feste Regeln in `src/lib/seriesCheck.ts`, keine KI. Eine weitere zählbare Vorgabe braucht ein Feld an `Series` und einen `add("ZAHL", …)` in `checkSeries()`.
+
 ### Menü und Event-Vorlagen (Stand 25.12.2026)
 
-- Der Menüaufbau steht in `src/lib/nav.ts`: Hauptmenü mit aufklappbaren Gruppen, dazu die Einstellungen als eigener Bereich (öffnet am Desktop ein eigenes Fenster).
+- Der Menüaufbau steht in `src/lib/nav.ts`: Hauptmenü mit aufklappbaren Gruppen; verwandte Seiten teilen sich einen Menüpunkt und erscheinen auf der Seite als Reiter (`SectionTabs`). Eine neue Seite möglichst als Reiter eines vorhandenen Punkts eintragen, dazu die Einstellungen als eigener Bereich (öffnet am Desktop ein eigenes Fenster).
 - **Event-Vorlagen** (`/backoffice/vorlagen`) bündeln je Anlage Paket, Add-ons, Zeiten, Zusatzmaterial, Checklisten und Pläne. Übernahme im Job oder bei einer neuen Anfrage (`src/lib/eventTemplates.ts`); Vorhandenes wird dabei nicht überschrieben.
+
+### Schnellzugriff und Bedienung am Handy (Stand 27.12.2026)
+
+- **Schnellzugriff:** Stern neben dem Seitentitel (`PinButton`), gespeichert je Nutzer in `User.favorites`. Unter 1024 px zeigt eine Leiste am unteren Rand die ersten drei Favoriten (sonst Jobs, Kalender, Inventar) und das Menü (`MobileBar`).
+- **Listen:** Klasse `ff-cards` an der Tabelle macht am Handy aus jeder Zeile eine Karte. `ff-main` = Titelzelle, `ff-first` = steht darüber, `ff-bare` = ohne Beschriftung. Die Beschriftung kommt aus der Titelzeile (`TableTools`).
+- **Bausteine:** `Fold` für aufklappbare Stammdaten, `Filters` für Filterleisten (am Handy eingeklappt), `TabBar` für Reiter, `Page` mit `back` für den Rücksprung; lange Erklärungen klappt `Page` selbst ein.
 
 ### Sets und Artikeltabelle (Stand 25.12.2026)
 
@@ -72,3 +94,19 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - Die Formeln stehen in `src/lib/costing.ts` (Server und Client), das Laden der Daten in `src/lib/costingDb.ts`. Leere Felder rechnen mit den Vorgaben, gespeichert als JSON in `Setting` unter `kalkulation_vorgaben`.
 - Preise landen erst durch einen eigenen Knopf in Artikel, Paket oder Job.
 - Formulare mit mehreren Absende-Knöpfen dürfen kein Feld namens `id` haben, sonst geht der Wert des geklickten Knopfs verloren.
+
+### Auftraggebermappe (Stand 27.12.2026)
+
+- Eine Mappe je Angebot: Kurztext, Inhalt, Beistellungen mit Bestätigung, Angebot, Material, Pläne, LED-Daten. Inhalt baut `buildFolder` in `src/lib/folderDb.ts`, Anzeige `src/components/FolderSheet.tsx` (Kunde `/angebot/[token]`, Backoffice `/backoffice/angebote/[id]/mappe`). Interne Gerätelisten werden vor der Ausgabe entfernt.
+- **Bestätigung:** Der Kunde bestätigt genau den Stand, den er sieht (Prüfsumme im Formular). Der Stand wird in `Offer.accepted` gespeichert und danach immer angezeigt.
+- **Beistellungen:** Vorlagen unter `/backoffice/daten/beistellungen`, je Job in `JobNeed`.
+- **Aussehen und Texte** unter `/backoffice/einstellungen/mappe` (Setting `mappe`); Logo, Farbe und Bilder kommen aus der Gestaltung.
+- **PDF** entsteht im Browser (`src/lib/pdf.ts`): Jedes `data-doc-page` beginnt auf einer neuen Seite, Links bleiben klickbar.
+- **Automatische Mails** (`src/lib/autoMail.ts`) nach einer Anfrage und nach der Bestätigung, höchstens drei je Adresse und Stunde.
+- **Kundenportal** (`src/lib/portal.ts`): Der Link entsteht automatisch mit der Anfrage oder der Angebotsfreigabe und steht in den Kundenmails und in der Mappe. Sperrt das Büro das Portal, wird kein neuer Link angelegt. Dateien aus dem Büro sind erst nach der Freigabe sichtbar (`CustomerFile.visibleToCustomer`).
+
+### Material bei Personen (Stand 27.12.2026)
+
+- **PersonStock**: Artikel, die dauerhaft bei einer Person liegen (`/backoffice/inventar/personen`, Personalakte, Artikelseite). Sie bleiben Inventar, sind aber nicht frei buchbar. Je Eintrag lässt sich festlegen, bei welchen Positionen sie mitkommen; leer bedeutet bei allen.
+- **Position mit eigenem Material** (`Position.bringsGear`): legt den Platzhalter „… mit Material“ an (`Article.crewPositionId`), der in Anlagen, Add-ons und Jobs gehört. Mit der Zusage hängt `applyGear` (`src/lib/gear.ts`) das Material unter den Platzhalter, bei Absage oder Rückzug entfernt `clearGear` es.
+- Solche Job-Positionen tragen `staffRequestId`. Sie sind intern, zählen in `stockOverview` nur gegen den Bestand bei der Person und stehen auf der Packliste, nicht auf dem Lieferschein.

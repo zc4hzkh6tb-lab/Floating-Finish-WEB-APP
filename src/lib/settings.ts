@@ -15,6 +15,8 @@ export const SETTINGS = {
   miet_staffel: { label: "Mietstaffel in % je Tag (Tag 1, Tag 2, …; der letzte Wert gilt für alle weiteren Tage)", def: "100,50,50,40", long: false },
   rabatt_freigabe: { label: "Rabatt über … % braucht Freigabe durch Admin", def: "20", long: false },
   wiedervorlage_tage: { label: "Wiedervorlage: Angebot nachfassen nach … Tagen (0 = aus)", def: "7", long: false },
+  mail_anfrage_text: { label: "E-Mail: Bestätigung nach einer Anfrage (darunter steht, was angefragt wurde; leer = keine Mail)", def: "vielen Dank für deine Anfrage. Sie ist bei uns angekommen und wir melden uns mit einem Angebot. Diese Mail ist noch keine Auftragsbestätigung.\n\nDas hast du angefragt:", long: true },
+  mail_bestaetigt_text: { label: "E-Mail: nach der verbindlichen Bestätigung eines Angebots (leer = keine Mail)", def: "vielen Dank für Ihren Auftrag. Sie haben unser Angebot verbindlich bestätigt. Über den Link können Sie die bestätigte Mappe jederzeit ansehen und als PDF speichern.", long: true },
   mail_signatur: { label: "E-Mail: Signatur unter jeder Mail aus dem System", def: "Mit freundlichen Grüßen\nFloating Finish", long: true },
   rechnung_zahlungsziel: { label: "Rechnung: Zahlungsziel (Tage)", def: "14", long: false },
   rechnung_text: { label: "Rechnung: Einleitung", def: "für unsere Leistungen bei der oben genannten Veranstaltung erlauben wir uns, wie folgt zu berechnen:", long: true },

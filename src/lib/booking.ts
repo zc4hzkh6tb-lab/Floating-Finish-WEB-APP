@@ -40,6 +40,7 @@ export const daySchema = z
     startTime: time,
     endTime: time,
     note: z.string().optional(),
+    seriesCodes: z.array(z.string()).default([]),
   })
   .refine((d) => d.endTime > d.startTime, { message: "Ende muss nach dem Beginn liegen", path: ["endTime"] });
 
@@ -151,11 +152,16 @@ export function cameraBudget(pkg: PackageInfo | undefined, wanted: number, camer
 
 export type RuleInfo = { type: "MIN_PACKAGE" | "CUSTOM_OFFER"; seriesCodes: string[]; matchAll: boolean; packageCode: string | null; message: string };
 
-/** Wertet die Buchungsregeln für die gewählten Serien aus. */
-export function evaluateRules(rules: RuleInfo[], seriesCodes: string[], packages: PackageInfo[]) {
-  const hits = rules.filter((r) =>
-    r.seriesCodes.length > 0 && (r.matchAll ? r.seriesCodes.every((c) => seriesCodes.includes(c)) : r.seriesCodes.some((c) => seriesCodes.includes(c))),
-  );
+/**
+ * Wertet die Buchungsregeln je Tag aus (days = Serien je Tag). Der aufwendigste Tag bestimmt das Mindestpaket
+ * für die ganze Veranstaltung, weil über Nacht nicht umgebaut wird. topDay = dieser Tag, wenn andere Tage weniger brauchen.
+ */
+export function evaluateRules(rules: RuleInfo[], days: string[][], packages: PackageInfo[]) {
+  const onDay = (r: RuleInfo, codes: string[]) => r.seriesCodes.length > 0 && (r.matchAll ? r.seriesCodes.every((c) => codes.includes(c)) : r.seriesCodes.some((c) => codes.includes(c)));
+  const hits = rules.filter((r) => days.some((codes) => onDay(r, codes)));
+  const need = days.map((codes) => Math.max(-Infinity, ...rules.filter((r) => r.type === "MIN_PACKAGE" && onDay(r, codes)).map((r) => packages.find((p) => p.code === r.packageCode)?.sortOrder ?? -Infinity)));
+  const most = Math.max(-Infinity, ...need);
+  const topDay = need.some((n) => n < most) ? need.indexOf(most) : null;
   let minSort = -Infinity;
   let minPackage: PackageInfo | undefined;
   for (const r of hits.filter((h) => h.type === "MIN_PACKAGE")) {
@@ -166,5 +172,5 @@ export function evaluateRules(rules: RuleInfo[], seriesCodes: string[], packages
     }
   }
   const customOffer = hits.some((h) => h.type === "CUSTOM_OFFER");
-  return { hits, minSort, minPackage, customOffer, messages: hits.map((h) => h.message) };
+  return { hits, topDay, minSort, minPackage, customOffer, messages: hits.map((h) => h.message) };
 }

@@ -3,8 +3,12 @@
 import { closeOfferTasks, offerFollowUp } from "@/lib/tasks";
 
 import { matchTeamDevices } from "./position-actions";
+import { mergeFunding } from "@/lib/funding";
+import { jobFunding, loadFunding } from "@/lib/fundingDb";
 import { POS_KINDS, billableQty, customerName, type PosKind } from "@/lib/positions";
 
+import { suggestNeeds } from "@/lib/folderDb";
+import { ensurePortal } from "@/lib/portal";
 import { gate, runApproved } from "@/lib/gate";
 
 import { createQuickRequest, quickSchema } from "@/lib/quick";
@@ -121,6 +125,7 @@ export async function createOffer(f: FormData) {
     const extra = a.addon.isLedWall && b.ledWall ? `${b.ledWall.count} × ${b.ledWall.size}, Lieferung und Aufbau` : (a.addon.description ?? undefined);
     items.push({ name: a.addon.name, description: extra, quantity: (a.days.length || 1) * (a.addon.isLedWall && b.ledWall ? b.ledWall.count : 1), unit: "Tag", unitPrice: a.addon.price ?? 0 });
   }
+  for (const x of (await jobFunding(id)).lines) items.push({ kind: "FUNDING", name: x.name, description: x.description, quantity: 1, unit: "pauschal", unitPrice: -x.amount });
   // Gibt es Positionen im Job, werden diese mit Gliederung übernommen.
   // Artikel ohne Preis bleiben intern, außer „zero“ ist gesetzt (dann als „inklusive“). Bundle-Bestandteile stehen in der Beschreibung.
   const zero = f.get("zero") === "on";
@@ -157,13 +162,16 @@ export async function createOffer(f: FormData) {
         inRig && qty === 0 ? "in der Anlage enthalten" : p.unitPrice === 0 ? "inklusive" : "",
       ].filter(Boolean).join(" · ");
       const shownQty = inRig && qty === 0 ? p.quantity : qty;
-      out.push({ kind: "ITEM", level: lvl(p), name: p.name, description: desc || undefined, quantity: rent ? shownQty * p.days : shownQty, unit: rent ? "Tag" : p.unit, unitPrice: inRig && qty === 0 ? 0 : p.unitPrice, discount: p.discount });
+      out.push({ kind: p.kind === "FUNDING" ? "FUNDING" : "ITEM", level: lvl(p), name: p.name, description: desc || undefined, quantity: rent ? shownQty * p.days : shownQty, unit: rent ? "Tag" : p.unit, unitPrice: inRig && qty === 0 ? 0 : p.unitPrice, discount: p.discount });
       shown.add(p.id);
     }
     // leere Überschriften (alles darunter intern) weglassen
     for (let i = out.length - 1; i >= 0; i--) if (out[i].kind === "HEADING" && (!out[i + 1] || out[i + 1].kind === "HEADING" || out[i + 1].kind === "SUBTOTAL")) out.splice(i, 1);
     items.push(...out);
   }
+  // Zuschuss je nach Einstellung in den Paketpreis einrechnen oder als eigene Zeile zeigen
+  const funding = await loadFunding();
+  const final = (funding.show === "HINWEIS" ? mergeFunding(items.map((i) => ({ ...i, kind: i.kind ?? "ITEM" }))) : items).map((i) => ({ ...i, kind: i.kind === "FUNDING" ? "ITEM" : i.kind }));
   const valid = new Date(Date.now() + (parseInt(s.angebot_gueltig_tage, 10) || 30) * 864e5);
   // Vorhandenen Entwurf aktualisieren statt neues Angebot anlegen
   const draftId = opt(f, "offerId");
@@ -171,7 +179,7 @@ export async function createOffer(f: FormData) {
   let o;
   if (draft) {
     await prisma.offerItem.deleteMany({ where: { offerId: draft.id } });
-    o = await prisma.offer.update({ where: { id: draft.id }, data: { items: { create: items.map((it, i) => ({ ...it, position: i + 1 })) } } });
+    o = await prisma.offer.update({ where: { id: draft.id }, data: { items: { create: final.map((it, i) => ({ ...it, position: i + 1 })) } } });
     await log(id, `Angebot A-${o.number} aus Positionen aktualisiert`);
     redirect(f.get("print") ? `/backoffice/angebote/${o.id}/druck` : `/backoffice/angebote/${o.id}`);
   }
@@ -183,9 +191,11 @@ export async function createOffer(f: FormData) {
       outro: s.angebot_schluss,
       vatRate: parseFloat(s.mwst.replace(",", ".")) || 19,
       validUntil: valid,
-      items: { create: items.map((it, i) => ({ ...it, position: i + 1 })) },
+      items: { create: final.map((it, i) => ({ ...it, position: i + 1 })) },
     },
   });
+  // Beistellungen für die Auftraggebermappe vorschlagen, solange noch keine eingetragen sind
+  if (!(await prisma.jobNeed.count({ where: { bookingId: id } }))) await suggestNeeds(id);
   await log(id, `Angebot A-${o.number} erstellt`);
   if (b.status === "ANFRAGE" || b.status === "SCHNELLANFRAGE") {
     await prisma.bookingRequest.update({ where: { id }, data: { status: "ANGEBOT" } });
@@ -343,6 +353,12 @@ export async function updateBasics(f: FormData) {
   await gate("jobs", "job.updateBasics", "Allgemeine Angaben ändern", f);
   await requireBackoffice();
   const id = str(f, "id");
+  // Serien der Anfrage und der einzelnen Tage zusammenhalten
+  const codes = f.getAll("seriesCodes").map(String);
+  const before = await prisma.bookingRequest.findUniqueOrThrow({ where: { id }, select: { series: { select: { series: { select: { code: true } } } }, days: { select: { id: true, seriesCodes: true } } } });
+  const added = codes.filter((c) => !before.series.some((s) => s.series.code === c));
+  if (before.days.some((d) => d.seriesCodes.length))
+    await prisma.$transaction(before.days.map((d) => prisma.bookingDay.update({ where: { id: d.id }, data: { seriesCodes: [...new Set([...d.seriesCodes.filter((c) => codes.includes(c)), ...added])] } })));
   const visitors = parseInt(str(f, "expectedVisitors"), 10);
   await prisma.bookingRequest.update({
     where: { id },
@@ -362,7 +378,7 @@ export async function updateBasics(f: FormData) {
       notes: opt(f, "notes"),
       perspectives: parseInt(str(f, "perspectives"), 10) || null,
       speakers: Number.isFinite(parseInt(str(f, "speakers"), 10)) ? parseInt(str(f, "speakers"), 10) : null,
-      series: { deleteMany: {}, create: (await prisma.series.findMany({ where: { code: { in: f.getAll("seriesCodes").map(String) } } })).map((s) => ({ seriesId: s.id })) },
+      series: { deleteMany: {}, create: (await prisma.series.findMany({ where: { code: { in: codes } } })).map((s) => ({ seriesId: s.id })) },
     },
   });
   await log(id, "Allgemeine Angaben bearbeitet");
@@ -377,12 +393,23 @@ export async function saveDay(f: FormData) {
   const date = str(f, "date");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
   const data = { date: new Date(date + "T00:00:00Z"), startTime: str(f, "startTime") || "09:00", endTime: str(f, "endTime") || "18:00", note: opt(f, "note") };
-  if (dayId) await prisma.bookingDay.update({ where: { id: dayId }, data });
+  const b = await prisma.bookingRequest.findUniqueOrThrow({ where: { id }, select: { series: { select: { series: { select: { code: true } } } }, days: { select: { seriesCodes: true } } } });
+  // Bisher galt eine gemeinsame Auswahl für alle Tage: erst auf die Tage übertragen, dann diesen Tag ändern
+  if (!b.days.some((d) => d.seriesCodes.length)) await prisma.bookingDay.updateMany({ where: { bookingId: id }, data: { seriesCodes: b.series.map((s) => s.series.code) } });
+  const seriesCodes = f.getAll("daySeries").map(String);
+  if (dayId) await prisma.bookingDay.update({ where: { id: dayId }, data: { ...data, seriesCodes } });
   else {
-    await prisma.bookingDay.create({ data: { ...data, bookingId: id } });
+    await prisma.bookingDay.create({ data: { ...data, seriesCodes, bookingId: id } });
     await log(id, `VA-Tag ${date} hinzugefügt`);
   }
+  await syncSeries(id);
   page(id);
+}
+/** Serien der Anfrage = alle Serien, die an irgendeinem Tag gefahren werden. */
+async function syncSeries(bookingId: string) {
+  const days = await prisma.bookingDay.findMany({ where: { bookingId }, select: { seriesCodes: true } });
+  const series = await prisma.series.findMany({ where: { code: { in: days.flatMap((d) => d.seriesCodes) } }, select: { id: true } });
+  await prisma.bookingRequest.update({ where: { id: bookingId }, data: { series: { deleteMany: {}, create: series.map((s) => ({ seriesId: s.id })) } } });
 }
 /** Zusätzliche Zeit (Treffpunkt, Abfahrt, Aufbau, Start, Abbau …). Erscheint in der Team-App und im Kalender-Abo. */
 export async function saveTime(f: FormData) {
@@ -412,6 +439,7 @@ export async function deleteDay(f: FormData) {
   await requireBackoffice();
   const id = str(f, "id");
   const d = await prisma.bookingDay.delete({ where: { id: str(f, "dayId") } });
+  if (d.seriesCodes.length) await syncSeries(id);
   await log(id, `VA-Tag ${d.date.toISOString().slice(0, 10)} entfernt`);
   page(id);
 }
@@ -461,7 +489,7 @@ export async function duplicateOffer(f: FormData) {
   const next = "ABCDEFGH".split("").find((c) => !used.has(c)) ?? "X";
   const copy = await prisma.offer.create({
     data: {
-      bookingId: o.bookingId, title: o.title, intro: o.intro, outro: o.outro, vatRate: o.vatRate, validUntil: o.validUntil, variant: next,
+      bookingId: o.bookingId, title: o.title, intro: o.intro, outro: o.outro, vatRate: o.vatRate, validUntil: o.validUntil, variant: next, summary: o.summary, folderHidden: o.folderHidden,
       items: { create: o.items.map(({ id: _i, offerId: _o, ...it }) => { void _i; void _o; return it; }) },
     },
   });
@@ -476,6 +504,7 @@ export async function shareOffer(f: FormData) {
   const o = await prisma.offer.findUniqueOrThrow({ where: { id: str(f, "offerId") } });
   const token = o.publicToken ?? (await import("node:crypto")).randomBytes(18).toString("base64url");
   await prisma.offer.update({ where: { id: o.id }, data: { publicToken: token, status: o.status === "ENTWURF" ? "VERSENDET" : o.status } });
+  await ensurePortal(o.bookingId); // Mappe und Mail verweisen auf das Kundenportal
   if (o.status === "ENTWURF") await offerFollowUp(o.id, (await requireBackoffice()).name);
   if (!o.publicToken) await log(o.bookingId, `Angebot A-${o.number} online freigegeben`);
   revalidatePath(`/backoffice/angebote/${o.id}`);

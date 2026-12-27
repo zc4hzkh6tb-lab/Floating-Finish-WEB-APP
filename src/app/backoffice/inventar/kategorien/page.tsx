@@ -3,7 +3,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { categoryTree, type CatNode } from "@/lib/articles";
 import { deleteArticleCategory, saveArticleCategory } from "../../lager-actions";
-import { Back, Card, L, NewTitle, Page } from "../../ui";
+import { Card, L, NewTitle, Page } from "../../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Artikelkategorien" };
@@ -44,7 +44,7 @@ export default async function CategoriesPage() {
     </>
   );
   return (
-    <Page title="Artikelkategorien" intro={<><Back href="/backoffice/inventar" label="Inventar" /> Kategorien als Baum, z. B. Kabel › Videokabel › SDI. Jede Kategorie kann einen Nummernkreis haben; neue Artikel bekommen automatisch die nächste freie Nummer daraus. Unterkategorien ohne eigenen Nummernkreis nutzen den der Oberkategorie. Freie Positionen im Job bekommen 99999.</>}>
+    <Page title="Artikelkategorien" intro={<>Kategorien als Baum, z. B. Kabel › Videokabel › SDI. Jede Kategorie kann einen Nummernkreis haben; neue Artikel bekommen automatisch die nächste freie Nummer daraus. Unterkategorien ohne eigenen Nummernkreis nutzen den der Oberkategorie. Freie Positionen im Job bekommen 99999.</>}>
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
         <table className="w-full text-sm">
           <thead className="bg-neutral-900 text-left text-xs text-neutral-400">

@@ -2,7 +2,7 @@ import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { saveOrganizer } from "./actions";
-import { Card, L, NewTitle, Page, SaveButton } from "../ui";
+import { Fold, L, Page, SaveButton } from "../ui";
 import { RowLink } from "../RowLink";
 
 export const dynamic = "force-dynamic";
@@ -33,12 +33,12 @@ export default async function OrganizersPage({ searchParams }: { searchParams: P
         <button className="btn-ghost">Filtern</button>
       </form>
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
-        <table className="w-full text-left text-sm">
+        <table className="ff-cards w-full text-left text-sm">
           <thead className="bg-neutral-900 text-xs text-neutral-400"><tr>{th("name", "Veranstalter")}{th("ort", "Sitz")}<th className="p-3">Veranstaltung</th>{th("jobs", "Jobs")}{th("letzter", "Letzte Anfrage")}</tr></thead>
           <tbody>
             {rows.map((o) => (
               <RowLink key={o.id} href={`/backoffice/veranstalter/${o.id}`} className={`border-t border-neutral-800 ${o.active ? "" : "opacity-50"}`}>
-                <td className="p-3"><div className="font-medium">{o.name}</div><div className="text-xs text-neutral-500">{[o.customerNo && `Kd.-Nr. ${o.customerNo}`, o.contactName].filter(Boolean).join(" · ")}</div></td>
+                <td className="ff-main p-3"><div className="font-medium">{o.name}</div><div className="text-xs text-neutral-500">{[o.customerNo && `Kd.-Nr. ${o.customerNo}`, o.contactName].filter(Boolean).join(" · ")}</div></td>
                 <td className="p-3">{[o.zip, o.city].filter(Boolean).join(" ") || "–"}</td>
                 <td className="p-3">{o.eventName ?? "–"}<div className="text-xs text-neutral-500">{[o.eventLocation?.name, o.eventMonth].filter(Boolean).join(" · ")}</div></td>
                 <td className="p-3">{o.bookings.length}</td>
@@ -49,13 +49,12 @@ export default async function OrganizersPage({ searchParams }: { searchParams: P
           </tbody>
         </table>
       </div>
-      <Card>
-        <NewTitle>Veranstalter anlegen</NewTitle>
+      <Fold isNew title="Veranstalter anlegen">
         <form action={saveOrganizer} className="flex flex-wrap items-end gap-3">
           <L label="Name" className="min-w-64 flex-1"><input name="name" className="input" required /></L>
           <SaveButton label="Anlegen" />
         </form>
-      </Card>
+      </Fold>
     </Page>
   );
 }

@@ -6,31 +6,42 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, LED_SOURCE, ledOnSiteNeeds, type LedPlacement, type LedSource } from "@/lib/booking";
 import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, RENT_STATUS, gross } from "@/lib/pricing";
 import { jobCalc } from "@/lib/calc";
+import { seriesPerDay } from "@/lib/funding";
+import { jobFunding } from "@/lib/fundingDb";
 import { ownMaterialCost } from "@/lib/costingDb";
 import { loadBookingTexts } from "@/lib/bookingTextsDb";
 import { FileUpload } from "@/components/FileUpload";
 import { fmtSize } from "@/lib/uploadLimits";
+import { PORTAL_UPLOADER, portalUploadOpen } from "@/lib/portal";
 import { driverBlock, jobDrivers } from "@/lib/drivers";
 import { VehicleForm } from "./VehicleForm";
 import { getSettings } from "@/lib/settings";
 import { crewConflicts } from "@/lib/crew";
+import { jobGear } from "@/lib/gear";
+import { refreshGear } from "../../gear-actions";
 import { StaffPicker } from "./StaffPicker";
 import { RUNDOWN_KINDS, TECH_ITEMS } from "@/lib/show";
-import { copyJobNextYear, deleteCustomerFile, deleteRundownItem, disablePortal, enablePortal, importClasses, moveRundownItem, saveReport, saveRundownItem } from "../../show-actions";
+import { copyJobNextYear, deleteCustomerFile, deleteRundownItem, disablePortal, enablePortal, importClasses, moveRundownItem, saveReport, saveRundownItem, toggleFileVisible } from "../../show-actions";
 import { headers } from "next/headers";
 import { jobLoad, travelInfo, vehicleConflicts } from "@/lib/logistics";
 import { removeJobVehicle, setDeparture } from "../../vehicle-actions";
 import { createInvoice, deleteJobCost, saveCostPrice, saveJobCost, saveStaffFee } from "../../finance-actions";
-import { DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
+import { applyFunding } from "../../position-actions";
+import { posTotal } from "@/lib/positions";
+import { CONTACT_AREAS, DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import {
   addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, printOfferFromPositions, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, saveTime, deleteTime, setOwnerTeam, updateBasics,
 } from "../../job-actions";
+import { PinButton } from "../../Favorites";
+import { TabBar } from "../../TabBar";
 import { StatusBadge } from "../../StatusBadge";
 import { Progress, jobSteps } from "../../Progress";
 import { blockedAddons, jobRig } from "@/lib/addonFit";
 import { createStaffRequests, withdrawStaffRequest, addBookingAddon, addHistoryEntry, removeBookingAddon, saveInternalNotes, setBookingPackage, setBookingStatus } from "../../actions";
-import { loadJob, type Job } from "./data";
+import { jobCheck, loadJob, type Job } from "./data";
+import { SeriesCheckCard } from "./SeriesCheckCard";
+import { openItems } from "@/lib/seriesCheck";
 import { Card, DayChecks, Hidden, R } from "./ui";
 import { PositionsEditor } from "./PositionsEditor";
 import { TemplatePanel } from "./TemplatePanel";
@@ -57,17 +68,15 @@ const NEXT: Partial<Record<BookingStatus, [BookingStatus | "OFFER", string, bool
   ABGERECHNET: [["DURCHGEFUEHRT", "Aus dem Archiv wieder öffnen", false]],
   ABGESAGT: [["ANFRAGE", "Wieder als Anfrage öffnen", false]],
 };
-const TABS = [
-  ["allgemein", "Allgemein"],
-  ["anforderungen", "Anforderungen Kunde"],
-  ["positionen", "Positionen"],
-  ["kalkulation", "Kalkulation & Rechnungen"],
-  ["personal", "Personal"],
-  ["team", "Team & Checklisten"],
-  ["sendung", "Sendung & Kunde"],
-  ["plaene", "Pläne & Dokumente"],
-  ["historie", "Wiedervorlagen & Historie"],
-] as const;
+/** Reiter im Ablauf eines Jobs. Zwei verwandte Seiten teilen sich einen Reiter und stehen darunter zur Wahl. */
+const TABS: [label: string, pages: [key: string, label: string][]][] = [
+  ["Veranstaltung", [["allgemein", "Eckdaten"], ["anforderungen", "Wünsche des Kunden"]]],
+  ["Material", [["positionen", "Positionen"]]],
+  ["Crew", [["personal", "Personal & Fahrzeuge"], ["team", "Team-Chat & Checklisten"]]],
+  ["Ablauf & Pläne", [["sendung", "Sendung & Kunde"], ["plaene", "Pläne & Dokumente"]]],
+  ["Finanzen", [["kalkulation", "Kalkulation & Rechnungen"]]],
+  ["Verlauf", [["historie", "Wiedervorlagen & Historie"]]],
+];
 
 const fmtTime = (d: Date) => d.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -80,7 +89,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   await requireArea("jobs");
   const { id } = await params;
   const { tab: tabParam } = await searchParams;
-  const tab = TABS.some(([k]) => k === tabParam) ? tabParam! : "allgemein";
+  const main = TABS.find(([, pages]) => pages.some(([k]) => k === tabParam)) ?? TABS[0];
+  const tab = main[1].find(([k]) => k === tabParam)?.[0] ?? main[1][0][0];
   const [b, users, teams, stock] = await Promise.all([
     loadJob(id),
     prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, orderBy: { name: "asc" } }),
@@ -90,51 +100,61 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   if (!b) notFound();
   const short = stock.shortages.get(b.id) ?? [];
   const stageIdx = PIPELINE.indexOf(b.status);
+  // Nach der Veranstaltung hilft die Kontrolle nicht mehr
+  const missing = ["DURCHGEFUEHRT", "ABGERECHNET", "ABGESAGT"].includes(b.status) ? [] : openItems(jobCheck(b));
+  const counted = missing.filter((i) => i.kind === "ZAHL");
+  const ticks = missing.length - counted.length;
+
+  const ownerForm = (
+    <form action={setOwnerTeam} className="flex flex-wrap items-end gap-2 text-sm">
+      <Hidden id={b.id} />
+      <label><span className="block text-xs text-neutral-500">Bearbeiter</span>
+        <select key={`o${b.ownerId}`} name="ownerId" defaultValue={b.ownerId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+      </label>
+      <label><span className="block text-xs text-neutral-500">Team (intern)</span>
+        <select key={`t${b.teamId}`} name="teamId" defaultValue={b.teamId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+      </label>
+      <button className="btn-ghost !py-1.5">Übernehmen</button>
+    </form>
+  );
+  const pipeline = (
+    <div className="flex flex-wrap items-center gap-1">
+      {PIPELINE.map((st, i) => (
+        <form key={st} action={setBookingStatus} className="flex items-center">
+          <Hidden id={b.id} />
+          <input type="hidden" name="status" value={st} />
+          <button
+            title={`Status auf „${STATUS_LABEL[st]}“ setzen`}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${b.status === st ? "bg-amber-500 text-black" : stageIdx > i ? "bg-emerald-700/40 text-emerald-200" : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700"}`}
+          >
+            {stageIdx > i ? "✓ " : ""}{STATUS_LABEL[st]}
+          </button>
+          {i < PIPELINE.length - 1 && <span className="px-0.5 text-neutral-600">›</span>}
+        </form>
+      ))}
+      <form action={setBookingStatus} className="ml-auto">
+        <Hidden id={b.id} />
+        <input type="hidden" name="status" value="ABGESAGT" />
+        <button className={`rounded-full px-3 py-1 text-xs ${b.status === "ABGESAGT" ? "bg-red-600 text-white" : "text-red-400 hover:bg-red-950"}`}>Abgesagt</button>
+      </form>
+    </div>
+  );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="mx-auto max-w-6xl px-4 py-4 lg:py-6">
       <Link href="/backoffice" className="text-sm text-neutral-400 hover:text-white">← Alle Jobs</Link>
       <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-bold">#{b.number} {b.eventName} <StatusBadge status={b.status} /></h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold lg:text-2xl">#{b.number} {b.eventName} <StatusBadge status={b.status} /><PinButton title={`#${b.number} ${b.eventName}`} /></h1>
           <p className="text-sm text-neutral-400">
             {b.organizer} · {b.days[0] ? fmtDay(b.days[0].date) : "ohne Termin"}{b.days.length > 1 ? ` (+${b.days.length - 1})` : ""} · eingegangen {fmtTime(b.createdAt)} über {SOURCE_LABEL[b.source] ?? b.source}
           </p>
           <div className="mt-2"><Progress steps={jobSteps(b)} /></div>
         </div>
-        <form action={setOwnerTeam} className="flex flex-wrap items-end gap-2 text-sm">
-          <Hidden id={b.id} />
-          <label><span className="block text-xs text-neutral-500">Bearbeiter</span>
-            <select key={`o${b.ownerId}`} name="ownerId" defaultValue={b.ownerId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
-          </label>
-          <label><span className="block text-xs text-neutral-500">Team (intern)</span>
-            <select key={`t${b.teamId}`} name="teamId" defaultValue={b.teamId ?? ""} className="input !w-auto !py-1.5"><option value="">–</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-          </label>
-          <button className="btn-ghost !py-1.5">Übernehmen</button>
-        </form>
+        <div className="hidden lg:block">{ownerForm}</div>
       </div>
 
-      {/* Ablauf */}
-      <div className="mt-4 flex flex-wrap items-center gap-1">
-        {PIPELINE.map((st, i) => (
-          <form key={st} action={setBookingStatus} className="flex items-center">
-            <Hidden id={b.id} />
-            <input type="hidden" name="status" value={st} />
-            <button
-              title={`Status auf „${STATUS_LABEL[st]}“ setzen`}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${b.status === st ? "bg-amber-500 text-black" : stageIdx > i ? "bg-emerald-700/40 text-emerald-200" : "bg-neutral-800 text-neutral-400 hover:bg-neutral-700"}`}
-            >
-              {stageIdx > i ? "✓ " : ""}{STATUS_LABEL[st]}
-            </button>
-            {i < PIPELINE.length - 1 && <span className="px-0.5 text-neutral-600">›</span>}
-          </form>
-        ))}
-        <form action={setBookingStatus} className="ml-auto">
-          <Hidden id={b.id} />
-          <input type="hidden" name="status" value="ABGESAGT" />
-          <button className={`rounded-full px-3 py-1 text-xs ${b.status === "ABGESAGT" ? "bg-red-600 text-white" : "text-red-400 hover:bg-red-950"}`}>Abgesagt</button>
-        </form>
-      </div>
+      <div className="mt-4 hidden lg:block">{pipeline}</div>
 
       {NEXT[b.status] && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/60 p-2 text-sm">
@@ -149,12 +169,29 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         </div>
       )}
 
+      <details className="mt-3 rounded-xl border border-neutral-800 px-3 lg:hidden">
+        <summary className="cursor-pointer py-2.5 text-sm text-neutral-300">Status, Bearbeiter und Team ändern</summary>
+        <div className="space-y-4 pb-3">{pipeline}{ownerForm}</div>
+      </details>
+
       {short.length > 0 && (
         <div className="mt-3 rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
           <Link href={`/backoffice/anfragen/${b.id}?tab=positionen`} className="font-semibold text-red-200 hover:underline">⚠ Materialengpass bei {short.length} Artikel{short.length > 1 ? "n" : ""}</Link>
           <ul className="mt-1 text-red-100">
-            {short.map((x) => <li key={x.articleId}>{x.name}: {x.need} gebraucht, {x.have} {x.site ? `am Lagerort ${x.site}` : "im Bestand"} ({new Date(x.date).toLocaleDateString("de-DE", { timeZone: "UTC" })}{x.others.length ? `, auch in Job ${x.others.map((n) => `#${n}`).join(", ")}` : ""})</li>)}
+            {short.map((x) => <li key={x.articleId}>{x.name}: {x.need} gebraucht, {x.have} {x.person ? `bei ${x.person}` : x.site ? `am Lagerort ${x.site}` : "im Bestand"} ({new Date(x.date).toLocaleDateString("de-DE", { timeZone: "UTC" })}{x.others.length ? `, auch in Job ${x.others.map((n) => `#${n}`).join(", ")}` : ""})</li>)}
           </ul>
+        </div>
+      )}
+
+      {missing.length > 0 && (
+        <div className={`mt-3 rounded-xl border p-3 text-sm ${counted.length ? "border-red-700 bg-red-950/40 text-red-100" : "border-neutral-700 bg-neutral-900/60 text-neutral-300"}`}>
+          <Link href={`/backoffice/anfragen/${b.id}?tab=anforderungen`} className="font-semibold hover:underline">{counted.length ? "⚠ Vorgaben der Serien noch nicht erfüllt" : `Vorgaben der Serien: noch ${ticks} ${ticks === 1 ? "Punkt" : "Punkte"} abzuhaken`}</Link>
+          {counted.length > 0 && (
+            <ul className="mt-1">
+              {counted.map((i) => <li key={i.key}>{i.series}: {i.text}</li>)}
+              {ticks > 0 && <li>Außerdem noch {ticks} {ticks === 1 ? "Punkt" : "Punkte"} abzuhaken</li>}
+            </ul>
+          )}
         </div>
       )}
 
@@ -166,13 +203,20 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       )}
 
       {/* Tabs */}
-      <nav className="sticky top-0 z-10 -mx-4 mt-5 flex gap-1 overflow-x-auto border-b border-neutral-800 bg-neutral-950/95 px-4 backdrop-blur">
-        {TABS.map(([k, l]) => (
-          <Link key={k} href={`/backoffice/anfragen/${b.id}?tab=${k}`} scroll={false} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${tab === k ? "border-amber-500 font-semibold text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>
+      <TabBar label="Bereiche des Jobs" active={main[0]} sticky className="-mx-4 mt-5 px-4">
+        {TABS.map(([l, pages]) => (
+          <Link key={l} href={`/backoffice/anfragen/${b.id}?tab=${pages[0][0]}`} scroll={false} aria-current={main[0] === l ? "page" : undefined} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${main[0] === l ? "border-amber-500 font-semibold text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>
             {l}
           </Link>
         ))}
-      </nav>
+      </TabBar>
+      {main[1].length > 1 && (
+        <div className="mt-4 flex w-fit max-w-full gap-1 rounded-lg bg-neutral-900 p-1 text-sm">
+          {main[1].map(([k, l]) => (
+            <Link key={k} href={`/backoffice/anfragen/${b.id}?tab=${k}`} scroll={false} aria-current={tab === k ? "page" : undefined} className={`rounded-md px-3 py-1.5 ${tab === k ? "bg-neutral-700 font-medium text-white" : "text-neutral-400 hover:text-white"}`}>{l}</Link>
+          ))}
+        </div>
+      )}
       <div className="mt-5">
         {tab === "allgemein" && <TabAllgemein b={b} teams={teams} />}
         {tab === "anforderungen" && <TabAnforderungen b={b} />}
@@ -189,13 +233,20 @@ export default async function JobPage({ params, searchParams }: { params: Promis
 }
 
 async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: string }[] }) {
-  const [organizers, locations, series] = await Promise.all([
+  const [organizers, locations, series, partners] = await Promise.all([
     prisma.organizer.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.location.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.series.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.series.findMany({ where: { bookings: { some: { bookingId: b.id } } }, orderBy: { sortOrder: "asc" }, include: { contacts: { orderBy: [{ area: "asc" }, { createdAt: "asc" }] } } }),
   ]);
   const inp = (name: string, label: string, v: string | number | null | undefined, cls = "") => (
     <label className={`block ${cls}`}><span className="mb-1 block text-xs text-neutral-400">{label}</span><input name={name} defaultValue={v ?? ""} className="input" /></label>
+  );
+  const perDay = seriesPerDay(b.days, b.series.map((x) => x.series.code));
+  const daySeries = (key: string, codes: string[]) => (
+    <span key={key + codes.join()} className="flex flex-wrap gap-x-2 text-xs">
+      {series.filter((s) => s.active || codes.includes(s.code)).map((s) => <label key={s.id} className="flex items-center gap-1"><input type="checkbox" name="daySeries" value={s.code} defaultChecked={codes.includes(s.code)} className="size-3.5 accent-amber-500" />{s.code}</label>)}
+    </span>
   );
   const area = (name: string, label: string, v: string | null) => (
     <label className="block"><span className="mb-1 block text-xs text-neutral-400">{label}</span><textarea name={name} defaultValue={v ?? ""} rows={2} className="input" /></label>
@@ -203,7 +254,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
   return (
     <div className="space-y-4">
       {b.status === "SCHNELLANFRAGE" && (
-        <p className="rounded-lg border border-cyan-700 bg-cyan-950/30 p-3 text-sm">Schnellanfrage: Ergänze die fehlenden Angaben hier und unter „Anforderungen Kunde“, dann oben auf „Anfrage“ klicken.</p>
+        <p className="rounded-lg border border-cyan-700 bg-cyan-950/30 p-3 text-sm">Schnellanfrage: Ergänze die fehlenden Angaben hier und unter „Wünsche des Kunden“, dann oben auf „Anfrage“ klicken.</p>
       )}
       <Card title="Team (intern, der Kunde sieht es nicht)">
         <form action={setOwnerTeam} className="flex flex-wrap items-end gap-3">
@@ -216,7 +267,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
         </form>
       </Card>
       <TemplatePanel b={b} />
-      <form action={updateBasics} key={b.id + b.eventName + b.perspectives + "/" + b.speakers} className="grid gap-4 lg:grid-cols-2">
+      <form action={updateBasics} key={b.id + b.eventName + b.perspectives + "/" + b.speakers + b.series.map((x) => x.seriesId).join()} className="grid gap-4 lg:grid-cols-2">
         <Hidden id={b.id} />
         <Card title="Veranstaltung">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -225,7 +276,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
             {inp("expectedVisitors", "Zuschauer", b.expectedVisitors)}
             {inp("classes", "Klassen", b.classes)}
             <div className="sm:col-span-2">
-              <span className="mb-1 block text-xs text-neutral-400">Serien</span>
+              <span className="mb-1 block text-xs text-neutral-400">Serien (je Tag unter „VA-Tage“)</span>
               <div className="flex flex-wrap gap-3">
                 {series.map((s) => <label key={s.id} className="flex items-center gap-1.5"><input type="checkbox" name="seriesCodes" value={s.code} defaultChecked={b.series.some((x) => x.seriesId === s.id)} className="size-4 accent-amber-500" />{s.name}</label>)}
               </div>
@@ -260,7 +311,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="VA-Tage">
-          {b.days.map((d) => (
+          {b.days.map((d, i) => (
             <div key={d.id} className="flex flex-wrap items-center gap-2">
               <form action={saveDay} className="flex flex-wrap items-center gap-2">
                 <Hidden id={b.id} />
@@ -268,6 +319,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
                 <input name="date" type="date" defaultValue={d.date.toISOString().slice(0, 10)} className="input !w-40 !py-1" />
                 <input name="startTime" type="time" defaultValue={d.startTime} className="input !w-24 !py-1" />
                 <input name="endTime" type="time" defaultValue={d.endTime} className="input !w-24 !py-1" />
+                {daySeries(d.id, perDay[i])}
                 <button className="text-xs text-amber-400">speichern</button>
               </form>
               <form action={deleteDay}><Hidden id={b.id} /><input type="hidden" name="dayId" value={d.id} /><button className="text-xs text-red-400">×</button></form>
@@ -278,8 +330,16 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
             <input name="date" type="date" className="input !w-40 !py-1" required />
             <input name="startTime" type="time" defaultValue="09:00" className="input !w-24 !py-1" />
             <input name="endTime" type="time" defaultValue="18:00" className="input !w-24 !py-1" />
+            {daySeries("neu", perDay.at(-1) ?? [])}
             <button className="btn-ghost !py-1">+ Tag</button>
           </form>
+          {partners.filter((x) => x.rules || x.contacts.length).map((x) => (
+            <div key={x.id} className="mt-3 rounded-lg border border-neutral-800 p-2 text-sm">
+              <div className="flex items-baseline justify-between gap-2"><span className="font-semibold">{x.name}</span><Link href={`/backoffice/stammdaten/serien/${x.id}`} className="text-xs text-amber-400 hover:underline">Serie öffnen</Link></div>
+              {x.rules && <p className="whitespace-pre-line text-neutral-300">{x.rules}</p>}
+              {x.contacts.map((k) => <div key={k.id} className="mt-1 text-xs text-neutral-400">{CONTACT_AREAS[k.area] ?? k.area}: {[k.name, k.phone, k.email].filter(Boolean).join(" · ")}</div>)}
+            </div>
+          ))}
         </Card>
         <Card title="Zeiten für das Team">
           <p className="mb-2 text-xs text-neutral-400">Treffpunkt, Abfahrt, Aufbau, Start, Abbau … Erscheinen in der Team-App und im Kalender-Abo der zugesagten Leute.</p>
@@ -352,6 +412,7 @@ async function TabAnforderungen({ b }: { b: Job }) {
   const answers = (Array.isArray(b.customAnswers) ? b.customAnswers : []) as { label: string; answer: string }[];
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <SeriesCheckCard bookingId={b.id} items={jobCheck(b)} />
       <Card title="Grundsetup & Paket">
         <R k="Perspektiven" v={b.perspectives} />
         <R k="Sprecher" v={b.speakers} />
@@ -417,16 +478,18 @@ async function TabPositionen({ b }: { b: Job }) {
   const [positions, tree, articles, { level, user }, { levels: _levels, ...avail }, settings, scans] = await Promise.all([
     prisma.jobPosition.findMany({ where: { bookingId: b.id }, orderBy: { sortOrder: "asc" } }),
     categoryTree(),
-    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, internalName: true, isBundle: true, bundleFixed: true, placeholder: true, standsForId: true } }),
+    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, internalName: true, isBundle: true, bundleFixed: true, placeholder: true, standsForId: true, crewPositionId: true } }),
     requireArea("jobs"),
     availabilityFor(b.id),
     getSettings(),
     prisma.scanEvent.count({ where: { bookingId: b.id } }),
   ]);
   void _levels;
+  const bringers = Object.fromEntries(b.staff.map((r) => [r.id, r.user.name]));
   return (
     <div className="space-y-4">
       <PositionsEditor
+        bringers={bringers}
         key={b.teamId ?? "ohne"}
         packing={scans > 0}
         bookingId={b.id}
@@ -490,16 +553,20 @@ function DocPanel({ b }: { b: Job }) {
 }
 
 async function TabPersonal({ b }: { b: Job }) {
-  const [people, positions, conflicts] = await Promise.all([
+  const [people, positions, conflicts, gear, slots] = await Promise.all([
     prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, include: { positions: true } }),
     prisma.position.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     crewConflicts(b.id),
+    jobGear(b.id),
+    prisma.jobPosition.findMany({ where: { bookingId: b.id, article: { crewPositionId: { not: null } } }, select: { name: true, quantity: true, children: { where: { staffRequestId: { not: null } }, select: { staffRequestId: true } } } }),
   ]);
+  const openSlots = slots.map((x) => ({ name: x.name, n: x.quantity - new Set(x.children.map((c) => c.staffRequestId)).size })).filter((x) => x.n > 0);
   const teamIds = new Set(b.team?.members.map((m) => m.id) ?? []);
   const asked = new Set(b.staff.filter((x) => x.status === "OFFEN" || x.status === "ZUGESAGT").map((x) => x.userId));
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Angefragtes Personal">
+        {openSlots.length > 0 && <p className="mb-2 rounded-lg border border-amber-700 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">Noch zu besetzen: {openSlots.map((x) => `${x.n.toLocaleString("de-DE")}× ${x.name}`).join(", ")}</p>}
         {b.staff.length === 0 && <p className="text-neutral-500">Noch niemand angefragt.</p>}
         <div className="space-y-2">
           {b.staff.map((r) => (
@@ -509,6 +576,7 @@ async function TabPersonal({ b }: { b: Job }) {
                   <div className="font-medium">{r.user.name} <span className="text-neutral-400">· {r.task}</span></div>
                   <div className="text-xs text-neutral-500">{r.days.map((d) => d.day).sort((x, y) => +x.date - +y.date).map((d) => fmtDay(d.date)).join(", ")}</div>
                   {r.responseNote && <div className="mt-1 text-xs text-neutral-300">„{r.responseNote}“</div>}
+                  <GearNote r={r} gear={gear.get(r.id)} />
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <span className={`text-xs font-semibold ${STAFF_TEXT[r.status]}`}>{STAFF_LABEL[r.status]}</span>
@@ -538,6 +606,27 @@ async function TabPersonal({ b }: { b: Job }) {
         </form>
       </Card>
       <LogisticsCard b={b} />
+    </div>
+  );
+}
+
+/** Was die angefragte Person mitbringt, und ob das Material schon im Job steht. */
+function GearNote({ r, gear }: { r: Job["staff"][number]; gear?: { items: string[]; inJob: string[]; stale: boolean } }) {
+  if (!gear) return null;
+  const list = r.status === "ZUGESAGT" && gear.inJob.length ? gear.inJob : gear.items;
+  return (
+    <div className="mt-1 text-xs">
+      {list.length === 0 ? (
+        <span className="text-amber-300">Für diese Aufgabe liegt laut <Link href={`/backoffice/personal/${r.userId}#material`} className="underline">Personalakte</Link> kein Material bei {r.user.name}.</span>
+      ) : (
+        <span className="text-emerald-300">{r.status !== "ZUGESAGT" ? "Bringt nach der Zusage mit" : gear.inJob.length ? "Bringt mit" : "Liegt bei der Person, steht aber nicht im Job"}: {list.join(", ")}</span>
+      )}
+      {gear.stale && (
+        <form action={refreshGear} className="mt-1 text-amber-300">
+          <input type="hidden" name="staffRequestId" value={r.id} />
+          {gear.inJob.length > 0 && <>Die Personalakte nennt inzwischen: {gear.items.join(", ") || "nichts"}. </>}<button className="py-1 font-semibold underline">In den Job übernehmen</button>
+        </form>
+      )}
     </div>
   );
 }
@@ -682,6 +771,11 @@ async function TabPlaene({ b }: { b: Job }) {
             <span>📄 Angebot A-{o.number}</span><span className="text-xs text-neutral-500">{OFFER_STATUS[o.status]}</span>
           </Link>
         ))}
+        {b.offers.map((o) => (
+          <Link key={`m${o.id}`} href={`/backoffice/angebote/${o.id}/mappe`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
+            <span>📁 Auftraggebermappe zu A-{o.number}</span>
+          </Link>
+        ))}
         {b.documents.map((d) => (
           <Link key={d.id} href={`/backoffice/dokumente/${d.id}`} target="_blank" className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
             <span>📄 {DOC_TYPES[d.type] ?? d.type} D-{d.number}</span><span className="text-xs text-neutral-500">{d.createdAt.toLocaleDateString("de-DE")} · {d.createdBy}</span>
@@ -801,17 +895,41 @@ async function InvoiceForm({ b }: { b: Job }) {
 }
 
 async function TabKalkulation({ b }: { b: Job }) {
-  const [c, { level }, suppliers, own] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), ownMaterialCost(b.id)]);
+  const [c, { level }, suppliers, own, fund] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), ownMaterialCost(b.id), jobFunding(b.id)]);
+  const fundParts = c.positions.filter((p) => p.kind === "FUNDING");
+  const managed = -fundParts.filter((p) => fund.names.includes(p.name)).reduce((n, p) => n + posTotal(p), 0);
+  const hasPositions = c.positions.length > 0;
+  const shares = [["Kunde", c.customer, "bg-amber-500"], ["Verbände (Subvention)", c.funding, "bg-emerald-500"]] as const;
+  const positive = shares.reduce((n, [, v]) => n + Math.max(0, v), 0);
   const ro = level !== "EDIT" && level !== "REQUEST";
   const row = (k: string, v: number, cls = "") => <div className={`flex justify-between ${cls}`}><span>{k}</span><span>{eur(v)}</span></div>;
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Erlös (Positionen, netto)</div><div className="text-2xl font-bold">{eur(c.revenue)}</div></div>
+        <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Einnahmen gesamt (netto)</div><div className="text-2xl font-bold">{eur(c.revenue)}</div></div>
         <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Kosten</div><div className="text-2xl font-bold">{eur(c.cost)}</div></div>
         <div className={`rounded-xl border p-4 ${c.margin < 0 ? "border-red-800" : "border-emerald-800"}`}><div className="text-xs text-neutral-400">Deckungsbeitrag</div><div className="text-2xl font-bold">{eur(c.margin)} <span className="text-sm font-normal text-neutral-400">{c.marginPct.toFixed(0)} %</span></div></div>
         <div className="rounded-xl border border-neutral-800 p-4"><div className="text-xs text-neutral-400">Berechnet / offen</div><div className="text-lg font-bold">{eur(c.invoiced)} <span className="text-sm font-normal text-neutral-400">netto</span></div><div className="text-sm text-amber-400">{eur(c.open)} offen</div></div>
       </div>
+      <Card title="Wer bezahlt den Stream?">
+        {positive > 0 && <div className="mb-3 flex h-4 gap-0.5 overflow-hidden rounded-full" aria-hidden>{shares.filter(([, v]) => v > 0).map(([k, v, color]) => <div key={k} className={color} style={{ width: `${(v / positive) * 100}%` }} />)}</div>}
+        <div className="grid gap-2 text-sm sm:grid-cols-2">
+          {shares.map(([k, v, color]) => (
+            <div key={k} className="flex items-start gap-2">
+              <span className={`mt-1 size-3 shrink-0 rounded-full ${color}`} />
+              <div><div className="text-neutral-400">{k}</div><div className="text-lg font-semibold">{eur(v)}{positive > 0 && v > 0 && <span className="ml-1 text-sm font-normal text-neutral-400">{((v / positive) * 100).toFixed(0)} %</span>}</div></div>
+            </div>
+          ))}
+        </div>
+        {c.customer < 0 && <p className="mt-3 text-sm text-red-300">Die Subvention ist höher als der Preis der Positionen. Bitte prüfe den Paketpreis.</p>}
+        {fundParts.length > 0 && <p className="mt-3 text-sm text-neutral-400">{fundParts.map((p) => `${p.name}${p.description ? ` ${p.description}` : ""}: ${eur(-posTotal(p))}`).join(" · ")}</p>}
+        {Math.abs(fund.total - managed) > 0.005 && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-amber-700 bg-amber-500/10 p-3 text-sm text-amber-100">
+            <span className="flex-1">Nach den Einstellungen gibt es {fund.lines.map((l) => `${eur(l.amount)} ${l.name} ${l.description}`).join(" und ") || "für diesen Job keine Subvention"}. Im Job {managed > 0 ? `stehen ${eur(managed)}` : "ist noch nichts eingetragen"}.{!hasPositions && " Importiere zuerst die Anfrage in die Positionen."}</span>
+            {!ro && hasPositions && <form action={applyFunding}><input type="hidden" name="bookingId" value={b.id} /><button className="btn-ghost !py-1.5 text-sm">Übernehmen</button></form>}
+          </div>
+        )}
+      </Card>
       <Card title="Kostenübersicht">
         <div className="max-w-sm space-y-1 text-sm">
           {row("Zumiete / Fremdleistung (EK)", c.rentCost)}
@@ -884,10 +1002,10 @@ async function TabSendung({ b }: { b: Job }) {
   const [rundown, checks, files, h] = await Promise.all([
     prisma.rundownItem.findMany({ where: { bookingId: b.id }, orderBy: [{ date: "asc" }, { sortOrder: "asc" }] }),
     prisma.techCheck.findMany({ where: { bookingId: b.id }, orderBy: { at: "desc" } }),
-    prisma.customerFile.findMany({ where: { bookingId: b.id, complete: true }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, size: true, mime: true, uploadedBy: true, createdAt: true } }),
+    prisma.customerFile.findMany({ where: { bookingId: b.id, complete: true }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, size: true, mime: true, uploadedBy: true, visibleToCustomer: true, createdAt: true } }),
     headers(),
   ]);
-  const full = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: b.id }, select: { portalToken: true, reportViews: true, reportPeak: true, reportText: true, reportLinks: true } });
+  const full = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: b.id }, select: { portalToken: true, portalAuto: true, portalBlocked: true, status: true, reportViews: true, reportPeak: true, reportText: true, reportLinks: true } });
   const { level } = await requireArea("jobs");
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host") ?? ""}`;
   const dayOpts = b.days.map((d) => d.date.toISOString().slice(0, 10));
@@ -948,19 +1066,27 @@ async function TabSendung({ b }: { b: Job }) {
       <Card title="Kundenportal">
         {full.portalToken ? (
           <div className="space-y-2 text-sm">
-            <p>Der Kunde sieht Status, Termine, Zeiten, Sendeablauf, Angebote, Rechnungen und kann Logos, Grafiken und Werbevideos hochladen.</p>
+            <p>Der Kunde sieht Status, Termine, Sendeablauf, Auftraggebermappe, Rechnungen und die unten freigegebenen Dateien.{portalUploadOpen(full) ? " Eigene Dateien kann er dort hochladen." : " Hochladen kann er erst, wenn ein Angebot freigegeben ist."}</p>
             <a href={`/portal/${full.portalToken}`} target="_blank" className="block break-all font-mono text-xs text-amber-400">{origin}/portal/{full.portalToken}</a>
+            {!portalUploadOpen(full) && <form action={enablePortal}><Hidden id={b.id} /><button className="btn-ghost !py-1.5">Hochladen schon jetzt erlauben</button></form>}
             <form action={disablePortal}><Hidden id={b.id} /><button className="text-xs text-red-400">Link sperren</button></form>
           </div>
         ) : (
-          <form action={enablePortal}><Hidden id={b.id} /><button className="btn-primary !py-1.5">🔗 Kundenportal-Link erzeugen</button></form>
+          <>
+            {full.portalBlocked && <p className="mb-2 text-sm">Das Portal ist gesperrt. Mails und Mappe enthalten keinen Link dorthin.</p>}
+            <form action={enablePortal}><Hidden id={b.id} /><button className="btn-primary !py-1.5">🔗 {full.portalBlocked ? "Portal wieder freigeben (neuer Link)" : "Kundenportal-Link erzeugen"}</button></form>
+          </>
         )}
-        <h3 className="mt-4 text-sm font-semibold">Dateien vom Kunden ({files.length})</h3>
+        <h3 className="mt-4 text-sm font-semibold">Dateien ({files.length})</h3>
+        <p className="text-xs text-neutral-400">Dateien, die ihr hier hochladet, sieht der Kunde erst nach der Freigabe.</p>
         {files.map((f) => (
-          <div key={f.id} className="flex items-center gap-2 border-b border-neutral-800 py-1 text-sm">
-            <a href={`/dateien/${f.id}`} target="_blank" className="flex-1 truncate text-amber-400">{f.mime.startsWith("image/") ? "🖼" : f.mime.startsWith("video/") ? "🎬" : "📄"} {f.name}</a>
+          <div key={f.id} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1 text-sm">
+            <a href={`/dateien/${f.id}`} target="_blank" className="min-w-40 flex-1 truncate text-amber-400">{f.mime.startsWith("image/") ? "🖼" : f.mime.startsWith("video/") ? "🎬" : "📄"} {f.name}</a>
             <a href={`/dateien/${f.id}?dl=1`} className="text-xs text-neutral-400 hover:text-white" title="Herunterladen">⤓</a>
             <span className="text-xs text-neutral-500">{fmtSize(f.size)} · {f.uploadedBy} · {f.createdAt.toLocaleDateString("de-DE")}</span>
+            {f.uploadedBy !== PORTAL_UPLOADER && (
+              <form action={toggleFileVisible}><Hidden id={b.id} /><input type="hidden" name="fileId" value={f.id} /><input type="hidden" name="visible" value={f.visibleToCustomer ? "0" : "1"} /><button className={`text-xs underline ${f.visibleToCustomer ? "text-emerald-400" : "text-neutral-400"}`}>{f.visibleToCustomer ? "✓ im Portal, ausblenden" : "Für Kunden freigeben"}</button></form>
+            )}
             <form action={deleteCustomerFile}><Hidden id={b.id} /><input type="hidden" name="fileId" value={f.id} /><button className="text-xs text-red-400">×</button></form>
           </div>
         ))}
