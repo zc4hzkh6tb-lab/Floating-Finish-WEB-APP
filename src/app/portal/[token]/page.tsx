@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { Blocks } from "@/components/site/Blocks";
 import { loadDesign } from "@/lib/designDb";
 import { getSettings } from "@/lib/settings";
-import { eur, fmtDay, OFFER_STATUS, STATUS_LABEL } from "@/lib/labels";
+import { eur, fmtDay, STATUS_LABEL } from "@/lib/labels";
 import { gross, INVOICE_STATUS, INVOICE_TYPES, paidSum } from "@/lib/pricing";
 import { RUNDOWN_KINDS } from "@/lib/show";
 import { FileUpload } from "@/components/FileUpload";
