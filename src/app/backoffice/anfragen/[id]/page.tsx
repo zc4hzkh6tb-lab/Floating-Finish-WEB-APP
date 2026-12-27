@@ -27,6 +27,7 @@ import {
 } from "../../job-actions";
 import { StatusBadge } from "../../StatusBadge";
 import { Progress, jobSteps } from "../../Progress";
+import { blockedAddons, jobRig } from "@/lib/addonFit";
 import { createStaffRequests, withdrawStaffRequest, addBookingAddon, addHistoryEntry, removeBookingAddon, saveInternalNotes, setBookingPackage, setBookingStatus } from "../../actions";
 import { loadJob, type Job } from "./data";
 import { Card, DayChecks, Hidden, R } from "./ui";
@@ -334,6 +335,9 @@ async function TabAnforderungen({ b }: { b: Job }) {
     loadBookingTexts(),
     b.ledWall ? prisma.ledSize.findUnique({ where: { label: b.ledWall.size } }) : null,
   ]);
+  const rig = jobRig(b);
+  const blocked = blockedAddons(b.package, rig);
+  const unfit = (addonId: string) => (rig?.excludedAddons.some((e) => e.addonId === addonId) ? `nicht mit ${rig.name}` : `nicht mit Paket ${b.package?.name}`);
   const answers = (Array.isArray(b.customAnswers) ? b.customAnswers : []) as { label: string; answer: string }[];
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -342,7 +346,7 @@ async function TabAnforderungen({ b }: { b: Job }) {
         <R k="Sprecher" v={b.speakers} />
         <R k="LED-Bespielung" v={b.ledPlayout ? (playouts.find((o) => o.code === b.ledPlayout)?.name ?? b.ledPlayout) : null} />
         <R k="LED-Wand" v={b.ledWallSource ? (LED_SOURCE[b.ledWallSource as LedSource] ?? b.ledWallSource) : null} />
-        <R k="Im Paket" v={b.package?.includedAddons.map((i) => i.addon.name).join(", ") || "–"} />
+        <R k="Im Paket" v={b.package?.includedAddons.filter((i) => !blocked.has(i.addonId)).map((i) => i.addon.name).join(", ") || "–"} />
         <form action={setBookingPackage} className="mt-3 flex gap-2">
           <Hidden id={b.id} />
           <select key={b.packageId ?? "none"} name="packageId" defaultValue={b.packageId ?? ""} className="input">
@@ -365,6 +369,7 @@ async function TabAnforderungen({ b }: { b: Job }) {
                 <span className="font-medium">{a.addon.name} <span className="text-xs font-normal text-neutral-500">{a.addon.category.name}</span></span>
                 <form action={removeBookingAddon}><input type="hidden" name="bookingAddonId" value={a.id} /><button className="text-xs text-red-400 hover:underline">entfernen</button></form>
               </div>
+              {blocked.has(a.addonId) && <p className="mt-1 text-xs text-red-400">Achtung: {unfit(a.addonId)} möglich. Bitte entfernen oder das Paket ändern.</p>}
               <form action={addBookingAddon} className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <Hidden id={b.id} />
                 <input type="hidden" name="addonId" value={a.addonId} />
@@ -378,7 +383,7 @@ async function TabAnforderungen({ b }: { b: Job }) {
           <Hidden id={b.id} />
           <select name="addonId" className="input" defaultValue="">
             <option value="" disabled>Add-on hinzufügen …</option>
-            {categories.map((c) => <optgroup key={c.id} label={c.name}>{c.addons.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>)}
+            {categories.map((c) => <optgroup key={c.id} label={c.name}>{c.addons.map((a) => <option key={a.id} value={a.id} disabled={blocked.has(a.id)}>{a.name}{blocked.has(a.id) ? ` (${unfit(a.id)})` : ""}</option>)}</optgroup>)}
           </select>
           <DayChecks b={b} selected={new Set(b.days.map((d) => d.id))} />
           <button className="btn-ghost">Hinzufügen</button>
