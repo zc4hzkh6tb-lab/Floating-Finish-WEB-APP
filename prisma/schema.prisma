@@ -476,6 +476,19 @@ model Setting {
   value String
 }
 
+/// Bilder für die Gestaltung der Kundenseiten (öffentlich unter /bilder/[id]). In der Datenbank, damit sie im Backup sind.
+model SiteImage {
+  id        String   @id @default(cuid())
+  name      String
+  mime      String
+  width     Int
+  height    Int
+  size      Int
+  data      Bytes
+  createdBy String
+  createdAt DateTime @default(now())
+}
+
 // ---------- Regeln für die Buchung ----------
 
 enum RuleType {

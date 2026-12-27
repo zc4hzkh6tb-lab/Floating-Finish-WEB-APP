@@ -17,6 +17,7 @@ import {
 } from "@/lib/booking";
 import { fill } from "@/lib/bookingTexts";
 import { textOn } from "@/lib/color";
+import { imageUrl } from "@/lib/design";
 import type { MasterData } from "@/lib/masterdata";
 import { AddressInput, ClassPicker } from "./inputs";
 
@@ -36,7 +37,7 @@ type Errors = Record<string, string>;
 const toErrors = (e: ZodError, prefix = ""): Errors =>
   Object.fromEntries(e.issues.map((i) => [prefix + i.path.join("."), i.message]));
 
-export default function BookingWizard({ data }: { data: MasterData }) {
+export default function BookingWizard({ data, intro, packageImages = {}, addonImages = {} }: { data: MasterData; intro?: React.ReactNode; packageImages?: Record<string, string>; addonImages?: Record<string, string> }) {
   const router = useRouter();
   const t = data.texts;
   const [step, setStep] = useState(0);
@@ -313,6 +314,8 @@ export default function BookingWizard({ data }: { data: MasterData }) {
                     <div key={a.code} className={`rounded-lg border p-3 ${sel ? "border-amber-500 bg-amber-500/5" : "border-neutral-700"} ${inc ? "opacity-70" : ""} ${exc ? "opacity-40" : ""}`}>
                       <label className="flex cursor-pointer items-center gap-3">
                         <input type="checkbox" className="size-4 accent-amber-500" disabled={inc || exc} checked={inc || sel} onChange={() => toggleAddon(a.code)} />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        {addonImages[a.code] && <img src={imageUrl(addonImages[a.code])} alt="" loading="lazy" className="h-14 w-20 shrink-0 rounded-md object-cover" />}
                         <span className="flex-1">{a.name}</span>
                         {inc ? (
                           <span className="rounded bg-emerald-700/40 px-2 py-0.5 text-xs text-emerald-300">im Paket enthalten</span>
@@ -338,6 +341,8 @@ export default function BookingWizard({ data }: { data: MasterData }) {
   const needs = ledOnSiteNeeds({ count: Number(led.count) || 1, size: led.size, placements: led.placements, hasMount: led.hasMount }, t, data.ledSizes.find((x) => x.label === led.size));
 
   return (
+    <>
+    {step === 0 && intro}
     <div className="mx-auto max-w-3xl px-4 py-8">
       <ol className="mb-8 flex flex-wrap gap-2 text-sm">
         {steps.map((s, i) => (
@@ -481,6 +486,8 @@ export default function BookingWizard({ data }: { data: MasterData }) {
                   onClick={() => setPackageCode(rules.customOffer && pkg?.code === p.code ? "" : p.code)}
                   className={`rounded-xl border p-4 text-left transition ${blocked ? "cursor-not-allowed border-neutral-800 opacity-40" : pkg?.code === p.code ? "border-amber-500 bg-amber-500/10" : "border-neutral-700 hover:border-neutral-500"}`}
                 >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {packageImages[p.code] && <img src={imageUrl(packageImages[p.code])} alt="" loading="lazy" className="mb-3 aspect-video w-full rounded-lg object-cover" />}
                   <div className="flex items-center justify-between">
                     <span className="font-semibold">{p.name}</span>
                     <span className="text-amber-400">{p.priceCategory}</span>
@@ -701,6 +708,7 @@ export default function BookingWizard({ data }: { data: MasterData }) {
         )}
       </div>
     </div>
+    </>
   );
 }
 
