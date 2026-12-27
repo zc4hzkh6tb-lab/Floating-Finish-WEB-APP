@@ -434,6 +434,8 @@ model User {
   calendarEvents     CalendarEvent[]
   createdAt          DateTime @default(now())
   staffRequests      StaffRequest[]
+  material           PersonStock[]
+  units              InventoryUnit[]
 }
 
 enum StaffRequestStatus {
@@ -450,6 +452,9 @@ model StaffRequest {
   userId       String
   user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   task         String // Aufgabe, z. B. "Kamera Erdwall"
+  positionId   String? // Personalposition zur Aufgabe, entscheidet über mitgebrachtes Material
+  position     Position?          @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  gear         JobPosition[] // Material, das diese Person mitbringt
   message      String?
   status       StaffRequestStatus @default(OFFEN)
   responseNote String?
@@ -588,6 +593,10 @@ model Position {
   users     User[]
   checklistTemplates ChecklistTemplate[]
   crewRate  CrewRate?
+  bringsGear    Boolean        @default(false) // bringt eigenes Material mit (z. B. Startkamera, Drohnenpilot)
+  gearArticle   Article? // Platzhalter „… mit Material“ für Anlagen, Add-ons und Jobs
+  staffRequests StaffRequest[]
+  personStock   PersonStock[]
 }
 
 // ---------- Lager & Technik ----------
@@ -630,6 +639,21 @@ model ArticleStock {
 
   @@id([articleId, siteId])
   @@index([siteId])
+}
+
+/// Material, das dauerhaft bei einer Person liegt (z. B. Kamera bei Chris). Zählt nicht zum allgemeinen Bestand,
+/// sondern kommt mit, wenn die Person auf einer Position mit eigenem Material zusagt.
+model PersonStock {
+  id        String     @id @default(cuid())
+  articleId String
+  userId    String
+  quantity  Int
+  article   Article    @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  positions Position[] // nur bei diesen Positionen mitbringen, leer = bei allen mit eigenem Material
+
+  @@unique([articleId, userId])
+  @@index([userId])
 }
 
 enum ArticleKind {
@@ -686,6 +710,9 @@ model Article {
   devices         Article[]        @relation("Placeholder")
   siteStock       ArticleStock[]
   placeholderFor  JobPosition[]    @relation("PositionPlaceholder")
+  personStock     PersonStock[]
+  crewPositionId  String?          @unique // Platzhalter für eine Person mit eigenem Material, wird durch die Zusage besetzt
+  crewPosition    Position?        @relation(fields: [crewPositionId], references: [id], onDelete: SetNull)
 }
 
 /// Position im Job (wie in Veranstaltungstechnik-Software): Artikel, Pauschalen, freie Positionen, Überschriften, Zwischensummen, Notizen.
@@ -719,6 +746,8 @@ model JobPosition {
   rentStatus  String? // Zumiete: OFFEN | ANGEFRAGT | BESTAETIGT | ABGESAGT
   supplierId  String?
   supplier    Supplier?      @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  staffRequestId String? // Material, das die Person aus dieser Zusage mitbringt
+  staffRequest   StaffRequest? @relation(fields: [staffRequestId], references: [id], onDelete: Cascade)
 }
 
 /// Nebenkosten eines Jobs für die Kalkulation (Fahrt, Hotel, Verpflegung …).
@@ -795,6 +824,8 @@ model InventoryUnit {
   hours        Float      @default(0) // Laufzeit (Stunden im Einsatz)
   siteId       String? // Standort des Geräts
   site         Site?      @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  holderId     String? // Gerät liegt bei dieser Person (dann ohne Standort)
+  holder       User?      @relation(fields: [holderId], references: [id], onDelete: SetNull)
   maintenance  MaintenanceTask[]
   scans        ScanEvent[]
   damages      DamageReport[]

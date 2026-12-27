@@ -5,6 +5,8 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { fmtDay } from "@/lib/labels";
 import { savePerson } from "../actions";
+import { Holdings } from "../../inventar/personen/Holdings";
+import { holdingData } from "../../inventar/personen/data";
 import { Back, Card, L, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +26,7 @@ function Picks({ name, label, all, selected }: { name: string; label: string; al
 }
 
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
-  const { user: me } = await requireArea("personal");
+  const { user: me, perms } = await requireArea("personal");
   const { id } = await params;
   const [p, positions, quals, lics] = await Promise.all([
     prisma.user.findUnique({
@@ -36,6 +38,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
     prisma.licenseClass.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
   ]);
   if (!p) notFound();
+  const held = perms.material === "NONE" ? null : await holdingData({ userId: id });
   const v = (x: string | null) => x ?? "";
   return (
     <Page
@@ -73,6 +76,13 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           <div className="sm:col-span-4"><SaveButton /></div>
         </form>
       </Card>
+      {held && (
+        <>
+          <h2 id="material" className="pt-4 text-lg font-semibold">Material bei {p.name}</h2>
+          <p className="text-sm text-neutral-400">Kommt mit, sobald {p.name} auf einer Position mit eigenem Material zusagt{held.positions.length > 0 && ` (${held.positions.map((x) => x.name).join(", ")})`}. Es bleibt Teil des Inventars.</p>
+          <Card><Holdings {...held} userId={p.id} readOnly={perms.material === "VIEW"} /></Card>
+        </>
+      )}
       <h2 className="pt-4 text-lg font-semibold">Einsätze</h2>
       <Card>
         {p.staffRequests.length === 0 && <p className="text-sm text-neutral-500">Noch keine Anfragen.</p>}

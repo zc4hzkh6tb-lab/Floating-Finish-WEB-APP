@@ -5,6 +5,7 @@ import { sendPush } from "@/lib/push";
 
 import { revalidatePath } from "next/cache";
 import { Prisma, type AddonGroup, type BookingStatus, type QuestionType } from "@prisma/client";
+import { clearGear, positionForTask } from "@/lib/gear";
 import { prisma } from "@/lib/db";
 import { BOOKING_TEXTS, bookingTextDbKey, type BookingTextDef, type BookingTextKey } from "@/lib/bookingTexts";
 import { STATUS_LABEL, fmtDay } from "@/lib/labels";
@@ -340,10 +341,11 @@ export async function createStaffRequests(f: FormData) {
   const task = str(f, "task");
   if (!userIds.length || !dayIds.length || !task) return;
   const users = await prisma.user.findMany({ where: { id: { in: userIds }, active: true } });
+  const positionId = await positionForTask(task);
   for (const u of users) {
     await prisma.staffRequest.create({
       // Honorar-Vorschlag: Tagessatz × Tage
-      data: { bookingId: id, userId: u.id, task, message: optStr(f, "message"), fee: u.dayRate ? u.dayRate * dayIds.length : null, days: { create: dayIds.map((dayId) => ({ dayId })) } },
+      data: { bookingId: id, userId: u.id, task, positionId, message: optStr(f, "message"), fee: u.dayRate ? u.dayRate * dayIds.length : null, days: { create: dayIds.map((dayId) => ({ dayId })) } },
     });
   }
   const days = await prisma.bookingDay.findMany({ where: { id: { in: dayIds } }, orderBy: { date: "asc" } });
@@ -355,5 +357,6 @@ export async function withdrawStaffRequest(f: FormData) {
   await gate("jobs", "actions.withdrawStaffRequest", "Personalanfrage zurückziehen", f);
   await requireBackoffice();
   const sr = await prisma.staffRequest.update({ where: { id: str(f, "staffRequestId") }, data: { status: "ZURUECKGEZOGEN" }, include: { user: true } });
-  await log(sr.bookingId, `Personalanfrage zurückgezogen: ${sr.user.name} (${sr.task})`);
+  const gear = await clearGear(sr.id);
+  await log(sr.bookingId, `Personalanfrage zurückgezogen: ${sr.user.name} (${sr.task})${gear ? ", mitgebrachtes Material entfernt" : ""}`);
 }

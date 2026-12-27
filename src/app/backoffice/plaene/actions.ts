@@ -76,7 +76,7 @@ export async function planToPositions(f: FormData) {
       else free.push(`${r.qty}× ${r.name}`);
     }
   const [cur, arts, dayCount] = await Promise.all([
-    prisma.jobPosition.findMany({ where: { bookingId }, orderBy: { sortOrder: "asc" } }),
+    prisma.jobPosition.findMany({ where: { bookingId, staffRequestId: null }, orderBy: { sortOrder: "asc" } }),
     prisma.article.findMany({ where: { id: { in: [...need.keys()] } } }),
     prisma.bookingDay.count({ where: { bookingId } }),
   ]);

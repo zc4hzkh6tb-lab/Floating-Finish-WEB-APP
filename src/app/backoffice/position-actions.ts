@@ -9,6 +9,7 @@ import { POS_KINDS, type Pos, type PosKind } from "@/lib/positions";
 import { rentFactor } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
 import { inFixedUnit } from "@/lib/sets";
+import { reapplyGear } from "@/lib/gear";
 import { devicePicker } from "@/lib/placeholders";
 
 export type NewPos = { kind: string; articleId?: string; name?: string; quantity?: number; unitPrice?: number; description?: string; unit?: string; days?: number; includedQty?: number };
@@ -253,7 +254,9 @@ export async function importRequest(bookingId: string, rigId: string | null = nu
     items.push({ kind: "HEADING", name: "Material (Anlage und Add-ons)" });
     for (const [articleId, quantity] of mat) items.push({ kind: "ARTICLE", articleId, quantity, includedQty: quantity });
   }
-  const res = await addPositions(bookingId, items, null);
+  await addPositions(bookingId, items, null);
+  await reapplyGear(bookingId);
+  const res = await list(bookingId);
   await log(bookingId, `Anfrage in Positionen importiert (${items.length} Zeilen)`);
   return res;
 }
