@@ -331,7 +331,7 @@ export default function PlanEditor({
             </div>
           </div>
         )}
-        <div className="min-w-0 flex-1 space-y-3 self-start">
+        <div className={`min-w-0 flex-1 space-y-3 self-start ${paper ? "w-full" : ""}`}>
         <svg
           ref={svg}
           viewBox={`0 0 ${W} ${H}`}
