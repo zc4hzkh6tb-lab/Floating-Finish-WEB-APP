@@ -35,7 +35,7 @@ export default async function PlaceholdersPage() {
     </>
   );
   return (
-    <Page title="Platzhalter-Geräte" intro="Ein Platzhalter steht für eine Geräteart, z. B. „Kamera“. Er gehört in Anlagen, Add-ons und Vorlagen. Der Kunde liest nur diese Bezeichnung. Sobald der Job ein Team hat, wird der Platzhalter mit den Geräten von dessen Standort besetzt." actions={<Link href="/backoffice/inventar/standorte" className="btn-ghost">Standorte & Verteilung</Link>}>
+    <Page title="Platzhalter-Geräte" intro="Ein Platzhalter steht für eine Geräteart, z. B. „Kamera“. Er gehört in Anlagen, Add-ons und Vorlagen. Der Kunde liest nur diese Bezeichnung. Sobald der Job ein Team hat, wird der Platzhalter mit den Geräten von dessen Lagerort besetzt." actions={<Link href="/backoffice/inventar/standorte" className="btn-ghost">Lagerorte & Verteilung</Link>}>
       {placeholders.map((p) => {
         const fixed = p.devices.flatMap((d) => uses(d).map((u) => `${d.name}: ${u}`));
         const used = uses(p);
@@ -51,7 +51,7 @@ export default async function PlaceholdersPage() {
                 <tbody>
                   {p.devices.map((d) => (
                     <tr key={d.id} className="border-t border-neutral-800">
-                      <td className="py-1.5"><Link href={`/backoffice/inventar/${d.id}`} className="hover:text-amber-300"><span className="font-mono text-xs text-neutral-500">{d.number}</span> {d.name}</Link>{!levels.isSpread(d.id) && <span className="ml-2 text-xs text-amber-300">noch keinem Standort zugewiesen</span>}</td>
+                      <td className="py-1.5"><Link href={`/backoffice/inventar/${d.id}`} className="hover:text-amber-300"><span className="font-mono text-xs text-neutral-500">{d.number}</span> {d.name}</Link>{!levels.isSpread(d.id) && <span className="ml-2 text-xs text-amber-300">noch keinem Lagerort zugewiesen</span>}</td>
                       {levels.sites.map((s) => { const n = levels.isSpread(d.id) ? levels.siteHave(d.id, s.id) : 0; return <td key={s.id} className={`px-2 text-right tabular-nums ${n ? "" : "text-neutral-600"}`}>{n || "–"}</td>; })}
                       <td className="text-right">{!readOnly && <form action={setStandsFor}><input type="hidden" name="articleId" value={d.id} /><button className="text-xs text-red-400">entfernen</button></form>}</td>
                     </tr>

@@ -8,7 +8,7 @@ import { Card, L, NewTitle, Page, SaveButton } from "../../ui";
 import { Distribution } from "./Distribution";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Standorte & Verteilung" };
+export const metadata = { title: "Lagerorte & Verteilung" };
 
 export default async function SitesPage() {
   const { level } = await requireArea("material");
@@ -39,26 +39,26 @@ export default async function SitesPage() {
     </>
   );
   return (
-    <Page title="Standorte & Verteilung" intro="Hier legst du fest, welches Material wo liegt. Bekommt ein Job ein Team, stehen dort nur noch die Geräte von dessen Standort zur Auswahl. Artikel ohne Verteilung bleiben für alle Teams verfügbar." actions={<Link href="/backoffice/inventar/platzhalter" className="btn-ghost">Platzhalter-Geräte</Link>}>
+    <Page title="Lagerorte & Verteilung" intro="Hier legst du fest, welches Material wo liegt. Bekommt ein Job ein Team, stehen dort nur noch die Geräte von dessen Lagerort zur Auswahl. Artikel ohne Verteilung bleiben für alle Teams verfügbar." actions={<Link href="/backoffice/inventar/platzhalter" className="btn-ghost">Platzhalter-Geräte</Link>}>
       {sites.map((s) => (
         <Card key={s.id}>
           <details>
             <summary className="cursor-pointer font-semibold">{s.name}<span className="ml-2 text-sm font-normal text-neutral-400">{[s.city, s.teams.map((t) => t.name).join(", ") || "noch kein Team", `${s.stock.length} Artikel`].filter(Boolean).join(" · ")}</span></summary>
             <form action={saveSite} className="mt-3 grid gap-3 sm:grid-cols-4"><input type="hidden" name="id" value={s.id} />{fields(s)}{!readOnly && <div><SaveButton /></div>}</form>
-            {!readOnly && <form action={deleteSite} className="mt-3"><input type="hidden" name="id" value={s.id} /><button className="text-sm text-red-400">Standort löschen (der Bestand gilt dann als nicht verteilt)</button></form>}
+            {!readOnly && <form action={deleteSite} className="mt-3"><input type="hidden" name="id" value={s.id} /><button className="text-sm text-red-400">Lagerort löschen (der Bestand gilt dann als nicht verteilt)</button></form>}
           </details>
         </Card>
       ))}
       {!readOnly && (
         <Card>
           <details open={sites.length === 0}>
-            <summary className="cursor-pointer"><span className="font-semibold text-amber-400">Neuer Standort</span></summary>
+            <summary className="cursor-pointer"><span className="font-semibold text-amber-400">Neuer Lagerort</span></summary>
             <form action={saveSite} className="mt-3 grid gap-3 sm:grid-cols-4">{fields()}<div><SaveButton label="Anlegen" /></div></form>
           </details>
         </Card>
       )}
       <div className="pt-4"><NewTitle>Bestand verteilen</NewTitle>
-        {sites.length === 0 ? <p className="text-sm text-neutral-400">Lege zuerst mindestens einen Standort an.</p> : (
+        {sites.length === 0 ? <p className="text-sm text-neutral-400">Lege zuerst mindestens einen Lagerort an.</p> : (
           <>
             <p className="mb-3 text-sm text-neutral-400">Teile, die fest in einem Koffer stecken, liegen dort, wo der Koffer liegt. Lose Sets ergeben sich aus ihren Teilen.</p>
             <Distribution

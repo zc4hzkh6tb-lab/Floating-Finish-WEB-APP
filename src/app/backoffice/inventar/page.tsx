@@ -50,12 +50,12 @@ export default async function InventarPage({ searchParams }: { searchParams: Pro
         <L label="Sets">
           <select name="art" defaultValue={sp.art ?? ""} className="input"><option value="">alle</option><option value="none">Einzelartikel</option><option value="loose">Lose Sets</option><option value="fixed">Feste Einheiten</option></select>
         </L>
-        {sites.length > 0 && <L label="Standort"><select name="ort" defaultValue={sp.ort ?? ""} className="input"><option value="">alle</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="offen">nicht verteilt</option></select></L>}
+        {sites.length > 0 && <L label="Lagerort"><select name="ort" defaultValue={sp.ort ?? ""} className="input"><option value="">alle</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="offen">nicht verteilt</option></select></L>}
       </Filters>
       <div className="overflow-x-auto rounded-xl border border-neutral-800">
         <table className="ff-cards w-full text-sm">
           <thead className="bg-neutral-900 text-left text-xs text-neutral-400">
-            <tr><th className="p-2">Nr.</th><th className="p-2">Artikel</th><th className="p-2">Kategorie</th><th className="p-2">Art</th><th className="p-2 text-right">Bestand</th><th className="p-2">Geräte</th><th className="p-2">{sites.length ? "Standort / Lagerplatz" : "Lagerort"}</th><th className="p-2">Kunde sieht</th></tr>
+            <tr><th className="p-2">Nr.</th><th className="p-2">Artikel</th><th className="p-2">Kategorie</th><th className="p-2">Art</th><th className="p-2 text-right">Bestand</th><th className="p-2">Geräte</th><th className="p-2">{sites.length ? "Lagerort / Lagerplatz" : "Lagerplatz"}</th><th className="p-2">Kunde sieht</th></tr>
           </thead>
           <tbody>
             {articles.map((a) => {

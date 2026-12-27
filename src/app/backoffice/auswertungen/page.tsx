@@ -9,7 +9,7 @@ import { Page } from "../ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Auswertungen" };
 
-const TABS = [["uebersicht", "Übersicht"], ["leistungen", "Pakete & Add-ons"], ["standorte", "Standorte & Teams"], ["technik", "Inventar & Anlagen"], ["projekte", "Projekte"], ["personal", "Personal"], ["kunden", "Kunden & Orte"]] as const;
+const TABS = [["uebersicht", "Übersicht"], ["leistungen", "Pakete & Add-ons"], ["standorte", "Lagerorte & Teams"], ["technik", "Inventar & Anlagen"], ["projekte", "Projekte"], ["personal", "Personal"], ["kunden", "Kunden & Orte"]] as const;
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const WON = new Set(["BESTAETIGT", "IN_PLANUNG", "GEPLANT", "DURCHGEFUEHRT", "ABGERECHNET"]);
 
@@ -140,8 +140,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       {note && <p className="mt-1 text-xs text-neutral-500">{note}</p>}
     </section>
   );
-  const siteMaterial = tab === "standorte" ? new Map(await Promise.all((site ? [site] : sites).map(async (s) => [s.id, utilization(await articleUse(won, levels, eventDays, s.id))] as const))) : null;
-  const use = tab === "technik" ? await articleUse(won, levels, eventDays, site?.id ?? team?.siteId ?? null) : [];
+  // Material zählt am Standort der Entnahme, deshalb hier auch Jobs anderer Teams
+  const wonAll = inYear.filter((b) => WON.has(b.status) && (!sp.serie || b.series.some((x) => x.series.code === sp.serie)));
+  const siteMaterial = tab === "standorte" ? new Map(await Promise.all((site ? [site] : sites).map(async (s) => [s.id, utilization(await articleUse(wonAll, levels, eventDays, s.id))] as const))) : null;
+  const use = tab === "technik" ? await articleUse(site ? wonAll : won, levels, eventDays, site?.id ?? null) : [];
   const months = MONTHS.map((m, i) => ({ key: m, label: m, value: bs.reduce((n, b) => n + b.days.filter((d) => d.date.getUTCMonth() === i).length, 0) }));
 
   return (
@@ -156,7 +158,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </div>
       {(sites.length > 0 || teams.length > 0) && (
         <div className="flex flex-wrap items-center gap-2">
-          {sites.length > 0 && <><span className="text-sm text-neutral-400">Standort:</span><Link href={link({ ort: undefined })} className={chip(!site)}>alle</Link>{sites.map((s) => <Link key={s.id} href={link({ ort: s.id, team: undefined })} className={chip(site?.id === s.id)}>{s.name}</Link>)}</>}
+          {sites.length > 0 && <><span className="text-sm text-neutral-400">Lagerort:</span><Link href={link({ ort: undefined })} className={chip(!site)}>alle</Link>{sites.map((s) => <Link key={s.id} href={link({ ort: s.id, team: undefined })} className={chip(site?.id === s.id)}>{s.name}</Link>)}</>}
           {teams.length > 0 && <><span className={`${sites.length ? "ml-4 " : ""}text-sm text-neutral-400`}>Team:</span><Link href={link({ team: undefined })} className={chip(!team)}>alle</Link>{teams.map((t) => <Link key={t.id} href={link({ team: t.id, ort: undefined })} className={chip(team?.id === t.id)}>{t.name}</Link>)}</>}
         </div>
       )}
@@ -192,10 +194,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
       {tab === "standorte" && (
         <div className="space-y-6">
-          <p className="text-sm text-neutral-400">Umsatz sind die angenommenen Angebote. 100 % Auslastung heißt: im Einsatz an jedem Tag, an dem irgendein Team einen Auftrag hatte ({eventDays} Tage). „Material“ zeigt, wie viel des Bestands am Standort an diesen Tagen unterwegs war.</p>
-          {compare("Standorte", [
+          <p className="text-sm text-neutral-400">Umsatz sind die angenommenen Angebote. 100 % Auslastung heißt: im Einsatz an jedem Tag, an dem irgendein Team einen Auftrag hatte ({eventDays} Tage). „Material“ zeigt, wie viel des Bestands am Lagerort an diesen Tagen unterwegs war.</p>
+          {compare("Lagerorte", [
             ...(site ? [site] : sites).map((s) => ({ key: s.id, label: s.name, jobs: bs.filter((b) => b.team?.siteId === s.id), material: siteMaterial?.get(s.id) ?? null })),
-            ...(!site && bs.some((b) => !b.team?.siteId) ? [{ key: "ohne", label: "ohne Standort", jobs: bs.filter((b) => !b.team?.siteId), material: null }] : []),
+            ...(!site && bs.some((b) => !b.team?.siteId) ? [{ key: "ohne", label: "ohne Lagerort", jobs: bs.filter((b) => !b.team?.siteId), material: null }] : []),
           ])}
           {compare("Teams", [
             ...teams.filter((t) => (!team || t.id === team.id) && (!site || t.siteId === site.id)).map((t) => ({ key: t.id, label: <><span className="mr-2 inline-block size-2.5 rounded-full" style={{ background: t.color }} />{t.name}</>, jobs: bs.filter((b) => b.teamId === t.id) })),

@@ -55,7 +55,7 @@ export function Distribution({ rows, sites, cats, readOnly }: Props) {
           {!readOnly && (
             <span className="ml-auto flex items-center gap-2 text-sm">
               <span className="text-neutral-400">Rest der angezeigten Artikel an</span>
-              <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Zielstandort" className="input !w-auto">{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+              <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Ziel-Lagerort" className="input !w-auto">{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
               <button type="button" onClick={fill} className="btn-ghost !py-1.5">eintragen</button>
             </span>
           )}

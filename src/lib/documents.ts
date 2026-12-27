@@ -39,7 +39,7 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
   const [b, tree, supplier] = await Promise.all([
     prisma.bookingRequest.findUniqueOrThrow({
       where: { id: bookingId },
-      include: { days: { orderBy: { date: "asc" } }, organizerRef: true, owner: true, positions: { orderBy: { sortOrder: "asc" }, include: { article: { include: { standsFor: { select: { name: true } } } }, placeholder: { select: { name: true } } } } },
+      include: { days: { orderBy: { date: "asc" } }, organizerRef: true, owner: true, positions: { orderBy: { sortOrder: "asc" }, include: { article: { include: { standsFor: { select: { name: true } } } }, placeholder: { select: { name: true } }, fromSite: { select: { name: true } } } } },
     }),
     categoryTree(),
     supplierId ? prisma.supplier.findUnique({ where: { id: supplierId } }) : null,
@@ -70,7 +70,7 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
       rentIn: p.rentIn,
       // Bundle-Teile bleiben in der Packliste beim Bundle
       category: inBundle && parent ? catOf(parent) : catOf(p),
-      storage: p.article?.storage ?? null,
+      storage: [p.fromSite?.name, p.article?.storage].filter(Boolean).join(", ") || null,
       // Bundle mit eigenem (überschriebenem) Gewicht/Maß zählt selbst, sonst zählen die Teile
       weightKg: inOwn(p, (a) => a?.weightKg != null) ? null : (p.article?.weightKg ?? null),
       volumeL: inOwn(p, (a) => vol(a) != null) ? null : vol(p.article),
@@ -103,7 +103,7 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
     const rent = lines.filter((l) => physical(l) && l.rentIn);
     for (const s of short) {
       const base = lines.find((l) => l.kind === "ARTICLE" && l.number === s.number && !l.rentIn && !l.inUnit);
-      if (base) rent.push({ ...base, quantity: s.need - s.have, rentIn: true, description: `Fehlmenge aus eigenem Bestand${s.site ? ` (Standort ${s.site})` : ""}` });
+      if (base) rent.push({ ...base, quantity: s.need - s.have, rentIn: true, description: `Fehlmenge aus eigenem Bestand${s.site ? ` (Lagerort ${s.site})` : ""}` });
     }
     lines = rent;
   }

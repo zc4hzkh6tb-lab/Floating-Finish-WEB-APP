@@ -44,7 +44,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
       <L label="Inventar-Nr."><input name="inventoryNo" defaultValue={u?.inventoryNo ?? ""} className="input" /></L>
       <L label="Seriennummer"><input name="serial" defaultValue={u?.serial ?? ""} className="input" /></L>
       <L label="Status"><select name="status" defaultValue={u?.status ?? "OK"} className="input">{Object.entries(UNIT_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></L>
-      {levels.sites.length > 0 && <L label="Standort"><select name="siteId" defaultValue={u?.siteId ?? ""} className="input"><option value="">–</option>{levels.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></L>}
+      {levels.sites.length > 0 && <L label="Lagerort"><select name="siteId" defaultValue={u?.siteId ?? ""} className="input"><option value="">–</option>{levels.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></L>}
       <L label="Kaufdatum"><input name="purchaseDate" type="date" defaultValue={u?.purchaseDate?.toISOString().slice(0, 10) ?? ""} className="input" /></L>
       <L label="Notiz"><input name="note" defaultValue={u?.note ?? ""} className="input" /></L>
       <L label="Scan-Code (optional)"><input name="code" defaultValue={u?.code ?? ""} placeholder="leer = eigener QR" className="input" /></L>
@@ -62,7 +62,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
           <L label="Hersteller"><input name="manufacturer" defaultValue={a.manufacturer ?? ""} className="input" /></L>
           <L label="Modell"><input name="model" defaultValue={a.model ?? ""} className="input" /></L>
           <L label="Interne Bezeichnung"><input name="internalName" defaultValue={a.internalName ?? ""} className="input" /></L>
-          <L label="Lagerort"><input name="storage" defaultValue={a.storage ?? ""} className="input" /></L>
+          <L label="Lagerplatz"><input name="storage" defaultValue={a.storage ?? ""} className="input" /></L>
           <L label="Barcode (Mengenartikel, optional)"><input name="barcode" defaultValue={a.barcode ?? ""} placeholder="z. B. EAN vom Hersteller" className="input" /></L>
           {kind === "loose" ? (
             <L label="Bestand"><input type="hidden" name="quantity" value={a.quantity} /><div className="input !bg-transparent text-neutral-400">{level?.have ?? 0}× aus Teilen möglich</div></L>
@@ -156,7 +156,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
       {a.isBundle ? <>{composition}{masterData}</> : <>{masterData}{composition}</>}
       {levels.sites.length > 0 && (
         <>
-          <h2 id="standorte" className="pt-4 text-lg font-semibold">Standorte</h2>
+          <h2 id="standorte" className="pt-4 text-lg font-semibold">Lagerorte</h2>
           {kind === "loose" ? <p className="text-sm text-neutral-400">Aus den Teilen vor Ort möglich: {levels.sites.map((s) => `${s.name} ${levels.siteHave(a.id, s.id)}×`).join(", ")}</p> : <Distribution readOnly={access === "VIEW"} sites={levels.sites.map((s) => ({ id: s.id, name: s.name }))} rows={[{ id: a.id, number: a.number, name: a.name, categoryId: a.categoryId, fixed: kind === "fixed", total: level?.toSpread ?? 0, at: Object.fromEntries(levels.spread.get(a.id) ?? []) }]} />}
         </>
       )}

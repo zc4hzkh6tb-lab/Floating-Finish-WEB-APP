@@ -1,6 +1,5 @@
 import "server-only";
 import { prisma } from "./db";
-import { setContents, setKind } from "./sets";
 import { availabilityFor, countedPositions } from "./stock";
 
 export type Pick = { articleId: string; quantity: number };
@@ -13,7 +12,7 @@ export type Pick = { articleId: string; quantity: number };
 export async function devicePicker(bookingId: string, ignore: string[] = []) {
   const [avail, rows] = await Promise.all([
     availabilityFor(bookingId),
-    prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", articleId: { not: null } }, select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true } }),
+    prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", articleId: { not: null } }, select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, fromSiteId: true } }),
   ]);
   const { levels, site, have, other } = avail;
   const used = new Map<string, number>();
@@ -23,10 +22,9 @@ export async function devicePicker(bookingId: string, ignore: string[] = []) {
     found = false;
     for (const r of rows) if (r.bundleChild && r.parentId && skip.has(r.parentId) && !skip.has(r.id)) { skip.add(r.id); found = true; }
   }
-  for (const r of countedPositions(rows, levels.articles)) if (!r.rentIn && !skip.has(r.id)) book(r.articleId!, r.quantity);
+  for (const r of countedPositions(rows, levels.articles)) if (!r.rentIn && !skip.has(r.id) && (!r.fromSiteId || r.fromSiteId === site?.id)) book(r.articleId!, r.quantity);
 
-  // Was ein Gerät belegt: sich selbst, bei losen Sets die Teile
-  const parts = (id: string): [string, number][] => (setKind(levels.articles.get(id) ?? {}) === "loose" ? [...setContents(id, levels.articles, levels.items)] : [[id, 1]]);
+  const parts = levels.partsOf;
   const free = (id: string) => {
     const p = parts(id);
     return p.length ? Math.max(0, Math.min(...p.map(([a, qty]) => Math.floor(((have[a] ?? 0) - (other[a] ?? 0) - (used.get(a) ?? 0)) / qty)))) : 0;

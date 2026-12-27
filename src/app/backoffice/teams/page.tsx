@@ -15,7 +15,7 @@ export default async function TeamsPage() {
   ]);
   const Members = ({ selected }: { selected: Set<string> }) => (
     <div className="sm:col-span-4">
-      <span className="mb-1 block text-xs text-neutral-400">Mitglieder</span>
+      <span className="mb-1 block text-xs text-neutral-400">Stammpersonal (wird im Job zuerst zum Anfragen vorgeschlagen)</span>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {people.map((p) => (
           <label key={p.id} className="flex items-center gap-1.5 text-sm">
@@ -29,22 +29,22 @@ export default async function TeamsPage() {
   const fields = (t?: (typeof teams)[number]) => (
     <>
       <L label="Name"><input name="name" defaultValue={t?.name} className="input" required /></L>
-      <L label="Materialstandort"><select name="siteId" defaultValue={t?.siteId ?? ""} className="input"><option value="">– keiner –</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></L>
-      <L label="Ort für die Karte (leer = Materialstandort)"><input name="base" defaultValue={t?.base ?? ""} className="input" placeholder="z. B. Musterstadt" /></L>
+      <L label="Lagerort"><select name="siteId" defaultValue={t?.siteId ?? ""} className="input"><option value="">– keiner –</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></L>
+      <L label="Ort für die Karte (leer = Lagerort)"><input name="base" defaultValue={t?.base ?? ""} className="input" placeholder="z. B. Musterstadt" /></L>
       <L label="Farbe"><input type="color" name="color" defaultValue={t?.color ?? "#0ea5e9"} className="h-10 w-16 cursor-pointer rounded border border-neutral-700 bg-neutral-900" /></L>
       <L label="Reihenfolge"><input name="sortOrder" type="number" defaultValue={t?.sortOrder ?? 0} className="input" /></L>
       <L label="Notizen" className="sm:col-span-4"><input name="notes" defaultValue={t?.notes ?? ""} className="input" /></L>
     </>
   );
   return (
-    <Page title="Kamerateams" intro="Interne Teams. Der Kunde sieht sie nie. Im Job wählst du aus, welches Team ihn übernimmt. Mit einem Materialstandort wird der Job aus dem Bestand dort bestückt.">
+    <Page title="Kamerateams" intro="Interne Teams. Der Kunde sieht sie nie. Im Job wählst du aus, welches Team ihn übernimmt. Mit einem Lagerort wird der Job aus dem Bestand dort bestückt.">
       {teams.map((t) => (
         <Card key={t.id} muted={!t.active}>
           <details>
             <summary className="flex cursor-pointer items-center gap-2 font-semibold">
               <span className="inline-block size-3 rounded-full" style={{ background: t.color }} />
               {t.name}
-              <span className="text-sm font-normal text-neutral-400">· {t.members.map((m) => m.name).join(", ") || "keine Mitglieder"} · {t.site ? `Material: ${t.site.name}` : "ohne Materialstandort"} · {t._count.bookings} Jobs</span>
+              <span className="text-sm font-normal text-neutral-400">· {t.members.map((m) => m.name).join(", ") || "kein Stammpersonal"} · {t.site ? `Material: ${t.site.name}` : "ohne Lagerort"} · {t._count.bookings} Jobs</span>
             </summary>
             <form action={saveTeam} className="mt-3 grid gap-3 sm:grid-cols-4">
               <input type="hidden" name="id" value={t.id} />
