@@ -19,7 +19,7 @@ export const SETTINGS_NAV: NavGroup[] = [
   g("firma", "Firma", ["/einstellungen", "Firmendaten & Texte"], ["/daten/kalendergruppen", "Kalendergruppen"]),
   g("mitarbeiter", "Mitarbeiter", ["/personal", "Mitarbeiterverwaltung"], ["/teams", "Kamerateams"], ["/daten/positionen", "Positionen"], ["/daten/qualifikationen", "Qualifikationen"], ["/daten/fuehrerscheine", "Führerscheine"]),
   g("zugaenge", "Zugänge", ["/nutzer", "Nutzer & Zugänge"], ["/nutzer?tab=genehmigungen", "Genehmigungen"]),
-  g("buchung", "Buchungsseite", ["/gestaltung", "Gestaltung"], ["/stammdaten/pakete", "Pakete"], ["/stammdaten/addons", "Add-ons"], ["/daten/regeln", "Regeln"], ["/stammdaten/serien", "Serien"], ["/stammdaten/klassen", "Klassen"], ["/daten/led-bespielung", "LED-Bespielung"], ["/stammdaten/led-groessen", "LED-Größen"], ["/fragen", "Eigene Fragen"], ["/stammdaten/texte", "Buchungstexte"]),
+  g("buchung", "Buchungsseite", ["/gestaltung", "Gestaltung"], ["/stammdaten/pakete", "Pakete"], ["/stammdaten/addons", "Add-ons"], ["/stammdaten/addon-anlagen", "Add-ons je Anlage"], ["/daten/regeln", "Regeln"], ["/stammdaten/serien", "Serien"], ["/stammdaten/klassen", "Klassen"], ["/daten/led-bespielung", "LED-Bespielung"], ["/stammdaten/led-groessen", "LED-Größen"], ["/fragen", "Eigene Fragen"], ["/stammdaten/texte", "Buchungstexte"]),
   g("plan", "Plan-Editor", ["/daten/plan-symbole", "Plan-Symbole"], ["/plaene/sets", "Symbol-Sets"]),
 ];
 

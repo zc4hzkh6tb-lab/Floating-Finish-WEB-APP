@@ -488,9 +488,9 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {packageImages[p.code] && <img src={imageUrl(packageImages[p.code])} alt="" loading="lazy" className="mb-3 aspect-video w-full rounded-lg object-cover" />}
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3">
                     <span className="font-semibold">{p.name}</span>
-                    <span className="text-amber-400">{p.priceCategory}</span>
+                    <span className="whitespace-nowrap text-amber-400">{p.priceCategory}</span>
                   </div>
                   {recommended?.code === p.code && <div className="mt-1 text-xs font-semibold uppercase text-amber-400">Empfohlen</div>}
                   <p className="mt-2 text-sm text-neutral-400">{p.description}</p>

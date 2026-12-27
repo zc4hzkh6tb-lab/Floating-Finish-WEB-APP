@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { TIME_ANCHORS } from "@/lib/eventTemplates";
 import { requireArea } from "@/lib/gate";
+import { blockedAddons, jobFitInclude, jobRig } from "@/lib/addonFit";
 import { Back, Card, DeleteButton, L, Page, SaveButton } from "../../ui";
 import { deleteEventTemplate, deleteTemplateItem, deleteTemplateTime, duplicateEventTemplate, saveEventTemplate, saveTemplateItem, saveTemplateTime } from "../actions";
 
@@ -24,7 +25,7 @@ export default async function EventTemplatePage({ params }: { params: Promise<{ 
   await requireArea("plaene");
   const { id } = await params;
   const [t, rigs, packages, categories, checklists, plans, articles] = await Promise.all([
-    prisma.eventTemplate.findUnique({ where: { id }, include: { addons: true, checklists: true, plans: true, times: true, items: { include: { article: true }, orderBy: { article: { name: "asc" } } } } }),
+    prisma.eventTemplate.findUnique({ where: { id }, include: { addons: true, checklists: true, plans: true, times: true, rig: jobFitInclude.eventTemplate.select.rig, package: jobFitInclude.package, items: { include: { article: true }, orderBy: { article: { name: "asc" } } } } }),
     prisma.rig.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.package.findMany({ orderBy: { sortOrder: "asc" }, include: { rig: true } }),
     prisma.addonCategory.findMany({ orderBy: { sortOrder: "asc" }, include: { addons: { orderBy: { sortOrder: "asc" } } } }),
@@ -33,6 +34,8 @@ export default async function EventTemplatePage({ params }: { params: Promise<{ 
     prisma.article.findMany({ where: { active: true }, orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }], include: { category: true } }),
   ]);
   if (!t) notFound();
+  const blocked = blockedAddons(t.package, jobRig({ package: t.package, packageId: t.packageId, eventTemplate: t }));
+  const unfit = t.addons.filter((a) => blocked.has(a.id));
   const anchorRank = Object.keys(TIME_ANCHORS);
   const times = [...t.times].sort((a, b) => anchorRank.indexOf(a.anchor) - anchorRank.indexOf(b.anchor) || a.dayOffset - b.dayOffset || a.time.localeCompare(b.time));
   // Inaktives nur zeigen, wenn es in der Vorlage schon gewählt ist
@@ -69,9 +72,10 @@ export default async function EventTemplatePage({ params }: { params: Promise<{ 
           </div>
         </Card>
         <Card title="Add-ons">
+          {unfit.length > 0 && <p className="mb-3 text-sm text-red-400">Passt nicht zur gewählten Anlage oder zum Paket und wird im Job weggelassen: {unfit.map((a) => a.name).join(", ")}</p>}
           <div className="space-y-3">
             {categories.map((c) => ({ ...c, addons: usable(c.addons, t.addons) })).filter((c) => c.addons.length).map((c) => (
-              <div key={c.id}><div className="mb-1 text-xs text-neutral-500">{c.name}</div><Checks name="addonIds" options={c.addons} selected={t.addons} empty="" /></div>
+              <div key={c.id}><div className="mb-1 text-xs text-neutral-500">{c.name}</div><Checks name="addonIds" options={c.addons.map((a) => (blocked.has(a.id) ? { ...a, name: `${a.name} (passt nicht)` } : a))} selected={t.addons} empty="" /></div>
             ))}
           </div>
         </Card>

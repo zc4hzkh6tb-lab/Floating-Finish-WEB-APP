@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { jobFitInclude } from "@/lib/addonFit";
 
 export async function loadJob(id: string) {
   return prisma.bookingRequest.findUnique({
@@ -6,7 +7,7 @@ export async function loadJob(id: string) {
     include: {
       days: { orderBy: { date: "asc" } },
       times: { orderBy: [{ date: "asc" }, { time: "asc" }] },
-      package: { include: { includedAddons: { include: { addon: true } } } },
+      package: { include: { ...jobFitInclude.package.include, includedAddons: { include: { addon: true } } } },
       series: { include: { series: true } },
       addons: { include: { addon: { include: { category: true } }, days: { include: { day: true } } }, orderBy: { addon: { sortOrder: "asc" } } },
       ledWall: true,
@@ -20,7 +21,7 @@ export async function loadJob(id: string) {
       chat: { include: { _count: { select: { messages: true } } } },
       documents: { orderBy: { createdAt: "desc" } },
       owner: true,
-      eventTemplate: { select: { id: true, name: true } },
+      eventTemplate: { select: { id: true, name: true, ...jobFitInclude.eventTemplate.select } },
       team: { include: { members: true } },
       organizerRef: true,
       locationRef: true,
