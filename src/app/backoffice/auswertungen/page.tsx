@@ -2,12 +2,14 @@ import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
+import { stockLevels } from "@/lib/stock";
+import { articleUse, dayKeys, utilization } from "@/lib/utilization";
 import { Page } from "../ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Auswertungen" };
 
-const TABS = [["uebersicht", "Übersicht"], ["leistungen", "Pakete & Add-ons"], ["technik", "Inventar & Anlagen"], ["projekte", "Projekte"], ["personal", "Personal"], ["kunden", "Kunden & Orte"]] as const;
+const TABS = [["uebersicht", "Übersicht"], ["leistungen", "Pakete & Add-ons"], ["standorte", "Lagerorte & Teams"], ["technik", "Inventar & Anlagen"], ["projekte", "Projekte"], ["personal", "Personal"], ["kunden", "Kunden & Orte"]] as const;
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const WON = new Set(["BESTAETIGT", "IN_PLANUNG", "GEPLANT", "DURCHGEFUEHRT", "ABGERECHNET"]);
 
@@ -47,7 +49,7 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
 
 const sortDesc = (rows: Bar[]) => rows.sort((a, b) => b.value - a.value);
 
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ jahr?: string; serie?: string; tab?: string }> }) {
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ jahr?: string; serie?: string; ort?: string; team?: string; tab?: string }> }) {
   await requireArea("auswertungen");
   const sp = await searchParams;
   const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "uebersicht";
@@ -62,14 +64,26 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       staff: { include: { user: true, days: true } },
       locationRef: true,
       organizerRef: true,
+      team: { include: { site: true } },
     },
     orderBy: { createdAt: "asc" },
   });
   const yearOf = (b: (typeof all)[number]) => (b.days.length ? Math.min(...b.days.map((d) => d.date.getUTCFullYear())) : b.createdAt.getFullYear());
   const years = [...new Set([...all.map(yearOf), new Date().getFullYear()])].sort((a, b) => b - a);
   const year = sp.jahr === "alle" ? null : Number(sp.jahr) || new Date().getFullYear();
-  const series = await prisma.series.findMany({ orderBy: { sortOrder: "asc" } });
-  const bs = all.filter((b) => (year === null || yearOf(b) === year) && (!sp.serie || b.series.some((s) => s.series.code === sp.serie)));
+  const [series, teams, levels] = await Promise.all([
+    prisma.series.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.crewTeam.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    stockLevels(),
+  ]);
+  const { sites } = levels;
+  const site = sites.find((s) => s.id === sp.ort) ?? null;
+  const team = teams.find((t) => t.id === sp.team) ?? null;
+  const inYear = all.filter((b) => year === null || yearOf(b) === year);
+  const bs = inYear.filter((b) => (!sp.serie || b.series.some((s) => s.series.code === sp.serie)) && (!site || b.team?.siteId === site.id) && (!team || b.teamId === team.id));
+  // Vergleichsmaßstab für die Auslastung: Tage, an denen irgendein Team im Einsatz war
+  const eventDays = dayKeys(inYear.filter((b) => WON.has(b.status))).size;
+  const pct = (v: number | null) => (v === null ? "–" : `${Math.round(v * 100)} %`);
 
   const offerNet = (o: (typeof bs)[number]["offers"][number]) => o.items.reduce((n, i) => n + lineSum(i), 0);
   const accepted = bs.flatMap((b) => b.offers.filter((o) => o.status === "ANGENOMMEN"));
@@ -77,7 +91,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const won = bs.filter((b) => WON.has(b.status));
   const vaDays = bs.reduce((n, b) => n + b.days.length, 0);
   const link = (p: Record<string, string | undefined>) => {
-    const q = new URLSearchParams(Object.entries({ jahr: sp.jahr, serie: sp.serie, tab, ...p }).filter(([, v]) => v) as [string, string][]);
+    const q = new URLSearchParams(Object.entries({ jahr: sp.jahr, serie: sp.serie, ort: sp.ort, team: sp.team, tab, ...p }).filter(([, v]) => v) as [string, string][]);
     return `/backoffice/auswertungen?${q}`;
   };
 
@@ -90,10 +104,50 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     }
     return m;
   };
+  type Jobs = typeof bs;
+  const revenueOf = (list: Jobs) => list.reduce((n, b) => n + b.offers.filter((o) => o.status === "ANGENOMMEN").reduce((m, o) => m + offerNet(o), 0), 0);
+  const chip = (on: boolean) => `rounded-full border px-3 py-1 text-sm ${on ? "border-amber-500 bg-amber-500 text-black" : "border-neutral-700"}`;
+  /** Vergleich mehrerer Gruppen: Anfragen, Aufträge, Umsatz und Tage im Einsatz. */
+  const compare = (title: string, groups: { key: string; label: React.ReactNode; jobs: Jobs; material?: number | null }[], note?: string) => (
+    <section>
+      <h3 className="mb-2 font-semibold">{title}</h3>
+      <div className="overflow-x-auto rounded-xl border border-neutral-800">
+        <table className="w-full text-sm">
+          <thead className="bg-neutral-900 text-left text-xs text-neutral-400"><tr><th className="p-2">Name</th><th className="p-2 text-right">Anfragen</th><th className="p-2 text-right">Aufträge</th><th className="p-2 text-right">Umsatz netto</th><th className="p-2 text-right">je VA-Tag</th><th className="p-2 text-right">Einsatztage</th><th className="p-2 text-right">Auslastung</th>{groups.some((g) => g.material !== undefined) && <th className="p-2 text-right">Material</th>}</tr></thead>
+          <tbody>
+            {groups.map((g) => {
+              const w = g.jobs.filter((b) => WON.has(b.status));
+              const paid = w.filter((b) => b.offers.some((o) => o.status === "ANGENOMMEN"));
+              const paidDays = paid.reduce((n, b) => n + b.days.length, 0);
+              const busy = dayKeys(w).size;
+              return (
+                <tr key={g.key} className="border-t border-neutral-800 tabular-nums">
+                  <td className="p-2">{g.label}</td>
+                  <td className="p-2 text-right">{g.jobs.length}</td>
+                  <td className="p-2 text-right">{w.length}</td>
+                  <td className="p-2 text-right">{eur(revenueOf(w))}</td>
+                  <td className="p-2 text-right">{paidDays ? eur(revenueOf(paid) / paidDays) : "–"}</td>
+                  <td className="p-2 text-right">{busy}</td>
+                  <td className="p-2 text-right">{pct(eventDays ? busy / eventDays : null)}</td>
+                  {g.material !== undefined && <td className="p-2 text-right">{pct(g.material)}</td>}
+                </tr>
+              );
+            })}
+            {groups.length === 0 && <tr><td colSpan={8} className="p-4 text-center text-neutral-500">Noch nichts angelegt.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {note && <p className="mt-1 text-xs text-neutral-500">{note}</p>}
+    </section>
+  );
+  // Material zählt am Standort der Entnahme, deshalb hier auch Jobs anderer Teams
+  const wonAll = inYear.filter((b) => WON.has(b.status) && (!sp.serie || b.series.some((x) => x.series.code === sp.serie)));
+  const siteMaterial = tab === "standorte" ? new Map(await Promise.all((site ? [site] : sites).map(async (s) => [s.id, utilization(await articleUse(wonAll, levels, eventDays, s.id))] as const))) : null;
+  const use = tab === "technik" ? await articleUse(site ? wonAll : won, levels, eventDays, site?.id ?? null) : [];
   const months = MONTHS.map((m, i) => ({ key: m, label: m, value: bs.reduce((n, b) => n + b.days.filter((d) => d.date.getUTCMonth() === i).length, 0) }));
 
   return (
-    <Page title="Auswertungen" intro="Alle Zahlen beziehen sich auf den gewählten Zeitraum (Jahr des ersten VA-Tags) und die gewählte Serie. Fahre über einen Balken für Details.">
+    <Page title="Auswertungen" intro="Alle Zahlen beziehen sich auf den gewählten Zeitraum (Jahr des ersten VA-Tags) und die gewählten Filter. Fahre über einen Balken für Details.">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-neutral-400">Jahr:</span>
         {years.map((y) => <Link key={y} href={link({ jahr: String(y) })} className={`rounded-full border px-3 py-1 text-sm ${year === y ? "border-amber-500 bg-amber-500 text-black" : "border-neutral-700"}`}>{y}</Link>)}
@@ -102,6 +156,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <Link href={link({ serie: undefined })} className={`rounded-full border px-3 py-1 text-sm ${!sp.serie ? "border-amber-500 bg-amber-500 text-black" : "border-neutral-700"}`}>alle</Link>
         {series.map((s) => <Link key={s.id} href={link({ serie: s.code })} className={`rounded-full border px-3 py-1 text-sm ${sp.serie === s.code ? "border-amber-500 bg-amber-500 text-black" : "border-neutral-700"}`}>{s.code}</Link>)}
       </div>
+      {(sites.length > 0 || teams.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {sites.length > 0 && <><span className="text-sm text-neutral-400">Lagerort:</span><Link href={link({ ort: undefined })} className={chip(!site)}>alle</Link>{sites.map((s) => <Link key={s.id} href={link({ ort: s.id, team: undefined })} className={chip(site?.id === s.id)}>{s.name}</Link>)}</>}
+          {teams.length > 0 && <><span className={`${sites.length ? "ml-4 " : ""}text-sm text-neutral-400`}>Team:</span><Link href={link({ team: undefined })} className={chip(!team)}>alle</Link>{teams.map((t) => <Link key={t.id} href={link({ team: t.id, ort: undefined })} className={chip(team?.id === t.id)}>{t.name}</Link>)}</>}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1 border-b border-neutral-800">
         {TABS.map(([k, l]) => <Link key={k} href={link({ tab: k })} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-amber-500 text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>{l}</Link>)}
       </div>
@@ -132,8 +192,25 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
       )}
 
+      {tab === "standorte" && (
+        <div className="space-y-6">
+          <p className="text-sm text-neutral-400">Umsatz sind die angenommenen Angebote. 100 % Auslastung heißt: im Einsatz an jedem Tag, an dem irgendein Team einen Auftrag hatte ({eventDays} Tage). „Material“ zeigt, wie viel des Bestands am Lagerort an diesen Tagen unterwegs war.</p>
+          {compare("Lagerorte", [
+            ...(site ? [site] : sites).map((s) => ({ key: s.id, label: s.name, jobs: bs.filter((b) => b.team?.siteId === s.id), material: siteMaterial?.get(s.id) ?? null })),
+            ...(!site && bs.some((b) => !b.team?.siteId) ? [{ key: "ohne", label: "ohne Lagerort", jobs: bs.filter((b) => !b.team?.siteId), material: null }] : []),
+          ])}
+          {compare("Teams", [
+            ...teams.filter((t) => (!team || t.id === team.id) && (!site || t.siteId === site.id)).map((t) => ({ key: t.id, label: <><span className="mr-2 inline-block size-2.5 rounded-full" style={{ background: t.color }} />{t.name}</>, jobs: bs.filter((b) => b.teamId === t.id) })),
+            ...(!team && !site && bs.some((b) => !b.teamId) ? [{ key: "ohne", label: "ohne Team", jobs: bs.filter((b) => !b.teamId) }] : []),
+          ])}
+          {compare("Serien", series.map((s) => ({ key: s.code, label: s.name, jobs: bs.filter((b) => b.series.some((x) => x.seriesId === s.id)) })).filter((g) => g.jobs.length), "Ein Job mit mehreren Serien zählt bei jeder davon voll mit.")}
+        </div>
+      )}
+
       {tab === "technik" && (
         <div className="grid gap-4 lg:grid-cols-2">
+          <Bars title={`Auslastung je Artikel${site ? `, ${site.name}` : ""}`} rows={sortDesc(use.filter((u) => u.pieceDays > 0 && u.capacity > 0).map((u) => ({ key: u.id, label: u.name, value: Math.round((u.pieceDays / u.capacity) * 100), display: pct(u.pieceDays / u.capacity), sub: `${u.pieceDays.toLocaleString("de-DE")} Stück-Tage` }))).slice(0, 20)} empty="Noch kein Material in beauftragten Jobs" />
+          <Bars title="Umsatz je Artikel (einzeln berechnet, ohne Paketanteil)" rows={sortDesc(use.filter((u) => u.revenue > 0).map((u) => ({ key: u.id, label: u.name, value: Math.round(u.revenue), display: eur(u.revenue) }))).slice(0, 20)} empty="Noch keine einzeln berechneten Artikel" />
           <Bars title="Anlagen im Einsatz (VA-Tage)" rows={sortDesc([...count(won, (b) => b.package?.rig?.name, (b) => b.days.length)].map(([k, v]) => ({ key: k, label: k, value: v })))} empty="Noch keine beauftragten Jobs mit Anlage" />
           <Bars title="Artikel nach Einsatztagen (Menge × Tage)" rows={sortDesc([...count(bs.flatMap((b) => b.materials.map((m) => ({ m, days: b.days.length }))), (x) => x.m.name, (x) => x.m.quantity * x.days)].map(([k, v]) => ({ key: k, label: k, value: v }))).slice(0, 20)} empty="Noch keine Materiallisten" />
           <Bars title="Artikel: in wie vielen Jobs" rows={sortDesc([...count(bs.flatMap((b) => b.materials), (m) => m.name)].map(([k, v]) => ({ key: k, label: k, value: v }))).slice(0, 20)} empty="Noch keine Materiallisten" />

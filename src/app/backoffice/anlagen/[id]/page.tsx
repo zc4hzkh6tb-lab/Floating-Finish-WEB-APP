@@ -12,7 +12,7 @@ export default async function RigPage({ params }: { params: Promise<{ id: string
   const { perms } = await requireArea("material");
   const { id } = await params;
   const [rig, articles] = await Promise.all([
-    prisma.rig.findUnique({ where: { id }, include: { packages: true, items: { include: { article: { include: { category: true } } }, orderBy: { article: { name: "asc" } } } } }),
+    prisma.rig.findUnique({ where: { id }, include: { packages: true, items: { include: { article: { include: { category: true, standsFor: { select: { name: true } } } } }, orderBy: { article: { name: "asc" } } } } }),
     prisma.article.findMany({ where: { active: true }, orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }], include: { category: true } }),
   ]);
   if (!rig) notFound();

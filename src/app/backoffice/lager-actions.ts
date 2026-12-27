@@ -11,6 +11,7 @@ import type { ArticleKind, Prisma, UnitStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { itemsByBundle, setContains, setFlags } from "@/lib/sets";
 import { requireBackoffice } from "@/lib/auth";
+import { stockLevels } from "@/lib/stock";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const opt = (f: FormData, k: string) => str(f, k) || null;
@@ -165,8 +166,21 @@ export async function saveUnit(f: FormData) {
   const articleId = str(f, "articleId");
   const hours = parseFloat(str(f, "hours").replace(",", "."));
   const data = { inventoryNo: opt(f, "inventoryNo"), serial: opt(f, "serial"), status: (str(f, "status") || "OK") as UnitStatus, purchaseDate: date(f, "purchaseDate"), note: opt(f, "note"), code: opt(f, "code"), ...(Number.isFinite(hours) ? { hours } : {}) };
-  if (id) await prisma.inventoryUnit.update({ where: { id }, data });
-  else await prisma.inventoryUnit.create({ data: { ...data, articleId } });
+  const siteId = f.has("siteId") ? opt(f, "siteId") : undefined;
+  const old = id ? await prisma.inventoryUnit.findUniqueOrThrow({ where: { id }, select: { siteId: true } }) : null;
+  if (id) await prisma.inventoryUnit.update({ where: { id }, data: { ...data, siteId } });
+  else await prisma.inventoryUnit.create({ data: { ...data, articleId, siteId } });
+  // Gerät umgezogen: ein Stück wandert auch in der Verteilung mit
+  if (siteId !== undefined && siteId !== (old?.siteId ?? null)) {
+    const { stock, spread } = await stockLevels();
+    const at = new Map(spread.get(articleId));
+    const move = async (site: string, n: number) => {
+      at.set(site, (at.get(site) ?? 0) + n);
+      await prisma.articleStock.upsert({ where: { articleId_siteId: { articleId, siteId: site } }, update: { quantity: at.get(site)! }, create: { articleId, siteId: site, quantity: at.get(site)! } });
+    };
+    if (old?.siteId && (at.get(old.siteId) ?? 0) > 0) await move(old.siteId, -1);
+    if (siteId && [...at.values()].reduce((a, b) => a + b, 0) < (stock.get(articleId)?.toSpread ?? 0)) await move(siteId, 1);
+  }
   revalidatePath(`/backoffice/inventar/${articleId}`);
 }
 export async function deleteUnit(f: FormData) {
@@ -318,7 +332,7 @@ export async function addBundleItem(f: FormData) {
   const raw = str(f, "article");
   // Auswahl per Liste: "1234 · Name" oder nur Nummer/Name
   const nr = raw.split(" · ")[0].trim();
-  const a = await prisma.article.findFirst({ where: { OR: [{ id: raw }, { number: nr }, { name: raw }], NOT: { id: bundleId } } });
+  const a = await prisma.article.findFirst({ where: { OR: [{ id: raw }, { number: nr }, { name: raw }], placeholder: false, NOT: { id: bundleId } } });
   if (!a) redirect(`/backoffice/inventar/${bundleId}?set=unbekannt#set`);
   if (setContains(a.id, bundleId, itemsByBundle(await prisma.bundleItem.findMany()))) redirect(`/backoffice/inventar/${bundleId}?set=kreis#set`);
   const qty = num(f, "quantity") ?? 1;

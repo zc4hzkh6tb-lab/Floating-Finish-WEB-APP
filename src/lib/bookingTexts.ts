@@ -39,7 +39,6 @@ export const BOOKING_TEXTS = {
   va_name: { group: G.va, label: "Feld Name der VA", def: "Name der VA" },
   va_ort: { group: G.va, label: "Feld Ort", def: "Ort / Adresse" },
   va_tage: { group: G.va, label: "Überschrift Tage", def: "VA-Tage und Uhrzeiten" },
-  va_klassen: { group: G.va, label: "Feld Klassen", def: "Gefahrene Klassen" },
   va_serien: { group: G.va, label: "Überschrift Serien", def: "Wettkampfserien" },
   va_andere_serie: { group: G.va, label: "Feld andere Serie", def: "Andere Serie oder Läufe ohne Serie (optional)" },
   va_andere_serie_beispiel: { group: G.va, label: "Beispiel im Feld andere Serie", def: "z. B. regionaler Cup oder Showläufe", optional: true },

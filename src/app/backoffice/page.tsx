@@ -165,7 +165,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                   ) : (
                     <td className="p-3"><Progress steps={jobSteps(b)} /></td>
                   )}
-                  <td className="p-3"><StatusBadge status={b.status} />{stock.shortages.has(b.id) && <div className="mt-1 text-xs font-semibold text-red-400" title={stock.shortages.get(b.id)!.map((x) => `${x.name}: ${x.need}/${x.have}`).join("\n")}>⚠ Engpass</div>}</td>
+                  <td className="p-3"><StatusBadge status={b.status} />{stock.shortages.has(b.id) && <div className="mt-1 text-xs font-semibold text-red-400" title={stock.shortages.get(b.id)!.map((x) => `${x.name}: ${x.need}/${x.have}${x.site ? ` (${x.site})` : ""}`).join("\n")}>⚠ Engpass</div>}</td>
                 </RowLink>
               );
             })}

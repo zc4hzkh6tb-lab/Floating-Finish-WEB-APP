@@ -364,17 +364,19 @@ export async function createStaffRequests(f: FormData) {
   const userIds = f.getAll("userIds").map(String);
   const dayIds = f.getAll("dayIds").map(String);
   const task = str(f, "task");
-  if (!userIds.length || !dayIds.length || !task) return;
-  const users = await prisma.user.findMany({ where: { id: { in: userIds }, active: true } });
+  if (!userIds.length || !dayIds.length) return;
+  const users = await prisma.user.findMany({ where: { id: { in: userIds }, active: true }, include: { positions: { orderBy: { sortOrder: "asc" }, take: 1 } } });
+  // Ohne Aufgabe gilt die Position der Person
+  const taskOf = (u: (typeof users)[number]) => task || u.positions[0]?.name || "Einsatz";
   for (const u of users) {
     await prisma.staffRequest.create({
       // Honorar-Vorschlag: Tagessatz × Tage
-      data: { bookingId: id, userId: u.id, task, message: optStr(f, "message"), fee: u.dayRate ? u.dayRate * dayIds.length : null, days: { create: dayIds.map((dayId) => ({ dayId })) } },
+      data: { bookingId: id, userId: u.id, task: taskOf(u), message: optStr(f, "message"), fee: u.dayRate ? u.dayRate * dayIds.length : null, days: { create: dayIds.map((dayId) => ({ dayId })) } },
     });
   }
   const days = await prisma.bookingDay.findMany({ where: { id: { in: dayIds } }, orderBy: { date: "asc" } });
-  await sendPush(users.map((u) => u.id), { title: "Neue Einsatzanfrage", body: `${task} · ${days.map((d) => fmtDay(d.date)).join(", ")}`, url: "/app", tag: `anfrage-${id}` }).catch(() => null);
-  await log(id, `Personal angefragt (${task}, ${days.map((d) => fmtDay(d.date)).join(", ")}): ${users.map((u) => u.name).join(", ")}`);
+  await sendPush(users.map((u) => u.id), { title: "Neue Einsatzanfrage", body: `${task ? `${task} · ` : ""}${days.map((d) => fmtDay(d.date)).join(", ")}`, url: "/app", tag: `anfrage-${id}` }).catch(() => null);
+  await log(id, `Personal angefragt (${task ? `${task}, ` : ""}${days.map((d) => fmtDay(d.date)).join(", ")}): ${users.map((u) => (task ? u.name : `${u.name} (${taskOf(u)})`)).join(", ")}`);
 }
 
 export async function withdrawStaffRequest(f: FormData) {
