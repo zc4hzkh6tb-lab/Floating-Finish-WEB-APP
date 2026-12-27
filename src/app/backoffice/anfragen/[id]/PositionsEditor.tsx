@@ -216,7 +216,7 @@ export function PositionsEditor({ bookingId, initial, cats, articles: allArticle
     >
       <span className="w-10 shrink-0 font-mono text-[10px] text-neutral-500">{a.number}</span>
       <span className="flex-1">{a.name}{avail.site && unspread.has(a.id) && <span className="ml-1 text-[9px] text-neutral-500" title="Noch keinem Lagerort zugewiesen, steht allen Teams zur Verfügung">nicht verteilt</span>}</span>
-      <span className="text-[10px] text-neutral-600" title={source ? `Frei bei ${source.name} an den VA-Tagen` : setKind(a) === "loose" ? "So oft aus dem Bestand möglich" : "Einzeln buchbarer Bestand"}>{source ? source.free[a.id] : (avail.have[a.id] ?? a.quantity)}</span>
+      <span className="text-[10px] text-neutral-600" title={source ? `Frei bei ${source.name} an den VA-Tagen` : setKind(a) === "loose" ? "So oft aus dem Bestand möglich" : "Einzeln buchbarer Bestand"}>{a.crewPositionId ? "" : source ? source.free[a.id] : (avail.have[a.id] ?? a.quantity)}</span>
       {a.placeholder && <span className="rounded bg-emerald-900/60 px-1 text-[9px] text-emerald-200" title={a.crewPositionId ? "Das Material kommt mit der Person, die zusagt" : "Wird mit einem Gerät vom Lagerort des Teams besetzt"}>{a.crewPositionId ? "Person" : "Platzhalter"}</span>}
       {a.isBundle && <span className={`rounded px-1 text-[9px] ${a.bundleFixed ? "bg-sky-900/60 text-sky-200" : "bg-violet-900/60 text-violet-200"}`}>{a.bundleFixed ? "Einheit" : "Set"}</span>}
       {!readOnly && <button type="button" onClick={() => insert({ t: "article", id: a.id }, null, true)} className="rounded px-1 text-amber-400 opacity-0 group-hover:opacity-100">＋</button>}
