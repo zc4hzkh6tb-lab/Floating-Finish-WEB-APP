@@ -23,7 +23,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
     <Page
       title={`Angebot A-${o.number}`}
       intro={<Back href={`/backoffice/anfragen/${o.bookingId}?tab=positionen`} label={`Job #${o.booking.number} ${o.booking.eventName}`} />}
-      actions={<Link href={`/backoffice/angebote/${o.id}/druck`} target="_blank" className="btn-ghost">Druckansicht / PDF</Link>}
+      actions={<><Link href={`/backoffice/angebote/${o.id}/mappe`} className="btn-primary !py-2">Auftraggebermappe</Link><Link href={`/backoffice/angebote/${o.id}/druck`} target="_blank" className="btn-ghost">Nur Angebot drucken / PDF</Link></>}
     >
       <Card>
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -41,7 +41,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
         </div>
         {o.acceptedAt && (
           <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-800 bg-emerald-950/40 p-3 text-sm">
-            <span>✓ Online angenommen am {o.acceptedAt.toLocaleString("de-DE")} von <b>{o.acceptedBy}</b></span>
+            <span>✓ Online verbindlich bestätigt am {o.acceptedAt.toLocaleString("de-DE", { timeZone: "Europe/Berlin" })} von <b>{o.acceptedBy}</b></span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {o.signature && <img src={o.signature} alt="Unterschrift" className="h-12 rounded bg-white" />}
           </div>

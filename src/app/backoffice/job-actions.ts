@@ -5,6 +5,7 @@ import { closeOfferTasks, offerFollowUp } from "@/lib/tasks";
 import { matchTeamDevices } from "./position-actions";
 import { POS_KINDS, billableQty, customerName, type PosKind } from "@/lib/positions";
 
+import { suggestNeeds } from "@/lib/folderDb";
 import { gate, runApproved } from "@/lib/gate";
 
 import { createQuickRequest, quickSchema } from "@/lib/quick";
@@ -186,6 +187,8 @@ export async function createOffer(f: FormData) {
       items: { create: items.map((it, i) => ({ ...it, position: i + 1 })) },
     },
   });
+  // Beistellungen für die Auftraggebermappe vorschlagen, solange noch keine eingetragen sind
+  if (!(await prisma.jobNeed.count({ where: { bookingId: id } }))) await suggestNeeds(id);
   await log(id, `Angebot A-${o.number} erstellt`);
   if (b.status === "ANFRAGE" || b.status === "SCHNELLANFRAGE") {
     await prisma.bookingRequest.update({ where: { id }, data: { status: "ANGEBOT" } });
@@ -461,7 +464,7 @@ export async function duplicateOffer(f: FormData) {
   const next = "ABCDEFGH".split("").find((c) => !used.has(c)) ?? "X";
   const copy = await prisma.offer.create({
     data: {
-      bookingId: o.bookingId, title: o.title, intro: o.intro, outro: o.outro, vatRate: o.vatRate, validUntil: o.validUntil, variant: next,
+      bookingId: o.bookingId, title: o.title, intro: o.intro, outro: o.outro, vatRate: o.vatRate, validUntil: o.validUntil, variant: next, summary: o.summary, folderHidden: o.folderHidden,
       items: { create: o.items.map(({ id: _i, offerId: _o, ...it }) => { void _i; void _o; return it; }) },
     },
   });

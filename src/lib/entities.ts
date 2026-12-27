@@ -1,6 +1,8 @@
 // Einfache Stammdaten, die über eine gemeinsame Bearbeitungsseite gepflegt werden.
 // Jede Liste lebt in der Datenbank und ist im Backoffice unter /backoffice/daten/<key> änderbar.
 
+import { NEED_AREAS } from "./needs";
+
 export type FieldType = "text" | "textarea" | "number" | "float" | "bool" | "date" | "color" | "select" | "lines" | "relation" | "multi" | "icon";
 
 export type Field = {
@@ -211,6 +213,26 @@ export const ENTITIES: Entity[] = [
     orderBy: [{ favorite: "desc" }, { sortOrder: "asc" }],
     hasActive: true,
     fields: [nameF, sort, { name: "favorite", label: "★ Favorit", type: "bool" }, { name: "positionId", label: "Persönlich für Position", type: "relation", relation: "position", help: "jeder mit dieser Position bekommt sie automatisch in seinen Jobs" }, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
+  },
+  {
+    key: "beistellungen",
+    model: "needTemplate",
+    title: "Beistellungen des Auftraggebers",
+    singular: "Beistellung",
+    intro: "Was der Auftraggeber stellen muss: Strom, Wasser, Internet, Platz. Passende Zeilen kommen beim Erstellen eines Angebots in den Job und stehen in der Auftraggebermappe. Ohne Bedingung gilt eine Zeile immer. Strom und Ballast je LED-Wand stehen unter LED-Größen.",
+    titleField: "name",
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    hasActive: true,
+    fields: [
+      { name: "name", label: "Was wird gebraucht?", type: "text", required: true },
+      { name: "area", label: "Bereich", type: "select", options: Object.entries(NEED_AREAS) },
+      { name: "amount", label: "Menge / Leistung", type: "text", help: "z. B. 1 × CEE 16 A" },
+      { name: "place", label: "Wo?", type: "text" },
+      { name: "packageId", label: "Nur bei Paket", type: "relation", relation: "package" },
+      { name: "addonId", label: "Nur bei Add-on", type: "relation", relation: "addon" },
+      sort,
+      { name: "ledOnly", label: "Nur, wenn wir eine LED-Wand mitbringen", type: "bool", wide: true },
+    ],
   },
   {
     key: "kalendergruppen",

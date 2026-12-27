@@ -315,6 +315,8 @@ function readable(c: Rgb, bg: Rgb, min: number): Rgb {
   return to;
 }
 
+/** Lesbare Schriftfarbe (schwarz oder weiß) auf einer Fläche. */
+export const onColor = (background: string) => toHex(pole(rgb(background)));
 export const isLight = (background: string) => pole(rgb(background)) === BLACK;
 
 /**

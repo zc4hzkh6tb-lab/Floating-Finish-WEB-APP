@@ -293,6 +293,11 @@ export const PLAN_ICONS: Record<string, IconDef> = {
     group: "Technik",
     body: <path d="M13.5 2 5 13.5h6.5L10 22l9-12h-6.5z" />,
   },
+  WATER: {
+    label: "Wasser",
+    group: "Technik",
+    body: <path d="M12 2.5S5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5zM9 15a3 3 0 0 0 3 3" />,
+  },
   DISTRIBUTOR: {
     label: "Stromverteiler",
     group: "Technik",
@@ -366,6 +371,9 @@ export const PLAN_ICONS: Record<string, IconDef> = {
 };
 
 export const ICON_KEYS = Object.keys(PLAN_ICONS);
+
+/** Ebene im Plan, zu der ein Symbol gehört. */
+export const planLayer = (shape?: string) => (shape ? (PLAN_ICONS[shape]?.group ?? "Sonstiges") : "Sonstiges");
 
 /** Zeichnet ein Symbol als <g> innerhalb eines SVG (Mittelpunkt 0/0, Größe size). */
 export function IconGlyph({ shape, color, size = 24 }: { shape: string; color: string; size?: number }) {

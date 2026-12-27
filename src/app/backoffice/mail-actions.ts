@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
 import { permsOf } from "@/lib/gate";
-import { isEmailList, mailConfigured, sendMail } from "@/lib/mail";
+import { siteOrigin } from "@/lib/project";
+import { isEmailList, mailConfigured, mailHtml, sendMail } from "@/lib/mail";
 import { getSettings } from "@/lib/settings";
 
 export type MailResult = { ok: boolean; error?: string };
@@ -28,10 +29,14 @@ export async function sendDocMail(f: FormData): Promise<MailResult> {
   if (file && file.size > 4 * 1024 * 1024) return { ok: false, error: "Das PDF ist größer als 4 MB." };
   const s = await getSettings();
   const text = [body.trim(), s.mail_signatur].filter(Boolean).join("\n\n");
+  // Angebot: Knopf zur Online-Bestätigung in die Mail
+  const offerId = String(f.get("offerId") ?? "");
+  const offer = offerId ? await prisma.offer.findUnique({ where: { id: offerId }, select: { publicToken: true, status: true } }) : null;
+  const button = offer?.publicToken && offer.status === "VERSENDET" ? { label: "Angebot ansehen und bestätigen", url: `${await siteOrigin()}/angebot/${offer.publicToken}` } : null;
   let status = "GESENDET";
   let error: string | null = null;
   try {
-    await sendMail({ to, cc, replyTo: user.email ?? null, subject, text, attachments: file ? [{ filename, content: Buffer.from(await file.arrayBuffer()), contentType: "application/pdf" }] : [] });
+    await sendMail({ to, cc, replyTo: user.email ?? null, subject, text, html: mailHtml(text, button), attachments: file ? [{ filename, content: Buffer.from(await file.arrayBuffer()), contentType: "application/pdf" }] : [] });
   } catch (e) {
     status = "FEHLER";
     error = e instanceof Error ? e.message.slice(0, 500) : "unbekannter Fehler";

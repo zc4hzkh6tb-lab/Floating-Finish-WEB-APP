@@ -10,13 +10,13 @@ export const MAIN_NAV: NavGroup[] = [
   g("auftraege", "Aufträge", ["", "Alle offenen"], ["?phase=anfragen", "Anfragen"], ["?phase=angebote", "Angebote"], ["?phase=auftraege", "Aufträge"], ["/aufgaben", "Wiedervorlagen"], ["?phase=archiv", "Archiv"], ["?phase=controlling", "Controlling"]),
   g("planung", "Planung", ["/kalender", "Kalender"], ["/dispo", "Dispo"], ["/personal/planer", "Crew-Planer"], ["/termine", "Serientermine"], ["/karte", "Karte"]),
   g("material", "Material & Lager", ["/inventar", "Inventar"], ["/inventar/tabelle", "Artikeltabelle"], ["/inventar/sets", "Sets & feste Einheiten"], ["/inventar/standorte", "Lagerorte & Verteilung"], ["/inventar/platzhalter", "Platzhalter-Geräte"], ["/anlagen", "Anlagen"], ["/fahrzeuge", "Fahrzeuge"], ["/inventar/pruefungen", "Prüfungen"], ["/inventar/schaeden", "Schäden"], ["/inventar/kategorien", "Artikelkategorien"]),
-  g("vorlagen", "Vorlagen", ["/vorlagen", "Event-Vorlagen"], ["/plaene", "Plan-Vorlagen"], ["/daten/checklisten", "Checklisten-Vorlagen"]),
+  g("vorlagen", "Vorlagen", ["/vorlagen", "Event-Vorlagen"], ["/plaene", "Plan-Vorlagen"], ["/daten/checklisten", "Checklisten-Vorlagen"], ["/daten/beistellungen", "Beistellungen"]),
   g("kontakte", "Kontakte", ["/veranstalter", "Veranstalter"], ["/daten/locations", "Locations"], ["/daten/lieferanten", "Lieferanten"]),
   g("finanzen", "Finanzen", ["/kalkulation", "Kostenrechner"], ["/rechnungen", "Rechnungen & offene Posten"], ["/personal/honorare", "Honorare"], ["/auswertungen", "Auswertungen"]),
 ];
 
 export const SETTINGS_NAV: NavGroup[] = [
-  g("firma", "Firma", ["/einstellungen", "Firmendaten & Texte"], ["/daten/kalendergruppen", "Kalendergruppen"]),
+  g("firma", "Firma", ["/einstellungen", "Firmendaten & Texte"], ["/einstellungen/mappe", "Dokumente & Mappe"], ["/daten/kalendergruppen", "Kalendergruppen"]),
   g("mitarbeiter", "Mitarbeiter", ["/personal", "Mitarbeiterverwaltung"], ["/teams", "Kamerateams"], ["/daten/positionen", "Positionen"], ["/daten/qualifikationen", "Qualifikationen"], ["/daten/fuehrerscheine", "Führerscheine"]),
   g("zugaenge", "Zugänge", ["/nutzer", "Nutzer & Zugänge"], ["/nutzer?tab=genehmigungen", "Genehmigungen"]),
   g("buchung", "Buchungsseite", ["/gestaltung", "Gestaltung"], ["/stammdaten/pakete", "Pakete"], ["/stammdaten/addons", "Add-ons"], ["/stammdaten/addon-anlagen", "Add-ons je Anlage"], ["/daten/regeln", "Regeln"], ["/stammdaten/serien", "Serien"], ["/stammdaten/klassen", "Klassen"], ["/daten/led-bespielung", "LED-Bespielung"], ["/stammdaten/led-groessen", "LED-Größen"], ["/fragen", "Eigene Fragen"], ["/stammdaten/texte", "Buchungstexte"]),

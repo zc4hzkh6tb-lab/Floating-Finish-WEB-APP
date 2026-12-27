@@ -682,6 +682,11 @@ async function TabPlaene({ b }: { b: Job }) {
             <span>📄 Angebot A-{o.number}</span><span className="text-xs text-neutral-500">{OFFER_STATUS[o.status]}</span>
           </Link>
         ))}
+        {b.offers.map((o) => (
+          <Link key={`m${o.id}`} href={`/backoffice/angebote/${o.id}/mappe`} className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
+            <span>📁 Auftraggebermappe zu A-{o.number}</span>
+          </Link>
+        ))}
         {b.documents.map((d) => (
           <Link key={d.id} href={`/backoffice/dokumente/${d.id}`} target="_blank" className="flex justify-between rounded-lg border border-neutral-800 px-3 py-2 hover:border-amber-500">
             <span>📄 {DOC_TYPES[d.type] ?? d.type} D-{d.number}</span><span className="text-xs text-neutral-500">{d.createdAt.toLocaleDateString("de-DE")} · {d.createdBy}</span>

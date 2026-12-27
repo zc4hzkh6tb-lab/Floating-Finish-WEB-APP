@@ -43,4 +43,6 @@
   --color-black: #000; --color-neutral-300: #d4d4d4; --color-neutral-400: #a1a1a1; --color-neutral-500: #737373; --color-neutral-600: #525252; --color-neutral-700: #404040;
   --ff-head: inherit;
 }
+/* Steht nur im PDF und im Ausdruck, z. B. der Knopf zur Online-Bestätigung */
+@media screen { [data-pdf-only] { display: none; } }
 @media print { .ff-site { background: none; } }

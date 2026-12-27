@@ -54,6 +54,7 @@ const DATEN: Record<string, Area> = {
   "plan-symbole": "plaene",
   checklisten: "plaene",
   kalendergruppen: "jobs",
+  beistellungen: "plaene",
 };
 export const entityArea = (key: string): Area => DATEN[key] ?? "einstellungen";
 

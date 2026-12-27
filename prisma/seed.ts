@@ -491,6 +491,22 @@ async function seedV3() {
       { name: "Fremde Veranstaltungen Europa", color: "#14b8a6", external: true, sortOrder: 5 },
     ] });
   });
+  await once("seed_v16_beistellungen", async () => {
+    // Startwerte ohne Leistungsangaben: die trägt das Büro ein
+    if (!(await prisma.needTemplate.count()))
+      await prisma.needTemplate.createMany({ data: [
+        { area: "STROM", name: "Stromanschluss für Regie und Technik", place: "am Regieplatz", sortOrder: 1 },
+        { area: "INTERNET", name: "Internetanschluss mit Netzwerkkabel", place: "am Regieplatz", sortOrder: 2 },
+        { area: "PLATZ", name: "Ebener Stellplatz für die Regie mit Sicht auf die Bahn", place: "nach Aufbauplan", sortOrder: 3 },
+        { area: "ZUFAHRT", name: "Freie Zufahrt zum Gelände für Auf- und Abbau", sortOrder: 4 },
+        { area: "PERSONAL", name: "Ansprechpartner vor Ort ab Aufbaubeginn", sortOrder: 5 },
+        { area: "WASSER", name: "Wasseranschluss zum Füllen des Ballasts", place: "an der LED-Wand", ledOnly: true, sortOrder: 6 },
+      ] });
+    if (!(await prisma.planSymbol.findFirst({ where: { shape: "WATER" } }))) {
+      const max = (await prisma.planSymbol.aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? 0;
+      await prisma.planSymbol.create({ data: { name: "Wasseranschluss", shape: "WATER", prefix: "W", color: "#0284c7", kind: "POINT", sortOrder: max + 1 } });
+    }
+  });
 }
 
 main().finally(() => prisma.$disconnect());

@@ -97,6 +97,7 @@ model Package {
   excludedAddons  PackageExcludedAddon[]
   bookings        BookingRequest[]
   calculations    Calculation[]
+  needTemplates   NeedTemplate[]
 }
 
 enum AddonGroup {
@@ -133,6 +134,7 @@ model Addon {
   notWith     PackageExcludedAddon[]
   notWithRigs RigExcludedAddon[]
   eventTemplates EventTemplate[]
+  needTemplates  NeedTemplate[]
   bookings    BookingAddon[]
 }
 
@@ -275,6 +277,7 @@ model BookingRequest {
   times        BookingTime[]
   userNotes    Note[]
   offers     Offer[]
+  needs      JobNeed[]
   materials  MaterialItem[]
   plans      Plan[]
   checklists Checklist[]
@@ -961,6 +964,42 @@ model Offer {
   acceptedAt  DateTime?
   signature   String? // Unterschrift als Bild (Data-URL)
   customerNote String?
+  // Auftraggebermappe
+  summary      String? // Kurztext auf der ersten Seite, leer = automatisch
+  folderHidden String[] // ausgeblendete Teile der Mappe
+  accepted     Json? // Stand der Mappe bei der Bestätigung
+  acceptedHash String? // Prüfsumme dieses Stands
+}
+
+/// Vorlage: was der Auftraggeber stellen muss (Strom, Internet, Platz …). Ohne Bedingung gilt sie immer.
+model NeedTemplate {
+  id        String   @id @default(cuid())
+  name      String
+  area      String   @default("STROM") // siehe NEED_AREAS
+  amount    String? // z. B. "1 × CEE 16 A"
+  place     String? // z. B. "am Regieplatz"
+  ledOnly   Boolean  @default(false) // nur, wenn wir eine LED-Wand mitbringen
+  packageId String?
+  package   Package? @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  addonId   String?
+  addon     Addon?   @relation(fields: [addonId], references: [id], onDelete: Cascade)
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+}
+
+/// Was der Auftraggeber bei diesem Job stellen muss.
+model JobNeed {
+  id        String         @id @default(cuid())
+  bookingId String
+  booking   BookingRequest @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  area      String
+  name      String
+  amount    String?
+  place     String?
+  source    String? // Vorlage, aus der die Zeile stammt
+  sortOrder Int            @default(0)
+
+  @@index([bookingId])
 }
 
 model OfferItem {
@@ -1011,6 +1050,7 @@ model Plan {
   booking       BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   data          Json
   visibleToTeam Boolean         @default(true)
+  visibleToCustomer Boolean     @default(false) // erscheint in der Auftraggebermappe
   eventTemplates EventTemplate[]
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt

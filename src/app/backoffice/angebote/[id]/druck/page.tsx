@@ -15,6 +15,6 @@ export default async function OfferPrint({ params, searchParams }: { params: Pro
   if (!o) notFound();
   const { to, greeting } = await mailTo(o.bookingId);
   const link = o.publicToken ? `\n\nOnline ansehen und annehmen: ${await siteOrigin()}/angebot/${o.publicToken}` : "";
-  const mail = { bookingId: o.bookingId, to, subject: `Angebot A-${o.number}: ${o.booking.eventName}`, filename: `Angebot A-${o.number}.pdf`, body: `${greeting}\n\nanbei erhalten Sie unser Angebot A-${o.number} für ${o.booking.eventName}.${link}\n\nBei Fragen sind wir gerne für Sie da.` };
+  const mail = { bookingId: o.bookingId, offerId: o.id, to, subject: `Angebot A-${o.number}: ${o.booking.eventName}`, filename: `Angebot A-${o.number}.pdf`, body: `${greeting}\n\nanbei erhalten Sie unser Angebot A-${o.number} für ${o.booking.eventName}.${link}\n\nBei Fragen sind wir gerne für Sie da.` };
   return <OfferSheet o={o} s={s} showProject={showProject} controls={{ back: `/backoffice/angebote/${o.id}`, backLabel: `Angebot A-${o.number} bearbeiten`, toggleHref: `/backoffice/angebote/${o.id}/druck${showProject ? "?kopf=0" : ""}`, mail }} />;
 }

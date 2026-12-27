@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { IconGlyph, IconSvg, PLAN_ICONS } from "@/lib/planIcons";
+import { IconGlyph, IconSvg, PLAN_ICONS, planLayer } from "@/lib/planIcons";
 import { SECTION_COLORS, cableMeters, lineLen, suggestCable, type PlanArticle, type PlanData, type PlanDevice, type PlanItem, type PlanLine, type PlanSection, type PlanZone } from "@/lib/plan";
 
 export type Symbol = { id: string; name: string; icon: string; shape: string; prefix: string | null; color: string; kind: string; lineStyle?: string };
@@ -24,7 +24,7 @@ function nextLabel(items: Item[], prefix: string | null) {
 
 export const DASH: Record<string, string | undefined> = { solid: undefined, dashed: "16 8", dotted: "2 8", dashdot: "16 6 2 6" };
 const LINE_LAYER = "Kabel & Linien";
-const itemLayer = (i: { shape?: string }) => (i.shape ? (PLAN_ICONS[i.shape]?.group ?? "Sonstiges") : "Sonstiges");
+const itemLayer = (i: { shape?: string }) => planLayer(i.shape);
 const groupOf = (s: Symbol) => (s.kind === "LINE" ? "Kabel & Linien" : (PLAN_ICONS[s.shape]?.group ?? "Sonstiges"));
 const W = 1000;
 const H = 700;
@@ -79,6 +79,7 @@ export default function PlanEditor({
   defaultSetId,
   initial,
   readOnly,
+  paper,
   onSave,
   articles = [],
 }: {
@@ -87,6 +88,8 @@ export default function PlanEditor({
   defaultSetId?: string | null;
   initial: PlanData;
   readOnly?: boolean;
+  /** in Dokumenten: nur Zeichnung und Legende darunter */
+  paper?: boolean;
   onSave?: (d: PlanData) => Promise<void>;
   articles?: PlanArticle[];
 }) {
@@ -253,7 +256,7 @@ export default function PlanEditor({
           )}
         </div>
       )}
-      {layers.length > 0 && (
+      {!paper && layers.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs print:hidden">
           <span className="text-neutral-500">Ebenen:</span>
           {layers.map((l) => (
@@ -332,6 +335,7 @@ export default function PlanEditor({
         <svg
           ref={svg}
           viewBox={`0 0 ${W} ${H}`}
+          style={paper ? { background: "#f5f5f5" } : undefined}
           className={`block h-auto w-full touch-none rounded-xl border border-neutral-700 bg-neutral-100 print:border-black ${activeSym ? "cursor-crosshair" : ""}`}
           onClick={onCanvasClick}
           onDoubleClick={() => activeSym?.kind === "LINE" && finishLine()}
@@ -467,7 +471,7 @@ export default function PlanEditor({
           </div>
         )}
         </div>
-        <div className={`w-full space-y-3 lg:w-64 ${legendMode === "off" ? "" : "print:hidden"}`}>
+        {!paper && <div className={`w-full space-y-3 lg:w-64 ${legendMode === "off" ? "" : "print:hidden"}`}>
           {!readOnly && (selItem || selLine || selZone) && (
             <div className="space-y-2 rounded-xl border border-neutral-700 p-3 text-sm print:hidden">
               <div className="font-semibold">{selZone ? "Fläche" : (selItem ?? selLine)!.name}</div>
@@ -594,7 +598,7 @@ export default function PlanEditor({
               ))}
             </ul>
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );
