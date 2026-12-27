@@ -53,7 +53,7 @@ export const eventSchema = z.object({
   eventLocation: z.string().trim().min(1, "Bitte Ort angeben"),
   days: z.array(daySchema).min(1, "Mindestens ein VA-Tag"),
   expectedVisitors: z.coerce.number().int().min(0).optional(),
-  classes: z.string().trim().min(1, "Bitte gefahrene Klassen angeben"),
+  classes: z.string().trim().default(""),
   seriesCodes: z.array(z.string()),
   otherSeries: z.string().trim().optional(),
   catering: z.string().trim().optional(),

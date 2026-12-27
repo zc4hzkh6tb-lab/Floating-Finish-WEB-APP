@@ -20,7 +20,7 @@ import { fundingFor, listNames, reducePriceText } from "@/lib/funding";
 import { textOn } from "@/lib/color";
 import { imageUrl } from "@/lib/design";
 import type { MasterData } from "@/lib/masterdata";
-import { AddressInput, ClassPicker } from "./inputs";
+import { AddressInput } from "./inputs";
 
 type Day = { key: string; date: string; startTime: string; endTime: string; note: string; seriesCodes: string[]; noSeries: boolean };
 
@@ -60,7 +60,6 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
     notes: "",
   });
   const [days, setDays] = useState<Day[]>([newDay()]);
-  const [classList, setClassList] = useState<string[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
   // Schritt 1
@@ -176,7 +175,6 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
         setEvent((p) => ({ ...p, ...d.event }));
         // Ältere Entwürfe kennen nur eine gemeinsame Auswahl für alle Tage
         setDays(d.days.map((x: Day) => ({ ...x, noSeries: !!x.noSeries, seriesCodes: (x.seriesCodes ?? d.seriesCodes ?? []).filter((c: string) => data.series.some((s) => s.code === c)) })));
-        setClassList(d.classList);
         setAnswers(d.answers);
         setPerspectives(d.perspectives);
         setSpeakers(d.speakers);
@@ -210,7 +208,7 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
     return () => window.removeEventListener("popstate", onPop);
   }, [stepCount]);
 
-  const draft = JSON.stringify({ event, days, classList, answers, perspectives, speakers, packageCode, addonDays, ledSource: ledSourceChoice, ledPlayout: ledPlayoutChoice, wallDays: wallDayChoice, led });
+  const draft = JSON.stringify({ event, days, answers, perspectives, speakers, packageCode, addonDays, ledSource: ledSourceChoice, ledPlayout: ledPlayoutChoice, wallDays: wallDayChoice, led });
   const emptyDraft = useRef(draft);
   useEffect(() => {
     if (!ready || sent.current || draft === emptyDraft.current) return;
@@ -229,7 +227,6 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
 
   const eventPayload = () => ({
     ...event,
-    classes: classList.join(", "),
     days,
     seriesCodes,
   });
@@ -239,7 +236,6 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
     if (id === "VA") {
       const r = eventSchema.safeParse(eventPayload());
       if (!r.success) Object.assign(result, toErrors(r.error));
-      if (!classList.length) result.classes = "Bitte mindestens eine Klasse wählen";
       if (data.series.length) days.forEach((d, i) => { if (!d.seriesCodes.length && !d.noSeries) result[`days.${i}.series`] = "Bitte Meisterschaft wählen"; });
       for (const q of data.questions) if (q.required && !answers[q.id]?.trim()) result[`q.${q.id}`] = "Bitte beantworten";
     } else if (id === "SETUP") {
@@ -451,12 +447,6 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
           </div>
 
           <div>
-            <span className="mb-1 block text-sm text-neutral-400">{t.va_klassen}</span>
-            <ClassPicker options={data.classes} value={classList} onChange={setClassList} />
-            {errors.classes && <p className="mt-1 text-sm text-red-400">{errors.classes}</p>}
-          </div>
-
-          <div>
             <Field label={t.va_andere_serie}><input className="input" placeholder={t.va_andere_serie_beispiel} value={event.otherSeries} onChange={setEv("otherSeries")} /></Field>
           </div>
 
@@ -509,7 +499,6 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
             <Field label={t.setup_sprecher} error={errors.speakers}><input className="input" type="number" min={0} value={speakers} onChange={(e) => { setSpeakers(e.target.value); setPackageCode(null); }} /></Field>
           </Grid>
           <div className="rounded-lg bg-neutral-900 p-3 text-sm text-neutral-300">
-            <div><span className="text-neutral-500">Klassen:</span> {classList.join(", ") || "–"}</div>
             <div><span className="text-neutral-500">Serie:</span> {[...seriesNames(seriesCodes), event.otherSeries].filter(Boolean).join(", ") || "–"}</div>
           </div>
           <RuleBanner rules={rules} note={t.setup_eigenes_angebot} />
@@ -711,7 +700,6 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
             <Row k="VA" v={`${event.eventName}, ${event.eventLocation}`} />
             <Row k="Veranstalter" v={`${event.organizer} (${event.contactName}, ${event.contactEmail})`} />
             <Row k="Tage" v={sorted.map((d) => `${fmtDate(d.date)} ${d.startTime}–${d.endTime}${d.seriesCodes.length ? ` (${seriesNames(d.seriesCodes).join(", ")})` : ""}`).join(" · ")} />
-            <Row k="Klassen" v={classList.join(", ")} />
             <Row k="Serien" v={[...seriesNames(seriesCodes), event.otherSeries].filter(Boolean).join(", ") || "–"} />
             {data.questions.filter((q) => answers[q.id]).map((q) => (
               <Row key={q.id} k={q.label} v={q.type === "YESNO" ? (answers[q.id] === "ja" ? "Ja" : "Nein") : answers[q.id]} />

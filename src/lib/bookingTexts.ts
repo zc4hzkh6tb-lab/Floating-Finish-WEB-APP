@@ -39,7 +39,6 @@ export const BOOKING_TEXTS = {
   va_name: { group: G.va, label: "Feld Name der VA", def: "Name der VA" },
   va_ort: { group: G.va, label: "Feld Ort", def: "Ort / Adresse" },
   va_tage: { group: G.va, label: "Überschrift Tage", def: "VA-Tage und Uhrzeiten" },
-  va_klassen: { group: G.va, label: "Feld Klassen", def: "Gefahrene Klassen" },
   va_subvention_offen: {
     group: G.va,
     label: "Derselbe Hinweis, wenn die Subvention noch in keinem Paketpreis steckt (z. B. nur am zweiten Tag): {verband}",
