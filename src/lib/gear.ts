@@ -35,7 +35,7 @@ export function gearOf(userId: string, positionId: string) {
 }
 
 /** Automatisch angelegter Platzhalter, weil im Job keiner vorgesehen war. Verschwindet wieder mit der Absage. */
-const autoSlot = (r: { hidden: boolean; unitPrice: number; includedQty: number }) => r.hidden && r.unitPrice === 0 && r.includedQty === 0;
+const autoSlot = (r: { hidden: boolean; unitPrice: number; includedQty: number; quantity: number }) => r.hidden && r.quantity === 1 && r.unitPrice === 0 && r.includedQty === 0;
 
 /** Mitgebrachtes Material einer Person aus dem Job nehmen. */
 export async function clearGear(requestId: string) {

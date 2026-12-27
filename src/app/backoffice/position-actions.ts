@@ -116,7 +116,7 @@ export async function addPositions(bookingId: string, items: NewPos[], beforeId:
   const cur = await prisma.jobPosition.findMany({ where: { bookingId }, orderBy: { sortOrder: "asc" } });
   const rows = await build(bookingId, items);
   if (!beforeId && !parentId && rows.length === 1 && rows[0].articleId && !rows[0].children.length) {
-    const same = cur.find((p) => p.articleId === rows[0].articleId && p.kind === "ARTICLE" && !p.parentId && p.placeholderId === (rows[0].placeholderId ?? null) && p.fromSiteId === rows[0].fromSiteId);
+    const same = cur.find((p) => p.articleId === rows[0].articleId && p.kind === "ARTICLE" && !p.parentId && p.placeholderId === (rows[0].placeholderId ?? null) && !(p.hidden && p.unitPrice === 0) && p.fromSiteId === rows[0].fromSiteId);
     if (same) {
       await prisma.jobPosition.update({ where: { id: same.id }, data: { quantity: same.quantity + rows[0].quantity } });
       await moveAutoGear(bookingId);
