@@ -41,6 +41,7 @@
 .ff-paper [data-doc-sheet] {
   color-scheme: light; font-family: ui-sans-serif, system-ui, sans-serif;
   --color-black: #000; --color-neutral-300: #d4d4d4; --color-neutral-400: #a1a1a1; --color-neutral-500: #737373; --color-neutral-600: #525252; --color-neutral-700: #404040;
-  --ff-head: inherit;
+  --ff-head: ui-sans-serif, system-ui, sans-serif;
 }
+.ff-site .ff-paper [data-doc-sheet] :is(h1, h2) { text-transform: none; letter-spacing: normal; }
 @media print { .ff-site { background: none; } }

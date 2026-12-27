@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { imageUrl, links, socialLinks, themeVars, type Design } from "@/lib/design";
 import { SOCIAL_PATHS } from "./socialPaths";
 
@@ -42,7 +43,7 @@ export function SiteShell({ d, background, children }: { d: Design; background?:
       )}
       <header className="relative z-10 border-b border-neutral-800 print:hidden">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4">
-          <a href="/" className="font-bold tracking-tight"><Brand d={d} /></a>
+          <Link href="/" className="font-bold tracking-tight"><Brand d={d} /></Link>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {menu.length > 0 && <nav className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-300">{menu.map((l, i) => <a key={i} href={l.url} className="py-1 hover:text-amber-400">{l.label}</a>)}</nav>}
             {d.socialInHeader && <SocialIcons d={d} />}

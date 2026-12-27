@@ -46,6 +46,14 @@ Alternativ manuell:
    - `BACKOFFICE_USER` und `BACKOFFICE_PASSWORD` – Zugang fürs Backoffice
 3. **Deploy** klicken. Beim Build laufen automatisch die Datenbank-Migrationen und die Startdaten (`vercel-build`).
 
+## Gestaltung der Kundenseiten
+
+Backoffice → Einstellungen → Buchungsseite → **Gestaltung** (`/backoffice/gestaltung`): Bausteine je Seite, Farben, Schrift, Logo, Social Media, Paketbilder, mit Live-Vorschau.
+
+- Regeln, Felder je Baustein und Farbberechnung: `src/lib/design.ts`. Neuer Baustein: Eintrag in `BLOCKS` plus Darstellung in `src/components/site/Blocks.tsx`, der Editor baut die Felder selbst.
+- Lesen: `loadDesign()` aus `src/lib/designDb.ts`. Gespeichert in `Setting` (`gestaltung.entwurf`, `gestaltung.live`, `gestaltung.vorher`).
+- Bilder liegen in der Tabelle `SiteImage` (im Datenbank-Backup enthalten) und sind öffentlich unter `/bilder/[id]`.
+
 ## Backoffice-Module (Stand 27.11.2026)
 
 - **Aufträge:** Anfragen mit Angeboten (Druckansicht/PDF), Materialliste aus Paket-Anlage und Add-on-Material, Checklisten, Aufbauplänen und Projekt-Chat. Schnellanfrage intern (`/backoffice/schnellanfrage`) und öffentlich (`/buchen/schnell`).
