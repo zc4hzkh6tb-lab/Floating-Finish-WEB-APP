@@ -43,7 +43,7 @@ export function Preview({ data, initial }: { data: MasterData; initial: Design }
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  useEffect(() => window.scrollTo(0, 0), [page]);
+  useEffect(() => { window.scrollTo(0, 0); }, [page]);
 
   // Links führen in der Vorschau nirgendwohin. Ein Klick auf einen Baustein öffnet ihn im Editor.
   const onClick = (e: React.MouseEvent) => {

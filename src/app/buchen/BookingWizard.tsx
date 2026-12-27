@@ -484,7 +484,7 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
                   key={p.code}
                   disabled={blocked}
                   onClick={() => setPackageCode(rules.customOffer && pkg?.code === p.code ? "" : p.code)}
-                  className={`rounded-xl border p-4 text-left transition ${blocked ? "cursor-not-allowed border-neutral-800 opacity-40" : pkg?.code === p.code ? "border-amber-500 bg-amber-500/10" : "border-neutral-700 hover:border-neutral-500"}`}
+                  className={`flex flex-col rounded-xl border p-4 text-left transition ${blocked ? "cursor-not-allowed border-neutral-800 opacity-40" : pkg?.code === p.code ? "border-amber-500 bg-amber-500/10" : "border-neutral-700 hover:border-neutral-500"}`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {packageImages[p.code] && <img src={imageUrl(packageImages[p.code])} alt="" loading="lazy" className="mb-3 aspect-video w-full rounded-lg object-cover" />}
