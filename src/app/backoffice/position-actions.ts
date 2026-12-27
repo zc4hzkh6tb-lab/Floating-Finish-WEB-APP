@@ -10,6 +10,7 @@ import { rentFactor } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
 import { inFixedUnit } from "@/lib/sets";
 import type { Prisma } from "@prisma/client";
+import { moveAutoGear } from "@/lib/gear";
 import { devicePicker } from "@/lib/placeholders";
 import { availabilityFor } from "@/lib/stock";
 
@@ -115,9 +116,10 @@ export async function addPositions(bookingId: string, items: NewPos[], beforeId:
   const cur = await prisma.jobPosition.findMany({ where: { bookingId }, orderBy: { sortOrder: "asc" } });
   const rows = await build(bookingId, items);
   if (!beforeId && !parentId && rows.length === 1 && rows[0].articleId && !rows[0].children.length) {
-    const same = cur.find((p) => p.articleId === rows[0].articleId && p.kind === "ARTICLE" && !p.parentId && p.placeholderId === (rows[0].placeholderId ?? null) && p.fromSiteId === rows[0].fromSiteId);
+    const same = cur.find((p) => p.articleId === rows[0].articleId && p.kind === "ARTICLE" && !p.parentId && p.placeholderId === (rows[0].placeholderId ?? null) && !(p.hidden && p.unitPrice === 0) && p.fromSiteId === rows[0].fromSiteId);
     if (same) {
       await prisma.jobPosition.update({ where: { id: same.id }, data: { quantity: same.quantity + rows[0].quantity } });
+      await moveAutoGear(bookingId);
       return list(bookingId);
     }
   }
@@ -153,6 +155,7 @@ export async function addPositions(bookingId: string, items: NewPos[], beforeId:
     }
   };
   await create(rows, parent);
+  await moveAutoGear(bookingId);
   return list(bookingId);
 }
 
@@ -343,7 +346,7 @@ export async function matchTeamDevices(bookingId: string) {
   // Was bisher von anderswo kam und nun beim eigenen Team liegt, ist kein Zubuchen mehr
   const own = await prisma.bookingRequest.findUnique({ where: { id: bookingId }, select: { team: { select: { siteId: true } } } });
   if (own?.team?.siteId) await prisma.jobPosition.updateMany({ where: { bookingId, fromSiteId: own.team.siteId }, data: { fromSiteId: null } });
-  const rows = await prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", rentIn: false, bundleChild: false, packed: false, fromSiteId: null, OR: [{ placeholderId: { not: null } }, { article: { placeholder: true } }] }, orderBy: { sortOrder: "asc" }, include: { article: true, placeholder: true } });
+  const rows = await prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", rentIn: false, bundleChild: false, packed: false, fromSiteId: null, OR: [{ placeholderId: { not: null } }, { article: { placeholder: true, crewPositionId: null } }] }, orderBy: { sortOrder: "asc" }, include: { article: true, placeholder: true } });
   // Gleiche Geräteart mit gleichen Bedingungen zusammen besetzen
   const groups = new Map<string, typeof rows>();
   for (const r of rows) {

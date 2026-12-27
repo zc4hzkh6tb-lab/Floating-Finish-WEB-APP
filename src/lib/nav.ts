@@ -28,7 +28,7 @@ export const MAIN_NAV: NavGroup[] = [
     i("Crew-Planer", "/personal/planer")),
   g("material", "Material & Lager",
     i("Inventar", ["/inventar", "Inventarliste"], ["/inventar/tabelle", "Artikeltabelle & CSV"], ["/inventar/kategorien", "Kategorien"]),
-    i("Lagerorte", "/inventar/standorte"),
+    i("Lagerorte", ["/inventar/standorte", "Lagerorte & Verteilung"], ["/inventar/personen", "Bei Personen"]),
     i("Sets & Anlagen", ["/inventar/sets", "Sets & feste Einheiten"], ["/anlagen", "Anlagen"], ["/inventar/platzhalter", "Platzhalter-Geräte"]),
     i("Prüfungen & Schäden", ["/inventar/pruefungen", "Prüfungen"], ["/inventar/schaeden", "Schäden"]),
     i("Fahrzeuge", "/fahrzeuge")),

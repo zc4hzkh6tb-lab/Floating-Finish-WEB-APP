@@ -30,7 +30,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
     prisma.article.findMany({ where: { active: true, ...PHYSICAL }, orderBy: { number: "asc" } }),
     prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.jobPosition.findMany({
-      where: { kind: "ARTICLE", articleId: { not: null }, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
+      where: { kind: "ARTICLE", articleId: { not: null }, staffRequestId: null, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
       select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, fromSiteId: true, rentStatus: true, supplier: { select: { name: true } }, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true, siteId: true } }, days: { select: { date: true } } } } },
     }),
     stockLevels(),

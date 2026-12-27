@@ -12,7 +12,7 @@ export type Pick = { articleId: string; quantity: number };
 export async function devicePicker(bookingId: string, ignore: string[] = []) {
   const [avail, rows] = await Promise.all([
     availabilityFor(bookingId),
-    prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", articleId: { not: null } }, select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, fromSiteId: true } }),
+    prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", articleId: { not: null }, staffRequestId: null }, select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, fromSiteId: true } }),
   ]);
   const { levels, site, have, other } = avail;
   const used = new Map<string, number>();

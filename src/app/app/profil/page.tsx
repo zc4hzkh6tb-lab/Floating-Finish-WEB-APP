@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
 import { ROLE_LABEL } from "@/lib/session";
 import { updateProfile } from "../actions";
 import { Box, H } from "../ui";
@@ -12,6 +13,7 @@ export const metadata = { title: "Profil" };
 export default async function ProfilPage({ searchParams }: { searchParams: Promise<{ neu?: string }> }) {
   const user = await requireUser();
   const { neu } = await searchParams;
+  const material = await prisma.personStock.findMany({ where: { userId: user.id, quantity: { gt: 0 } }, orderBy: { article: { name: "asc" } }, include: { article: { select: { name: true } } } });
   return (
     <div>
       {(neu || user.mustChangePassword) && (
@@ -35,6 +37,13 @@ export default async function ProfilPage({ searchParams }: { searchParams: Promi
           <button className="btn-primary w-full">Speichern</button>
         </form>
       </Box>
+
+      {material.length > 0 && (
+        <>
+          <H>Material bei mir</H>
+          <Box>{material.map((m) => <div key={m.id} className="py-0.5 text-sm"><span className="tabular-nums text-neutral-400">{m.quantity}×</span> {m.article.name}</div>)}</Box>
+        </>
+      )}
 
       <form action="/logout" method="post" className="px-4 pt-4">
         <button className="btn-ghost w-full">Abmelden</button>
