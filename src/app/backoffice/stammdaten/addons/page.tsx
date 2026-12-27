@@ -11,7 +11,7 @@ export default async function AddonsPage() {
   await requireArea("buchungstool");
   const categories = await prisma.addonCategory.findMany({
     orderBy: { sortOrder: "asc" },
-    include: { addons: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { inPackages: { include: { package: true } } } } },
+    include: { addons: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { inPackages: { include: { package: true } }, notWithRigs: { include: { rig: true } } } } },
   });
   const catSelect = (selected?: string) => (
     <select name="categoryId" defaultValue={selected} className="input">
@@ -19,7 +19,7 @@ export default async function AddonsPage() {
     </select>
   );
   return (
-    <Page title="Add-ons" intro="Zusatzleistungen, die der Kunde pro VA-Tag dazubuchen kann. Jede Kategorie gehört zu einem Bereich der Buchung (Kameraperspektiven, Add-ons, Sonstiges, LED-Wand). Der Richtpreis wird dem Kunden angezeigt, der interne Preis fließt ins Angebot. Material je Add-on pflegst du unter Anlagen.">
+    <Page title="Add-ons" intro="Zusatzleistungen, die der Kunde pro VA-Tag dazubuchen kann. Jede Kategorie gehört zu einem Bereich der Buchung (Kameraperspektiven, Add-ons, Sonstiges, LED-Wand). Der Richtpreis wird dem Kunden angezeigt, der interne Preis fließt ins Angebot. Material je Add-on pflegst du unter Anlagen, welches Add-on mit welcher Anlage geht unter „Add-ons je Anlage“.">
       <Card>
         <NewTitle>Neues Add-on</NewTitle>
         <form action={saveAddon} className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto]">
@@ -58,6 +58,7 @@ export default async function AddonsPage() {
                   <SaveButton />
                 </div>
                 {a.inPackages.length > 0 && <p className="text-xs text-emerald-400 sm:col-span-4">Enthalten in: {a.inPackages.map((p) => p.package.name).join(", ")}</p>}
+                {a.notWithRigs.length > 0 && <p className="text-xs text-red-400 sm:col-span-4">Geht nicht mit: {a.notWithRigs.map((x) => x.rig.name).join(", ")}</p>}
               </form>
               <div className="mt-2 flex justify-end"><DeleteButton action={deleteAddon} id={a.id} /></div>
             </Card>

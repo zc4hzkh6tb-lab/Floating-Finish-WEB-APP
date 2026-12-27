@@ -197,6 +197,10 @@ async function seedV3() {
       const rig = await prisma.rig.create({ data: { name, customerDescription: text, sortOrder: i, items: { create: items.map(([a, quantity]) => ({ articleId: id[a], quantity, customerVisible: arts.find((x) => x[0] === a)![4] })) } } });
       await prisma.package.updateMany({ where: { code: pkgCode, rigId: null }, data: { rigId: rig.id } });
     }
+    // PTZ-Kameras gehen nicht mit der mittleren Anlage
+    const mittel = await prisma.rig.findFirst({ where: { name: "Anlage mittel" } });
+    const ptz = await prisma.addon.findMany({ where: { code: { startsWith: "PTZ_" } } });
+    if (mittel) await prisma.rigExcludedAddon.createMany({ data: ptz.map((a) => ({ rigId: mittel.id, addonId: a.id })), skipDuplicates: true });
     const addonMat: Record<string, [string, number][]> = {
       PTZ_START: [["PTZ-Kamera (Beispiel)", 1], ["SDI-Kabel 100 m", 1], ["Stromkabel 25 m", 1]],
       PTZ_ERDWALL: [["PTZ-Kamera (Beispiel)", 1], ["SDI-Kabel 100 m", 2], ["Stromkabel 25 m", 1]],
