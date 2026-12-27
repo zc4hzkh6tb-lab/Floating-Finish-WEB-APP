@@ -3,6 +3,7 @@ import { customerItems } from "./articles";
 import type { PackageInfo, RuleInfo } from "./booking";
 import type { BookingTexts } from "./bookingTexts";
 import { loadBookingTexts } from "./bookingTextsDb";
+import { packageAddons } from "./addonFit";
 
 export type AddonInfo = { code: string; name: string; description: string | null; priceHint: string | null; isLedWall: boolean };
 export type QuestionInfo = { id: string; label: string; help: string | null; type: "TEXT" | "NUMBER" | "YESNO" | "SELECT"; options: string[]; required: boolean };
@@ -27,7 +28,7 @@ export async function loadMasterData(): Promise<MasterData> {
       include: {
         includedAddons: { include: { addon: true } },
         excludedAddons: { include: { addon: true } },
-        rig: { include: { items: { where: { customerVisible: true }, include: { article: { include: { standsFor: { select: { name: true } } } } } } } },
+        rig: { include: { excludedAddons: { include: { addon: true } }, items: { where: { customerVisible: true }, include: { article: { include: { standsFor: { select: { name: true } } } } } } } },
       },
     }),
     prisma.addonCategory.findMany({
@@ -47,6 +48,7 @@ export async function loadMasterData(): Promise<MasterData> {
     ledSizes: ledSizes.map((l) => ({ label: l.label, power: l.power, ballast: l.ballast })),
     questions: questions.map((q) => ({ id: q.id, label: q.label, help: q.help, type: q.type, options: q.options, required: q.required })),
     packages: packages.map((p) => ({
+      ...packageAddons(p),
       code: p.code,
       sortOrder: p.sortOrder,
       customerItems: customerItems(p.rig?.items ?? []),
@@ -57,8 +59,6 @@ export async function loadMasterData(): Promise<MasterData> {
       maxPerspectives: p.maxPerspectives,
       maxSpeakers: p.maxSpeakers,
       includedCameras: p.includedCameras,
-      includedAddonCodes: p.includedAddons.map((ia) => ia.addon.code),
-      excludedAddonCodes: p.excludedAddons.map((ea) => ea.addon.code),
     })),
     addonCategories: categories.map((c) => ({
       code: c.code,

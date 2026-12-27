@@ -199,7 +199,9 @@ export async function saveRig(f: FormData) {
   if (!data.name) return;
   if (id) await prisma.rig.update({ where: { id }, data });
   else {
-    const r = await prisma.rig.create({ data });
+    // Neue Anlagen hinten einreihen
+    const last = await prisma.rig.aggregate({ _max: { sortOrder: true } });
+    const r = await prisma.rig.create({ data: { ...data, sortOrder: (last._max.sortOrder ?? -1) + 1 } });
     redirect(`/backoffice/anlagen/${r.id}`);
   }
   revalidatePath("/backoffice/anlagen");

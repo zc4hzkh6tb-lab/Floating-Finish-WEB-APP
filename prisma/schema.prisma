@@ -131,6 +131,7 @@ model Addon {
   playouts    LedPlayoutOption[]
   inPackages  PackageAddon[]
   notWith     PackageExcludedAddon[]
+  notWithRigs RigExcludedAddon[]
   eventTemplates EventTemplate[]
   bookings    BookingAddon[]
 }
@@ -867,7 +868,18 @@ model Rig {
   items               RigItem[]
   packages            Package[]
   eventTemplates      EventTemplate[]
+  // Add-ons, die technisch nicht zu dieser Anlage passen
+  excludedAddons      RigExcludedAddon[]
   costing             Costing?
+}
+
+model RigExcludedAddon {
+  rigId   String
+  addonId String
+  rig     Rig    @relation(fields: [rigId], references: [id], onDelete: Cascade)
+  addon   Addon  @relation(fields: [addonId], references: [id], onDelete: Cascade)
+
+  @@id([rigId, addonId])
 }
 
 model RigItem {

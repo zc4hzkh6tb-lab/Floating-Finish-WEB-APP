@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
+import { blockedAddons, jobFitInclude, jobRig } from "./addonFit";
 import { addPositions, importRequest, type NewPos } from "@/app/backoffice/position-actions";
 
 export const TIME_ANCHORS: Record<string, string> = { START: "erster VA-Tag", ENDE: "letzter VA-Tag", TAEGLICH: "jeder VA-Tag" };
@@ -27,11 +28,11 @@ export async function applyEventTemplate(bookingId: string, templateId: string, 
   const [t, b] = await Promise.all([
     prisma.eventTemplate.findUniqueOrThrow({
       where: { id: templateId },
-      include: { addons: true, checklists: true, plans: true, times: true, items: true, rig: true, package: true },
+      include: { addons: true, checklists: true, plans: true, times: true, items: true, rig: { include: { excludedAddons: true } }, package: true },
     }),
     prisma.bookingRequest.findUniqueOrThrow({
       where: { id: bookingId },
-      include: { days: { orderBy: { date: "asc" } }, addons: true, times: true, checklists: true, plans: { select: { name: true } }, _count: { select: { positions: true } } },
+      include: { days: { orderBy: { date: "asc" } }, addons: true, times: true, checklists: true, plans: { select: { name: true } }, ...jobFitInclude, _count: { select: { positions: true } } },
     }),
   ]);
   const done: string[] = [];
@@ -54,7 +55,12 @@ export async function applyEventTemplate(bookingId: string, templateId: string, 
     else kept.push("Sprecher");
   }
 
-  const addons = b.days.length ? t.addons.filter((a) => !b.addons.some((x) => x.addonId === a.id)) : [];
+  // Add-ons, die nicht zur Anlage passen, bleiben draußen
+  const pkg = setup.packageId ? await prisma.package.findUniqueOrThrow({ where: { id: t.packageId! }, include: jobFitInclude.package.include }) : b.package;
+  const blocked = blockedAddons(pkg, jobRig({ package: pkg, packageId: pkg?.id ?? null, eventTemplate: t }));
+  const missing = b.days.length ? t.addons.filter((a) => !b.addons.some((x) => x.addonId === a.id)) : [];
+  const addons = missing.filter((a) => !blocked.has(a.id));
+  const unfit = missing.filter((a) => blocked.has(a.id));
   if (addons.length) done.push(`${addons.length} Add-on${addons.length > 1 ? "s" : ""}`);
 
   // Zeiten auf die VA-Tage umrechnen
@@ -93,6 +99,6 @@ export async function applyEventTemplate(bookingId: string, templateId: string, 
   } else if (t.rigId || t.items.length) kept.push("Positionen");
 
   await prisma.bookingEvent.create({
-    data: { bookingId: b.id, actor, text: `Event-Vorlage „${t.name}“ übernommen: ${done.join(", ") || "nichts zu ergänzen"}${kept.length ? `. Unverändert gelassen: ${kept.join(", ")}` : ""}` },
+    data: { bookingId: b.id, actor, text: `Event-Vorlage „${t.name}“ übernommen: ${done.join(", ") || "nichts zu ergänzen"}${kept.length ? `. Unverändert gelassen: ${kept.join(", ")}` : ""}${unfit.length ? `. Passt nicht zur Anlage und fehlt deshalb: ${unfit.map((a) => a.name).join(", ")}` : ""}` },
   });
 }
