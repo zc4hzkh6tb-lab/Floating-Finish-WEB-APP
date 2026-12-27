@@ -151,7 +151,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         <div className="mt-3 rounded-xl border border-red-700 bg-red-950/40 p-3 text-sm">
           <Link href={`/backoffice/anfragen/${b.id}?tab=positionen`} className="font-semibold text-red-200 hover:underline">⚠ Materialengpass bei {short.length} Artikel{short.length > 1 ? "n" : ""}</Link>
           <ul className="mt-1 text-red-100">
-            {short.map((x) => <li key={x.articleId}>{x.name}: {x.need} gebraucht, {x.have} im Bestand ({new Date(x.date).toLocaleDateString("de-DE", { timeZone: "UTC" })}{x.others.length ? `, auch in Job ${x.others.map((n) => `#${n}`).join(", ")}` : ""})</li>)}
+            {short.map((x) => <li key={x.articleId}>{x.name}: {x.need} gebraucht, {x.have} {x.site ? `am Standort ${x.site}` : "im Bestand"} ({new Date(x.date).toLocaleDateString("de-DE", { timeZone: "UTC" })}{x.others.length ? `, auch in Job ${x.others.map((n) => `#${n}`).join(", ")}` : ""})</li>)}
           </ul>
         </div>
       )}
@@ -398,17 +398,21 @@ async function TabAnforderungen({ b }: { b: Job }) {
 }
 
 async function TabPositionen({ b }: { b: Job }) {
-  const [positions, tree, articles, { level, user }, avail, settings] = await Promise.all([
+  const [positions, tree, articles, { level, user }, { levels: _levels, ...avail }, settings, scans] = await Promise.all([
     prisma.jobPosition.findMany({ where: { bookingId: b.id }, orderBy: { sortOrder: "asc" } }),
     categoryTree(),
-    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, internalName: true, isBundle: true, bundleFixed: true } }),
+    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], select: { id: true, number: true, name: true, categoryId: true, rentalPrice: true, unit: true, quantity: true, internalName: true, isBundle: true, bundleFixed: true, placeholder: true } }),
     requireArea("jobs"),
     availabilityFor(b.id),
     getSettings(),
+    prisma.scanEvent.count({ where: { bookingId: b.id } }),
   ]);
+  void _levels;
   return (
     <div className="space-y-4">
       <PositionsEditor
+        key={b.teamId ?? "ohne"}
+        packing={scans > 0}
         bookingId={b.id}
         initial={positions}
         cats={tree.flat.map((c) => ({ id: c.id, name: c.name, parentId: c.parentId }))}
@@ -589,7 +593,7 @@ async function TabTeam({ b }: { b: Job }) {
         {b.team ? (
           <>
             <R k="Team" v={<span className="flex items-center gap-2"><span className="inline-block size-3 rounded-full" style={{ background: b.team.color }} />{b.team.name}</span>} />
-            <R k="Standort" v={b.team.base} />
+            <R k="Standort" v={b.team.site?.name ?? b.team.base} />
             <R k="Mitglieder" v={b.team.members.map((m) => m.name).join(", ")} />
           </>
         ) : <p className="text-neutral-500">Noch kein Team zugeordnet. Oben rechts auswählen.</p>}

@@ -604,6 +604,34 @@ model ArticleCategory {
   articles   Article[]
 }
 
+/// Standort, an dem Material liegt. Mehrere Teams können sich einen Standort teilen.
+model Site {
+  id        String          @id @default(cuid())
+  name      String          @unique
+  street    String?
+  zip       String?
+  city      String?
+  notes     String?
+  sortOrder Int             @default(0)
+  active    Boolean         @default(true)
+  teams     CrewTeam[]
+  stock     ArticleStock[]
+  units     InventoryUnit[]
+}
+
+/// Einzeln buchbarer Bestand eines Artikels an einem Standort. Teile fester Einheiten zählen über die Einheit.
+/// Ohne Zeilen ist der Artikel nicht verteilt und steht allen Teams zur Verfügung.
+model ArticleStock {
+  articleId String
+  siteId    String
+  quantity  Int
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  site      Site    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, siteId])
+  @@index([siteId])
+}
+
 enum ArticleKind {
   GERAET
   ZUBEHOER
@@ -652,6 +680,12 @@ model Article {
   materialItems   MaterialItem[]
   positions       JobPosition[]
   costing         Costing?
+  placeholder     Boolean          @default(false) // allgemeine Geräteart (z. B. Kamera), wird im Job durch ein Gerät vom Standort des Teams ersetzt
+  standsForId     String? // dieses Gerät kann für den Platzhalter eingesetzt werden
+  standsFor       Article?         @relation("Placeholder", fields: [standsForId], references: [id], onDelete: SetNull)
+  devices         Article[]        @relation("Placeholder")
+  siteStock       ArticleStock[]
+  placeholderFor  JobPosition[]    @relation("PositionPlaceholder")
 }
 
 /// Position im Job (wie in Veranstaltungstechnik-Software): Artikel, Pauschalen, freie Positionen, Überschriften, Zwischensummen, Notizen.
@@ -662,6 +696,8 @@ model JobPosition {
   kind        String // ARTICLE | RENT_FLAT | SALE_FLAT | RENT_FREE | SALE_FREE | SERVICE | HEADING | SUBTOTAL | NOTE
   articleId   String?
   article     Article?       @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  placeholderId String? // Geräteart, für die dieser Artikel eingesetzt wurde
+  placeholder Article?       @relation("PositionPlaceholder", fields: [placeholderId], references: [id], onDelete: SetNull)
   number      String?
   name        String
   description String?
@@ -757,6 +793,8 @@ model InventoryUnit {
   note         String?
   code         String?    @unique // Barcode/QR-Inhalt zum Scannen
   hours        Float      @default(0) // Laufzeit (Stunden im Einsatz)
+  siteId       String? // Standort des Geräts
+  site         Site?      @relation(fields: [siteId], references: [id], onDelete: SetNull)
   maintenance  MaintenanceTask[]
   scans        ScanEvent[]
   damages      DamageReport[]
@@ -1011,7 +1049,9 @@ model CrewTeam {
   id        String           @id @default(cuid())
   name      String           @unique
   color     String           @default("#0ea5e9")
-  base      String? // Standort / Heimatbasis
+  base      String? // Ort für die Karte / Heimatbasis
+  siteId    String? // Materialstandort: Jobs des Teams werden aus diesem Bestand bestückt
+  site      Site?            @relation(fields: [siteId], references: [id], onDelete: SetNull)
   notes     String?
   sortOrder Int              @default(0)
   active    Boolean          @default(true)

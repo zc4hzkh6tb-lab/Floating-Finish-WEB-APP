@@ -10,7 +10,7 @@ export default async function AddonMaterialPage({ params }: { params: Promise<{ 
   await requireArea("material");
   const { id } = await params;
   const [addon, articles] = await Promise.all([
-    prisma.addon.findUnique({ where: { id }, include: { category: true, articles: { include: { article: { include: { category: true } } } } } }),
+    prisma.addon.findUnique({ where: { id }, include: { category: true, articles: { include: { article: { include: { category: true, standsFor: { select: { name: true } } } } } } } }),
     prisma.article.findMany({ where: { active: true }, orderBy: [{ category: { sortOrder: "asc" } }, { name: "asc" }], include: { category: true } }),
   ]);
   if (!addon) notFound();

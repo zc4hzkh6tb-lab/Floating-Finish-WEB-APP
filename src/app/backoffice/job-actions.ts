@@ -2,9 +2,10 @@
 
 import { closeOfferTasks, offerFollowUp } from "@/lib/tasks";
 
-import { POS_KINDS, billableQty, type PosKind } from "@/lib/positions";
+import { matchTeamDevices } from "./position-actions";
+import { POS_KINDS, billableQty, customerName, type PosKind } from "@/lib/positions";
 
-import { gate } from "@/lib/gate";
+import { gate, runApproved } from "@/lib/gate";
 
 import { createQuickRequest, quickSchema } from "@/lib/quick";
 
@@ -124,7 +125,7 @@ export async function createOffer(f: FormData) {
   // Artikel ohne Preis bleiben intern, außer „zero“ ist gesetzt (dann als „inklusive“). Bundle-Bestandteile stehen in der Beschreibung.
   const zero = f.get("zero") === "on";
   type It = { kind: string; level: number; name: string; description?: string; quantity: number; unit: string; unitPrice: number; discount?: number };
-  const positions = await prisma.jobPosition.findMany({ where: { bookingId: id }, orderBy: { sortOrder: "asc" } });
+  const positions = await (await prisma.jobPosition.findMany({ where: { bookingId: id }, orderBy: { sortOrder: "asc" }, include: { article: { select: { name: true, standsFor: { select: { name: true } } } }, placeholder: { select: { name: true } } } })).map((p) => ({ ...p, name: customerName(p) }));
   if (positions.some((p) => POS_KINDS[p.kind as PosKind]?.priced)) {
     items.length = 0;
     const byId = new Map(positions.map((p) => [p.id, p]));
@@ -151,7 +152,7 @@ export async function createOffer(f: FormData) {
       const desc = [
         p.description,
         rent ? `${(inRig && qty === 0 ? p.quantity : qty).toLocaleString("de-DE")} ${p.unit} × Faktor ${p.days.toLocaleString("de-DE")}` : "",
-        bundleParts.length && !zero ? `enthält: ${bundleParts.map((c) => `${c.quantity.toLocaleString("de-DE")}× ${c.name}`).join(", ")}` : "",
+        bundleParts.length && !zero && !p.placeholderId ? `enthält: ${bundleParts.map((c) => `${c.quantity.toLocaleString("de-DE")}× ${c.name}`).join(", ")}` : "",
         inRig && qty > 0 ? `Zusatzmaterial (${p.includedQty.toLocaleString("de-DE")} in der Anlage enthalten)` : "",
         inRig && qty === 0 ? "in der Anlage enthalten" : p.unitPrice === 0 ? "inklusive" : "",
       ].filter(Boolean).join(" · ");
@@ -333,6 +334,8 @@ export async function setOwnerTeam(f: FormData) {
   const b = await prisma.bookingRequest.update({ where: { id }, data: { ownerId, teamId }, include: { owner: true, team: true } });
   if (old.ownerId !== ownerId) await prisma.bookingEvent.create({ data: { bookingId: id, actor: u.name, text: `Bearbeiter: ${b.owner?.name ?? "–"}` } });
   if (old.teamId !== teamId) await prisma.bookingEvent.create({ data: { bookingId: id, actor: u.name, text: `Team: ${b.team?.name ?? "–"}` } });
+  // Neues Team: Kameras & Co. mit den Geräten von dessen Standort besetzen
+  if (old.teamId !== teamId) await runApproved(() => matchTeamDevices(id));
   page(id);
 }
 

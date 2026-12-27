@@ -12,7 +12,7 @@ export const YEARLY = { intervalDays: YEAR_DAYS, unitId: null };
 /** Alle aktiven Artikel als Tabellenzeilen, für Artikeltabelle und CSV-Export. */
 export async function articleRows(): Promise<{ rows: ArticleRow[]; cats: CatRef[] }> {
   const [articles, tree] = await Promise.all([
-    prisma.article.findMany({ where: { active: true }, orderBy: [{ number: "asc" }, { name: "asc" }], include: { maintenance: { where: { ...YEARLY, active: true }, orderBy: { nextDue: "asc" }, take: 1 } } }),
+    prisma.article.findMany({ where: { active: true, placeholder: false }, orderBy: [{ number: "asc" }, { name: "asc" }], include: { maintenance: { where: { ...YEARLY, active: true }, orderBy: { nextDue: "asc" }, take: 1 } } }),
     categoryTree(),
   ]);
   const rows = articles.map((a): ArticleRow => {

@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { customerItems } from "./articles";
 import type { PackageInfo, RuleInfo } from "./booking";
 import type { BookingTexts } from "./bookingTexts";
 import { loadBookingTexts } from "./bookingTextsDb";
@@ -26,7 +27,7 @@ export async function loadMasterData(): Promise<MasterData> {
       include: {
         includedAddons: { include: { addon: true } },
         excludedAddons: { include: { addon: true } },
-        rig: { include: { items: { where: { customerVisible: true }, include: { article: true } } } },
+        rig: { include: { items: { where: { customerVisible: true }, include: { article: { include: { standsFor: { select: { name: true } } } } } } } },
       },
     }),
     prisma.addonCategory.findMany({
@@ -48,7 +49,7 @@ export async function loadMasterData(): Promise<MasterData> {
     packages: packages.map((p) => ({
       code: p.code,
       sortOrder: p.sortOrder,
-      customerItems: p.rig?.items.map((i) => (i.quantity > 1 ? `${i.quantity} × ${i.article.name}` : i.article.name)) ?? [],
+      customerItems: customerItems(p.rig?.items ?? []),
       rigText: p.rig?.customerDescription ?? null,
       name: p.name,
       description: p.description,

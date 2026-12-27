@@ -38,13 +38,14 @@ export async function mapPoints(year: number, withStaff: boolean) {
       include: { days: { orderBy: { date: "asc" } }, locationRef: true, series: { include: { series: true } }, team: true },
     }),
     seriesOverview(year),
-    prisma.crewTeam.findMany({ where: { active: true }, include: { members: { select: { name: true } } } }),
+    prisma.crewTeam.findMany({ where: { active: true }, include: { site: true, members: { select: { name: true } } } }),
     withStaff ? prisma.user.findMany({ where: { active: true, role: { not: "ADMIN" }, city: { not: null } }, select: { id: true, name: true, zip: true, city: true, country: true, teams: { select: { name: true, color: true }, take: 1 } } }) : [],
   ]);
   const bq = (b: (typeof bookings)[number]) => (b.locationRef ? [b.locationRef.street, [b.locationRef.zip, b.locationRef.city].filter(Boolean).join(" "), b.locationRef.country].filter(Boolean).join(", ") : b.eventLocation);
   const sq = (u: (typeof staff)[number]) => [[u.zip, u.city].filter(Boolean).join(" "), u.country].filter(Boolean).join(", ");
+  const tq = (t: (typeof teams)[number]) => t.base || (t.site ? [t.site.street, [t.site.zip, t.site.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "");
   const open = overview.filter((e) => !e.job);
-  const queries = [...bookings.map(bq), ...open.map((e) => e.place), ...teams.map((t) => t.base ?? ""), ...staff.map(sq)];
+  const queries = [...bookings.map(bq), ...open.map((e) => e.place), ...teams.map((t) => tq(t)), ...staff.map(sq)];
   const { points, pending } = await geocodeMany(queries);
   const out: import("@/app/backoffice/karte/MapView").MapPoint[] = [];
   const missing: string[] = [];
@@ -60,9 +61,10 @@ export async function mapPoints(year: number, withStaff: boolean) {
     out.push({ id: e.id, layer: "termin", ...p, title: `${e.series.code} · ${e.name}`, sub: `${day(e.date)} · ${e.place} · kein Auftrag`, href: `/backoffice/termine?jahr=${year}`, color: "#9ca3af", series: [e.series.code] });
   }
   for (const t of teams) {
-    const p = t.base ? lookup(points, t.base) : null;
-    if (!p) { if (t.base) missing.push(`Team ${t.name}: ${t.base}`); continue; }
-    out.push({ id: t.id, layer: "team", ...p, title: t.name, sub: [t.base, t.members.map((m) => m.name).join(", ")].filter(Boolean).join(" · "), href: "/backoffice/teams", color: t.color });
+    const place = tq(t);
+    const p = place ? lookup(points, place) : null;
+    if (!p) { if (place) missing.push(`Team ${t.name}: ${place}`); continue; }
+    out.push({ id: t.id, layer: "team", ...p, title: t.name, sub: [place, t.members.map((m) => m.name).join(", ")].filter(Boolean).join(" · "), href: "/backoffice/teams", color: t.color });
   }
   for (const u of staff) {
     const p = lookup(points, sq(u));

@@ -8,9 +8,10 @@ export const metadata = { title: "Teams" };
 
 export default async function TeamsPage() {
   await requireArea("personal");
-  const [teams, people] = await Promise.all([
-    prisma.crewTeam.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { members: true, _count: { select: { bookings: true } } } }),
+  const [teams, people, sites] = await Promise.all([
+    prisma.crewTeam.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { site: true, members: true, _count: { select: { bookings: true } } } }),
     prisma.user.findMany({ where: { active: true }, orderBy: { name: "asc" }, include: { positions: true } }),
+    prisma.site.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
   ]);
   const Members = ({ selected }: { selected: Set<string> }) => (
     <div className="sm:col-span-4">
@@ -28,21 +29,22 @@ export default async function TeamsPage() {
   const fields = (t?: (typeof teams)[number]) => (
     <>
       <L label="Name"><input name="name" defaultValue={t?.name} className="input" required /></L>
-      <L label="Standort / Basis"><input name="base" defaultValue={t?.base ?? ""} className="input" placeholder="z. B. Musterstadt" /></L>
+      <L label="Materialstandort"><select name="siteId" defaultValue={t?.siteId ?? ""} className="input"><option value="">– keiner –</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></L>
+      <L label="Ort für die Karte (leer = Materialstandort)"><input name="base" defaultValue={t?.base ?? ""} className="input" placeholder="z. B. Musterstadt" /></L>
       <L label="Farbe"><input type="color" name="color" defaultValue={t?.color ?? "#0ea5e9"} className="h-10 w-16 cursor-pointer rounded border border-neutral-700 bg-neutral-900" /></L>
       <L label="Reihenfolge"><input name="sortOrder" type="number" defaultValue={t?.sortOrder ?? 0} className="input" /></L>
       <L label="Notizen" className="sm:col-span-4"><input name="notes" defaultValue={t?.notes ?? ""} className="input" /></L>
     </>
   );
   return (
-    <Page title="Kamerateams" intro="Interne Teams. Der Kunde sieht sie nie. Im Job wählst du aus, welches Team ihn übernimmt.">
+    <Page title="Kamerateams" intro="Interne Teams. Der Kunde sieht sie nie. Im Job wählst du aus, welches Team ihn übernimmt. Mit einem Materialstandort wird der Job aus dem Bestand dort bestückt.">
       {teams.map((t) => (
         <Card key={t.id} muted={!t.active}>
           <details>
             <summary className="flex cursor-pointer items-center gap-2 font-semibold">
               <span className="inline-block size-3 rounded-full" style={{ background: t.color }} />
               {t.name}
-              <span className="text-sm font-normal text-neutral-400">· {t.members.map((m) => m.name).join(", ") || "keine Mitglieder"} · {t.base ?? "ohne Standort"} · {t._count.bookings} Jobs</span>
+              <span className="text-sm font-normal text-neutral-400">· {t.members.map((m) => m.name).join(", ") || "keine Mitglieder"} · {t.site ? `Material: ${t.site.name}` : "ohne Materialstandort"} · {t._count.bookings} Jobs</span>
             </summary>
             <form action={saveTeam} className="mt-3 grid gap-3 sm:grid-cols-4">
               <input type="hidden" name="id" value={t.id} />
