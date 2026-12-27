@@ -1,8 +1,14 @@
-node_modules
-.next
-.env
-.env.*
-.git
-tsconfig.tsbuildinfo
-deploy/backups
-uploads
+# Nur das Nötige in den Bau geben. Auf dem Server können im selben Ordner auch andere Programme liegen,
+# und ein fremder Ordner „app“ würde sonst „src/app“ verdrängen (Ausfall am 27.12.2026).
+*
+!src
+!public
+!prisma
+!scripts
+!deploy/entrypoint.sh
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!postcss.config.mjs
+!eslint.config.mjs
