@@ -15,10 +15,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const q = new URL(req.url).searchParams;
   const t = q.get("t");
-  const file = await prisma.customerFile.findUnique({ where: { id }, select: { name: true, mime: true, path: true, complete: true, booking: { select: { portalToken: true } } } });
+  const file = await prisma.customerFile.findUnique({ where: { id }, select: { name: true, mime: true, path: true, complete: true, visibleToCustomer: true, booking: { select: { portalToken: true } } } });
   if (!file || !file.complete) return new Response("Nicht gefunden", { status: 404 });
   const s = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
-  const ok = (s && (s.role === "ADMIN" || s.role === "PLANUNG")) || (t && file.booking.portalToken && t === file.booking.portalToken);
+  const ok = (s && (s.role === "ADMIN" || s.role === "PLANUNG")) || (t && file.visibleToCustomer && file.booking.portalToken && t === file.booking.portalToken);
   if (!ok) return new Response("Kein Zugriff", { status: 403 });
   const inline = INLINE.test(file.mime) && !q.has("dl");
   const headers: Record<string, string> = {

@@ -103,6 +103,7 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **Aussehen und Texte** unter `/backoffice/einstellungen/mappe` (Setting `mappe`); Logo, Farbe und Bilder kommen aus der Gestaltung.
 - **PDF** entsteht im Browser (`src/lib/pdf.ts`): Jedes `data-doc-page` beginnt auf einer neuen Seite, Links bleiben klickbar.
 - **Automatische Mails** (`src/lib/autoMail.ts`) nach einer Anfrage und nach der Bestätigung, höchstens drei je Adresse und Stunde.
+- **Kundenportal** (`src/lib/portal.ts`): Der Link entsteht automatisch mit der Anfrage oder der Angebotsfreigabe und steht in den Kundenmails und in der Mappe. Sperrt das Büro das Portal, wird kein neuer Link angelegt. Dateien aus dem Büro sind erst nach der Freigabe sichtbar (`CustomerFile.visibleToCustomer`).
 
 ### Material bei Personen (Stand 27.12.2026)
 

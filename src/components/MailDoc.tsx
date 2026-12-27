@@ -100,7 +100,7 @@ export function MailDoc({ d }: { d: MailDefaults }) {
             <label className="block">Betreff<input name="subject" defaultValue={d.subject} required className={inp} /></label>
             <label className="block">Text<textarea name="body" rows={6} defaultValue={d.body} className={inp} /></label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} /> {d.filename} anhängen</label>
-            <p className="text-xs text-neutral-500">Die Signatur aus den Einstellungen wird automatisch angehängt.</p>
+            <p className="text-xs text-neutral-500">Die Signatur aus den Einstellungen wird automatisch angehängt. {d.offerId ? "Die Knöpfe zur Bestätigung und zum Kundenportal kommen automatisch dazu." : d.bookingId && "Geht die Mail nur an die Adressen des Kunden, kommt der Link zum Kundenportal dazu."}</p>
             {msg && <p className={msg.ok ? "text-green-700" : "text-red-600"}>{msg.text}</p>}
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" onClick={() => setOpen(false)} disabled={busy} className="rounded border border-neutral-400 px-3 py-1.5">Abbrechen</button>

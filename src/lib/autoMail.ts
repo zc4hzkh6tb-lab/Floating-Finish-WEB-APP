@@ -4,17 +4,24 @@ import { LED_PLACEMENTS, LED_SOURCE, type LedPlacement, type LedSource } from ".
 import { offerSum } from "./folderDb";
 import type { Folder } from "./folder";
 import { eur, fmtDay } from "./labels";
-import { isEmailList, mailConfigured, mailHtml, sendMail } from "./mail";
+import { isEmailList, mailConfigured, mailHtml, mailLinks, sendMail, type MailButton } from "./mail";
 import { NEED_AREAS } from "./needs";
+import { ensurePortal, portalUrl } from "./portal";
 import { getSettings } from "./settings";
 import { loadFunding } from "./fundingDb";
+
+/** Knopf zum Kundenportal, leer wenn das Büro es gesperrt hat. */
+async function portalButton(bookingId: string, origin: string, auto = false): Promise<MailButton[]> {
+  const token = await ensurePortal(bookingId, auto);
+  return token ? [{ label: "Zum Kundenportal", url: portalUrl(origin, token) }] : [];
+}
 
 const MAX_PER_HOUR = 3; // je Adresse, damit niemand über das Formular fremde Postfächer füllt
 /** Freitext aus dem öffentlichen Formular: ohne Links, damit sich die Mail nicht für Werbung missbrauchen lässt. */
 const safe = (v: string | null | undefined, max = 200) => (v ?? "").replace(/(https?:\/\/|www\.)\S+/gi, "[Link entfernt]").replace(/\s+/g, " ").trim().slice(0, max);
 
 /** Automatische Mail an den Kunden. Fehler landen im Verlauf und halten den Vorgang nicht auf. */
-async function autoMail(m: { bookingId: string; to: string; subject: string; text: string; button?: { label: string; url: string }; what: string }) {
+async function autoMail(m: { bookingId: string; to: string; subject: string; text: string; buttons: MailButton[]; what: string }) {
   const note = (text: string) => prisma.bookingEvent.create({ data: { bookingId: m.bookingId, actor: "System", text } });
   if (!m.to || !isEmailList(m.to)) return;
   if (!mailConfigured()) return void (await note(`${m.what} nicht verschickt: E-Mail-Versand ist noch nicht eingerichtet`));
@@ -22,7 +29,7 @@ async function autoMail(m: { bookingId: string; to: string; subject: string; tex
   if (recent >= MAX_PER_HOUR) return void (await note(`${m.what} nicht verschickt: zu viele Mails an ${m.to} in der letzten Stunde`));
   let error: string | null = null;
   try {
-    await sendMail({ to: m.to, subject: m.subject, text: m.button ? `${m.text}\n\n${m.button.label}: ${m.button.url}` : m.text, html: mailHtml(m.text, m.button) });
+    await sendMail({ to: m.to, subject: m.subject, text: [m.text, mailLinks(m.buttons)].filter(Boolean).join("\n\n"), html: mailHtml(m.text, m.buttons) });
   } catch (e) {
     error = e instanceof Error ? e.message.slice(0, 500) : "unbekannter Fehler";
   }
@@ -31,7 +38,7 @@ async function autoMail(m: { bookingId: string; to: string; subject: string; tex
 }
 
 /** Bestätigung nach einer Anfrage mit allem, was der Kunde angefragt hat. */
-export async function mailRequestReceived(bookingId: string) {
+export async function mailRequestReceived(bookingId: string, origin: string) {
   try {
     const [b, s] = await Promise.all([
       prisma.bookingRequest.findUnique({
@@ -61,14 +68,14 @@ export async function mailRequestReceived(bookingId: string) {
       ["Nachricht", safe(b.notes, 1000)],
     ];
     const text = [`Hallo ${safe(b.contactName, 80)},`, s.mail_anfrage_text.trim(), lines.filter(([, v]) => v).map(([k, v]) => (v!.includes("\n") ? `${k}:\n  ${v}` : `${k}: ${v}`)).join("\n"), s.mail_signatur].filter(Boolean).join("\n\n");
-    await autoMail({ bookingId, to: b.contactEmail, subject: `Deine Anfrage #${b.number}: ${safe(b.eventName, 100)}`, text, what: "Bestätigungsmail zur Anfrage" });
+    await autoMail({ bookingId, to: b.contactEmail, subject: `Deine Anfrage #${b.number}: ${safe(b.eventName, 100)}`, text, buttons: await portalButton(bookingId, origin, true), what: "Bestätigungsmail zur Anfrage" });
   } catch (e) {
     console.error("Bestätigungsmail zur Anfrage", e);
   }
 }
 
 /** Nach der verbindlichen Bestätigung: Zusammenfassung und Link zur bestätigten Mappe. */
-export async function mailOfferAccepted(bookingId: string, f: Folder, by: string, at: Date, url: string) {
+export async function mailOfferAccepted(bookingId: string, f: Folder, by: string, at: Date, url: string, origin: string) {
   try {
     const [b, s] = await Promise.all([prisma.bookingRequest.findUnique({ where: { id: bookingId }, select: { contactEmail: true, contactName: true } }), getSettings()]);
     if (!b?.contactEmail || !s.mail_bestaetigt_text.trim()) return;
@@ -80,7 +87,7 @@ export async function mailOfferAccepted(bookingId: string, f: Folder, by: string
       f.needs.length ? `Das stellt der Auftraggeber:\n${f.needs.map((n) => `- ${NEED_AREAS[n.area] ?? n.area}: ${[n.name, n.amount, n.place].filter(Boolean).join(", ")}`).join("\n")}` : "",
       s.mail_signatur,
     ].filter(Boolean).join("\n\n");
-    await autoMail({ bookingId, to: b.contactEmail, subject: `Auftrag bestätigt: ${f.job.eventName} (A-${f.offer.number})`, text, button: { label: "Bestätigte Mappe ansehen", url }, what: `Auftragsbestätigung zu A-${f.offer.number}` });
+    await autoMail({ bookingId, to: b.contactEmail, subject: `Auftrag bestätigt: ${f.job.eventName} (A-${f.offer.number})`, text, buttons: [{ label: "Bestätigte Mappe ansehen", url }, ...(await portalButton(bookingId, origin))], what: `Auftragsbestätigung zu A-${f.offer.number}` });
   } catch (e) {
     console.error("Mail nach Angebotsbestätigung", e);
   }

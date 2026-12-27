@@ -48,8 +48,8 @@ async function respondOffer(f: FormData, accept: boolean) {
     await prisma.bookingRequest.updateMany({ where: { id: o.bookingId, status: { in: ["SCHNELLANFRAGE", "ANFRAGE", "ANGEBOT"] } }, data: { status: "BESTAETIGT" } });
     // andere offene Varianten desselben Jobs sind damit erledigt
     await prisma.offer.updateMany({ where: { bookingId: o.bookingId, id: { not: o.id }, status: { in: ["ENTWURF", "VERSENDET"] } }, data: { status: "ABGELEHNT" } });
-    const url = `${await siteOrigin()}/angebot/${token}`;
-    after(() => mailOfferAccepted(o.bookingId, folder!, name, at, url));
+    const origin = await siteOrigin();
+    after(() => mailOfferAccepted(o.bookingId, folder!, name, at, `${origin}/angebot/${token}`, origin));
   }
   const office = await prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, select: { id: true } });
   await sendPush(office.map((u) => u.id), { title: accept ? "Angebot verbindlich bestätigt 🎉" : "Angebot abgelehnt", body: `A-${o.number} · ${o.booking.eventName}`, url: `/backoffice/angebote/${o.id}`, tag: `angebot-${o.id}` }).catch(() => null);

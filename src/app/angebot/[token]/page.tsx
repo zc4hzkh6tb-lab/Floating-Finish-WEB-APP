@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import type { Folder } from "@/lib/folder";
 import { buildFolder, folderHash, loadFolderLook } from "@/lib/folderDb";
 import { offerExpired } from "@/lib/offers";
+import { portalUrl } from "@/lib/portal";
 import { siteOrigin } from "@/lib/project";
 import { getSettings } from "@/lib/settings";
 
@@ -20,13 +21,15 @@ const inp = "mt-1 w-full rounded border border-neutral-400 bg-white px-3 py-2 te
 export default async function PublicOffer({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ danke?: string; fehler?: string; geaendert?: string }> }) {
   const { token } = await params;
   const sp = await searchParams;
-  const [o, s, look] = await Promise.all([prisma.offer.findUnique({ where: { publicToken: token }, include: { booking: { select: { organizer: true } } } }), getSettings(), loadFolderLook()]);
+  const [o, s, look] = await Promise.all([prisma.offer.findUnique({ where: { publicToken: token }, include: { booking: { select: { organizer: true, portalToken: true } } } }), getSettings(), loadFolderLook()]);
   if (!o || o.status === "ENTWURF") notFound();
   if (!o.viewedAt) await prisma.offer.update({ where: { id: o.id }, data: { viewedAt: new Date() } });
   // Nach der Bestätigung gilt der gespeicherte Stand, auch wenn das Büro später etwas ändert
   const f = o.status === "ANGENOMMEN" && o.accepted ? (o.accepted as unknown as Folder) : (await buildFolder(o.id))!;
   const open = o.status === "VERSENDET" && !offerExpired(o);
-  const link = open ? `${await siteOrigin()}/angebot/${token}` : null;
+  const origin = await siteOrigin();
+  const link = open ? `${origin}/angebot/${token}` : null;
+  const portal = o.booking.portalToken ? portalUrl(origin, o.booking.portalToken) : null;
   const others = await prisma.offer.findMany({ where: { bookingId: o.bookingId, publicToken: { not: null }, id: { not: o.id }, status: { in: ["VERSENDET", "ANGENOMMEN"] } }, select: { publicToken: true, variant: true, number: true } });
 
   const confirm =
@@ -37,6 +40,7 @@ export default async function PublicOffer({ params, searchParams }: { params: Pr
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {o.signature && <img src={o.signature} alt="Unterschrift" className="mt-2 h-20" />}
         {sp.danke && <p className="mt-2">Vielen Dank! Wir melden uns mit allen weiteren Details.</p>}
+        {portal && <p className="mt-2"><a href={portal} className="font-bold underline">Weiter zum Kundenportal</a></p>}
       </div>
     ) : o.status === "ABGELEHNT" ? (
       <p className={`${box} border-black font-bold`}>Dieses Angebot ist nicht mehr aktiv.{sp.danke && " Danke für Ihre Rückmeldung."}</p>
@@ -67,8 +71,9 @@ export default async function PublicOffer({ params, searchParams }: { params: Pr
     <>
       <PdfButton filename={`Auftraggebermappe A-${o.number}.pdf`} label="Als PDF öffnen" />
       {open && <a href="#bestaetigen" className="rounded border border-neutral-400 px-3 py-1.5 text-sm">Zur Bestätigung</a>}
+      {portal && <a href={portal} className="rounded border border-neutral-400 px-3 py-1.5 text-sm">Kundenportal</a>}
       {others.map((x) => <a key={x.publicToken} href={`/angebot/${x.publicToken}`} className="text-sm underline">Variante {x.variant ?? x.number}</a>)}
     </>
   );
-  return <FolderSheet f={f} look={look} link={link} confirm={confirm} controls={controls} />;
+  return <FolderSheet f={f} look={look} link={link} portal={portal} confirm={confirm} controls={controls} />;
 }

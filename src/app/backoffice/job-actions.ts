@@ -8,6 +8,7 @@ import { jobFunding, loadFunding } from "@/lib/fundingDb";
 import { POS_KINDS, billableQty, customerName, type PosKind } from "@/lib/positions";
 
 import { suggestNeeds } from "@/lib/folderDb";
+import { ensurePortal } from "@/lib/portal";
 import { gate, runApproved } from "@/lib/gate";
 
 import { createQuickRequest, quickSchema } from "@/lib/quick";
@@ -503,6 +504,7 @@ export async function shareOffer(f: FormData) {
   const o = await prisma.offer.findUniqueOrThrow({ where: { id: str(f, "offerId") } });
   const token = o.publicToken ?? (await import("node:crypto")).randomBytes(18).toString("base64url");
   await prisma.offer.update({ where: { id: o.id }, data: { publicToken: token, status: o.status === "ENTWURF" ? "VERSENDET" : o.status } });
+  await ensurePortal(o.bookingId); // Mappe und Mail verweisen auf das Kundenportal
   if (o.status === "ENTWURF") await offerFollowUp(o.id, (await requireBackoffice()).name);
   if (!o.publicToken) await log(o.bookingId, `Angebot A-${o.number} online freigegeben`);
   revalidatePath(`/backoffice/angebote/${o.id}`);
