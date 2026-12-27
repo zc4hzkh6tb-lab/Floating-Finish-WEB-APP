@@ -13,7 +13,7 @@ const refresh = () => revalidatePath("/backoffice", "layout");
 
 // ---------- Standorte ----------
 export async function saveSite(f: FormData) {
-  await gate("material", "site.saveSite", "Standort speichern", f);
+  await gate("material", "site.saveSite", "Lagerort speichern", f);
   await requireBackoffice();
   const id = str(f, "id");
   const name = str(f, "name");
@@ -29,7 +29,7 @@ export async function saveSite(f: FormData) {
 
 /** Standort löschen: Der Bestand bleibt erhalten und gilt wieder als nicht verteilt. */
 export async function deleteSite(f: FormData) {
-  await gate("material", "site.deleteSite", "Standort löschen", f);
+  await gate("material", "site.deleteSite", "Lagerort löschen", f);
   await requireBackoffice();
   await prisma.site.deleteMany({ where: { id: str(f, "id") } });
   refresh();

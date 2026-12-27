@@ -9,7 +9,8 @@ ALTER TABLE "CrewTeam" ADD COLUMN     "siteId" TEXT;
 ALTER TABLE "InventoryUnit" ADD COLUMN     "siteId" TEXT;
 
 -- AlterTable
-ALTER TABLE "JobPosition" ADD COLUMN     "placeholderId" TEXT;
+ALTER TABLE "JobPosition" ADD COLUMN     "fromSiteId" TEXT,
+ADD COLUMN     "placeholderId" TEXT;
 
 -- CreateTable
 CREATE TABLE "Site" (
@@ -51,6 +52,9 @@ ALTER TABLE "Article" ADD CONSTRAINT "Article_standsForId_fkey" FOREIGN KEY ("st
 
 -- AddForeignKey
 ALTER TABLE "JobPosition" ADD CONSTRAINT "JobPosition_placeholderId_fkey" FOREIGN KEY ("placeholderId") REFERENCES "Article"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "JobPosition" ADD CONSTRAINT "JobPosition_fromSiteId_fkey" FOREIGN KEY ("fromSiteId") REFERENCES "Site"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "InventoryUnit" ADD CONSTRAINT "InventoryUnit_siteId_fkey" FOREIGN KEY ("siteId") REFERENCES "Site"("id") ON DELETE SET NULL ON UPDATE CASCADE;

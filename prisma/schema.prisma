@@ -617,6 +617,7 @@ model Site {
   teams     CrewTeam[]
   stock     ArticleStock[]
   units     InventoryUnit[]
+  borrowed  JobPosition[] // für Jobs anderer Teams
 }
 
 /// Einzeln buchbarer Bestand eines Artikels an einem Standort. Teile fester Einheiten zählen über die Einheit.
@@ -698,6 +699,8 @@ model JobPosition {
   article     Article?       @relation(fields: [articleId], references: [id], onDelete: SetNull)
   placeholderId String? // Geräteart, für die dieser Artikel eingesetzt wurde
   placeholder Article?       @relation("PositionPlaceholder", fields: [placeholderId], references: [id], onDelete: SetNull)
+  fromSiteId  String? // aus dem Bestand eines anderen Standorts geholt; leer = Standort des Teams
+  fromSite    Site?          @relation(fields: [fromSiteId], references: [id], onDelete: SetNull)
   number      String?
   name        String
   description String?

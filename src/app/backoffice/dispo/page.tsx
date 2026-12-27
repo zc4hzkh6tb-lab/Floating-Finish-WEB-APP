@@ -30,12 +30,12 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
     prisma.crewTeam.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.jobPosition.findMany({
       where: { kind: "ARTICLE", articleId: { not: null }, booking: { status: { not: "ABGESAGT" }, days: { some: { date: { gte: start, lt: end } } } } },
-      select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, rentStatus: true, supplier: { select: { name: true } }, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true, siteId: true } }, days: { select: { date: true } } } } },
+      select: { id: true, parentId: true, bundleChild: true, articleId: true, quantity: true, rentIn: true, fromSiteId: true, rentStatus: true, supplier: { select: { name: true } }, booking: { select: { id: true, number: true, eventName: true, status: true, teamId: true, team: { select: { name: true, color: true, siteId: true } }, days: { select: { date: true } } } } },
     }),
     stockLevels(),
   ]);
   const site = levels.sites.find((s) => s.id === sp.ort) ?? null;
-  const positions = countedPositions(allPositions, levels.articles).filter((p) => !site || p.booking.team?.siteId === site.id);
+  const positions = countedPositions(allPositions, levels.articles).filter((p) => !site || (p.fromSiteId ?? p.booking.team?.siteId) === site.id);
   const board = boards.find((b) => b.id === sp.board) ?? null;
 
   // Artikel des Boards: gewählte Artikel plus alle Artikel in gewählten Kategorien (mit Unterkategorien)
@@ -126,7 +126,7 @@ export default async function DispoPage({ searchParams }: { searchParams: Promis
         <input type="date" name="von" defaultValue={iso(start)} className="input !w-auto" />
         <select name="tage" defaultValue={String(days)} className="input !w-auto"><option value="14">2 Wochen</option><option value="28">4 Wochen</option><option value="56">8 Wochen</option><option value="91">3 Monate</option></select>
         <select name="team" defaultValue={sp.team ?? ""} className="input !w-auto"><option value="">alle Teams</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-        {levels.sites.length > 0 && <select name="ort" defaultValue={sp.ort ?? ""} aria-label="Standort" className="input !w-auto"><option value="">alle Standorte</option>{levels.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
+        {levels.sites.length > 0 && <select name="ort" defaultValue={sp.ort ?? ""} aria-label="Lagerort" className="input !w-auto"><option value="">alle Lagerorte</option>{levels.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
         <select name="nur" defaultValue={sp.nur ?? ""} className="input !w-auto"><option value="">alle Artikel</option><option value="belegt">nur belegte</option><option value="engpass">nur Engpässe</option></select>
         <input name="q" defaultValue={sp.q} placeholder="Artikel suchen" className="input !w-48" />
         <button className="btn-ghost">Anzeigen</button>

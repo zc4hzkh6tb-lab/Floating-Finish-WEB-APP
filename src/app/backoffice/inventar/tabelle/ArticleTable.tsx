@@ -181,7 +181,7 @@ export function ArticleTable({ rows, cats, level }: { rows: ArticleRow[]; cats: 
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen …" className="input !w-52 !py-1.5" />
         <select value={cat} onChange={(e) => setCat(e.target.value)} className="input !w-auto !py-1.5"><option value="">alle Kategorien</option>{cats.map((c) => <option key={c.id} value={c.path}>{c.path}</option>)}</select>
         <select value={only} onChange={(e) => setOnly(e.target.value)} className="input !w-auto !py-1.5"><option value="">alle Artikel</option><option value="technik">Gewicht, Größe oder Strom fehlt</option><option value="offen">nur ungespeicherte</option></select>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={more} onChange={(e) => setMore(e.target.checked)} className="size-4 accent-amber-500" />weitere Spalten (Preise, Lagerort …)</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={more} onChange={(e) => setMore(e.target.checked)} className="size-4 accent-amber-500" />weitere Spalten (Preise, Lagerplatz …)</label>
         <span className="ml-auto flex flex-wrap gap-2">
           {!readOnly && <button type="button" onClick={() => file.current?.click()} className="btn-ghost !py-1.5">⤒ CSV importieren</button>}
           <input ref={file} type="file" accept=".csv,.txt,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />

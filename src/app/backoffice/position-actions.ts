@@ -9,9 +9,11 @@ import { POS_KINDS, type Pos, type PosKind } from "@/lib/positions";
 import { rentFactor } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
 import { inFixedUnit } from "@/lib/sets";
+import type { Prisma } from "@prisma/client";
 import { devicePicker } from "@/lib/placeholders";
+import { availabilityFor } from "@/lib/stock";
 
-export type NewPos = { kind: string; articleId?: string; name?: string; quantity?: number; unitPrice?: number; description?: string; unit?: string; days?: number; includedQty?: number };
+export type NewPos = { kind: string; articleId?: string; name?: string; quantity?: number; unitPrice?: number; description?: string; unit?: string; days?: number; includedQty?: number; fromSiteId?: string | null };
 
 async function list(bookingId: string): Promise<Pos[]> {
   revalidatePath(`/backoffice/anfragen/${bookingId}`);
@@ -34,7 +36,7 @@ async function build(bookingId: string, items: NewPos[], resolve = true) {
   const [dayCountRaw, settings, booking] = await Promise.all([
     prisma.bookingDay.count({ where: { bookingId } }),
     getSettings(),
-    prisma.bookingRequest.findUnique({ where: { id: bookingId }, select: { organizerRef: { select: { discount: true } } } }),
+    prisma.bookingRequest.findUnique({ where: { id: bookingId }, select: { team: { select: { siteId: true } }, organizerRef: { select: { discount: true } } } }),
   ]);
   const dayCount = Math.max(1, dayCountRaw);
   // Mietfaktor aus der Staffel (z. B. 2 Tage = 1,5) und Kundenrabatt als Vorschlag
@@ -66,12 +68,12 @@ async function build(bookingId: string, items: NewPos[], resolve = true) {
     for (const a of await prisma.article.findMany({ where: { id: { in: added } }, include: { bundleItems: { orderBy: { sortOrder: "asc" }, include: { article: true } } } })) artById.set(a.id, a);
     items = split;
   }
-  type Row = { placeholderId?: string | null; kind: PosKind; articleId: string | null; number: string | null; name: string; description: string | null; quantity: number; unit: string; days: number; unitPrice: number; bundleChild: boolean; includedQty: number; discount?: number; children: Row[] };
+  type Row = { fromSiteId: string | null; placeholderId?: string | null; kind: PosKind; articleId: string | null; number: string | null; name: string; description: string | null; quantity: number; unit: string; days: number; unitPrice: number; bundleChild: boolean; includedQty: number; discount?: number; children: Row[] };
   // Bestandteile eines Sets als Unterpositionen, auch Sets im Set (Preis steckt im Set)
-  const parts = (bundleId: string, quantity: number, included: number, days: number, path: string[]): Row[] => {
+  const parts = (bundleId: string, quantity: number, included: number, days: number, fromSiteId: string | null, path: string[]): Row[] => {
     const set = artById.get(bundleId);
     if (!set?.isBundle || path.includes(bundleId)) return [];
-    return set.bundleItems.map((bi) => ({ kind: "ARTICLE", articleId: bi.articleId, number: bi.article.number, name: bi.article.name, description: null, quantity: bi.quantity * quantity, unit: bi.article.unit, days, unitPrice: 0, bundleChild: true, includedQty: included * bi.quantity, children: parts(bi.articleId, bi.quantity * quantity, included * bi.quantity, days, [...path, bundleId]) }));
+    return set.bundleItems.map((bi) => ({ kind: "ARTICLE", fromSiteId, articleId: bi.articleId, number: bi.article.number, name: bi.article.name, description: null, quantity: bi.quantity * quantity, unit: bi.article.unit, days, unitPrice: 0, bundleChild: true, includedQty: included * bi.quantity, children: parts(bi.articleId, bi.quantity * quantity, included * bi.quantity, days, fromSiteId, [...path, bundleId]) }));
   };
   return items
     .map((i): Row | null => {
@@ -81,8 +83,10 @@ async function build(bookingId: string, items: NewPos[], resolve = true) {
       if (kind === "ARTICLE" && !a) return null;
       const quantity = i.quantity ?? (def.priced ? 1 : 0);
       const days = i.days ?? (def.rent ? factor : 1);
+      const fromSiteId = a && i.fromSiteId && i.fromSiteId !== booking?.team?.siteId ? i.fromSiteId : null;
       return {
         kind,
+        fromSiteId,
         articleId: a?.id ?? null,
         placeholderId: placeholderOf.get(i) ?? null,
         number: a?.number ?? (def.priced ? DUMMY_NUMBER : null),
@@ -95,7 +99,7 @@ async function build(bookingId: string, items: NewPos[], resolve = true) {
         bundleChild: false,
         includedQty: i.includedQty ?? 0,
         discount: def.priced && custDiscount > 0 ? custDiscount : 0,
-        children: a ? parts(a.id, quantity, i.includedQty ?? 0, days, []) : [],
+        children: a ? parts(a.id, quantity, i.includedQty ?? 0, days, fromSiteId, []) : [],
       };
     })
     .filter((x): x is Row => !!x);
@@ -111,7 +115,7 @@ export async function addPositions(bookingId: string, items: NewPos[], beforeId:
   const cur = await prisma.jobPosition.findMany({ where: { bookingId }, orderBy: { sortOrder: "asc" } });
   const rows = await build(bookingId, items);
   if (!beforeId && !parentId && rows.length === 1 && rows[0].articleId && !rows[0].children.length) {
-    const same = cur.find((p) => p.articleId === rows[0].articleId && p.kind === "ARTICLE" && !p.parentId && p.placeholderId === (rows[0].placeholderId ?? null));
+    const same = cur.find((p) => p.articleId === rows[0].articleId && p.kind === "ARTICLE" && !p.parentId && p.placeholderId === (rows[0].placeholderId ?? null) && p.fromSiteId === rows[0].fromSiteId);
     if (same) {
       await prisma.jobPosition.update({ where: { id: same.id }, data: { quantity: same.quantity + rows[0].quantity } });
       return list(bookingId);
@@ -258,15 +262,88 @@ export async function importRequest(bookingId: string, rigId: string | null = nu
   return res;
 }
 
+type Built = Awaited<ReturnType<typeof build>>;
+type Priced = { unitPrice: number; article: { rentalPrice: number | null } | null };
+/** Von Hand geänderte Preise behalten, sonst gilt der Preis der Geräteart bzw. des neuen Geräts. */
+const keepPrice = (row: Priced, ph: { rentalPrice: number | null } | null) => (row.unitPrice !== (ph?.rentalPrice ?? row.article?.rentalPrice ?? 0) ? row.unitPrice : (ph?.rentalPrice ?? undefined));
+
+/** Neue Zeilen direkt hinter eine Position setzen; Rabatt und Druck-Haken werden übernommen. Gibt die erste neue Zeile zurück. */
+async function placeAfter(tx: Prisma.TransactionClient, at: { bookingId: string; parentId: string | null; sortOrder: number; discount: number; hidden: boolean }, built: Built, placeholderOf: (r: Built[number]) => string | null) {
+  const next = await tx.jobPosition.findFirst({ where: { bookingId: at.bookingId, sortOrder: { gt: at.sortOrder } }, orderBy: { sortOrder: "asc" }, select: { sortOrder: true } });
+  const size = (l: Built): number => l.reduce((n, r) => n + 1 + size(r.children), 0);
+  const step = ((next?.sortOrder ?? at.sortOrder + 1000) - at.sortOrder) / (size(built) + 1);
+  let n = 0;
+  const create = async (l: Built, parentId: string | null, top: boolean) => {
+    let firstId: string | null = null;
+    for (const r of l) {
+      const { children, ...data } = r;
+      const c = await tx.jobPosition.create({ data: { ...data, discount: top ? at.discount : 0, hidden: at.hidden, placeholderId: top ? placeholderOf(r) : null, bookingId: at.bookingId, parentId, sortOrder: at.sortOrder + step * ++n } });
+      firstId ??= c.id;
+      await create(children, c.id, false);
+    }
+    return firstId;
+  };
+  return create(built, at.parentId, true);
+}
+
+/**
+ * Fehlendes Material von einem anderen Standort holen: Die Menge wird aus der vorhandenen Position herausgelöst
+ * und als eigene Zeile mit Herkunft eingetragen. Ist die Position ein Platzhalter, wird das genannte Gerät eingesetzt.
+ */
+export async function borrowFromSite(bookingId: string, positionArticleId: string, deviceId: string, siteId: string, quantity: number) {
+  await gate("jobs", "position.borrowFromSite", "Material von anderem Lagerort zubuchen", bookingId, positionArticleId, deviceId, siteId, quantity);
+  await requireBackoffice();
+  const [site, avail, rows] = await Promise.all([
+    prisma.site.findUnique({ where: { id: siteId } }),
+    availabilityFor(bookingId),
+    prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", articleId: positionArticleId, rentIn: false, bundleChild: false, fromSiteId: null }, orderBy: { sortOrder: "asc" }, include: { article: true, placeholder: true } }),
+  ]);
+  const row = rows.find((r) => r.quantity >= quantity) ?? rows[0];
+  const free = avail.elsewhere.find((s) => s.id === siteId)?.free[deviceId] ?? 0;
+  const qty = Math.min(quantity, row?.quantity ?? 0, free);
+  if (!site || !row || !(qty > 0)) return list(bookingId);
+  const ph = row.article?.placeholder ? row.article : row.placeholder;
+  if (deviceId !== positionArticleId && !(ph && avail.levels.devices.get(ph.id)?.includes(deviceId))) return list(bookingId);
+  const rest = row.quantity - qty;
+  const included = Math.min(row.includedQty, rest);
+  const built = await build(bookingId, [{ kind: "ARTICLE", articleId: deviceId, fromSiteId: siteId, quantity: qty, includedQty: row.includedQty - included, days: row.days, description: row.description ?? undefined, unitPrice: keepPrice(row, ph) }], false);
+  if (!built.length) return list(bookingId);
+  await prisma.$transaction(async (tx) => {
+    const newId = await placeAfter(tx, { ...row, sortOrder: await lastOf(tx, row) }, built, () => ph?.id ?? null);
+    if (rest > 0) return;
+    await tx.jobPosition.updateMany({ where: { parentId: row.id, bundleChild: false }, data: { parentId: newId } });
+    await tx.jobPosition.delete({ where: { id: row.id } });
+  });
+  if (rest > 0) await updatePosition(bookingId, row.id, { quantity: rest, includedQty: included });
+  await log(bookingId, `${qty.toLocaleString("de-DE")}× ${built[0].name} von ${site.name} zugebucht`);
+  return list(bookingId);
+}
+
+/** Reihenfolge-Wert der letzten Unterposition, damit neue Zeilen hinter dem ganzen Block landen. */
+async function lastOf(tx: Prisma.TransactionClient, row: { id: string; bookingId: string; sortOrder: number }) {
+  const rows = await tx.jobPosition.findMany({ where: { bookingId: row.bookingId, sortOrder: { gt: row.sortOrder } }, orderBy: { sortOrder: "asc" }, select: { id: true, parentId: true, sortOrder: true } });
+  const block = new Set([row.id]);
+  let last = row.sortOrder;
+  for (const r of rows) {
+    if (!r.parentId || !block.has(r.parentId)) break;
+    block.add(r.id);
+    last = r.sortOrder;
+  }
+  return last;
+}
+
 /**
  * Geräte an den Standort des Teams anpassen: Positionen, die für einen Platzhalter stehen, werden mit Geräten von dort neu besetzt.
- * Fest gewählte Artikel, Zumiete und Jobs, die schon gepackt werden, bleiben unverändert.
+ * Fest gewählte Artikel, Material anderer Standorte, Zumiete und Jobs, die schon gepackt werden, bleiben unverändert.
  */
 export async function matchTeamDevices(bookingId: string) {
   await gate("jobs", "position.matchTeamDevices", "Geräte an das Team anpassen", bookingId);
   await requireBackoffice();
   if (await prisma.scanEvent.count({ where: { bookingId } })) return list(bookingId);
-  const rows = await prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", rentIn: false, bundleChild: false, packed: false, OR: [{ placeholderId: { not: null } }, { article: { placeholder: true } }] }, orderBy: { sortOrder: "asc" }, include: { article: true, placeholder: true } });
+  // Was bisher von anderswo kam und nun beim eigenen Team liegt, ist kein Zubuchen mehr
+  const own = await prisma.bookingRequest.findUnique({ where: { id: bookingId }, select: { team: { select: { siteId: true } } } });
+  if (own?.team?.siteId) await prisma.jobPosition.updateMany({ where: { bookingId, fromSiteId: own.team.siteId }, data: { fromSiteId: null } });
+  const rows = await prisma.jobPosition.findMany({ where: { bookingId, kind: "ARTICLE", rentIn: false, bundleChild: false, packed: false, fromSiteId: null, OR: [{ placeholderId: { not: null } }, { article: { placeholder: true } }] }, orderBy: { sortOrder: "asc" }, include: { article: true, placeholder: true } });
   // Gleiche Geräteart mit gleichen Bedingungen zusammen besetzen
   const groups = new Map<string, typeof rows>();
   for (const r of rows) {
@@ -283,30 +360,15 @@ export async function matchTeamDevices(bookingId: string) {
     const sum = (list: { articleId: string | null; quantity: number }[]) => JSON.stringify([...list.reduce((m, x) => m.set(x.articleId, (m.get(x.articleId) ?? 0) + x.quantity), new Map<string | null, number>())].sort());
     if (sum(group) === sum(picked)) continue;
     let included = group.reduce((n, r) => n + r.includedQty, 0);
-    // Von Hand geänderte Preise behalten, sonst gilt der Preis der Geräteart bzw. des neuen Geräts
-    const listPrice = ph.rentalPrice ?? first.article!.rentalPrice ?? 0;
     const items = picked.map((t): NewPos => {
       const inc = Math.min(included, t.quantity);
       included -= inc;
-      return { kind: "ARTICLE", articleId: t.articleId, quantity: t.quantity, includedQty: inc, days: first.days, description: first.description ?? undefined, unitPrice: first.unitPrice !== listPrice ? first.unitPrice : (ph.rentalPrice ?? undefined) };
+      return { kind: "ARTICLE", articleId: t.articleId, quantity: t.quantity, includedQty: inc, days: first.days, description: first.description ?? undefined, unitPrice: keepPrice(first, ph) };
     });
     const built = await build(bookingId, items, false);
     const ids = group.map((r) => r.id);
-    const next = await prisma.jobPosition.findFirst({ where: { bookingId, sortOrder: { gt: first.sortOrder } }, orderBy: { sortOrder: "asc" }, select: { sortOrder: true } });
-    const size = (l: typeof built): number => l.reduce((n, r) => n + 1 + size(r.children), 0);
-    const step = ((next?.sortOrder ?? first.sortOrder + 1000) - first.sortOrder) / (size(built) + 1);
     await prisma.$transaction(async (tx) => {
-      let n = 0;
-      const create = async (l: typeof built, parentId: string | null) => {
-        let firstId: string | null = null;
-        for (const { children, ...data } of l) {
-          const c = await tx.jobPosition.create({ data: { ...data, discount: parentId === first.parentId ? first.discount : 0, hidden: first.hidden, placeholderId: data.bundleChild || data.articleId === ph.id ? null : ph.id, bookingId, parentId, sortOrder: first.sortOrder + step * n++ } });
-          firstId ??= c.id;
-          await create(children, c.id);
-        }
-        return firstId;
-      };
-      const newId = await create(built, first.parentId);
+      const newId = await placeAfter(tx, first, built, (r) => (r.articleId === ph.id ? null : ph.id));
       // Von Hand angelegte Unterpositionen wandern mit
       await tx.jobPosition.updateMany({ where: { parentId: { in: ids }, bundleChild: false }, data: { parentId: newId } });
       await tx.jobPosition.deleteMany({ where: { id: { in: ids } } });
