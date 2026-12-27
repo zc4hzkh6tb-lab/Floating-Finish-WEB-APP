@@ -481,9 +481,9 @@ export default function BookingWizard({ data }: { data: MasterData }) {
                   onClick={() => setPackageCode(rules.customOffer && pkg?.code === p.code ? "" : p.code)}
                   className={`rounded-xl border p-4 text-left transition ${blocked ? "cursor-not-allowed border-neutral-800 opacity-40" : pkg?.code === p.code ? "border-amber-500 bg-amber-500/10" : "border-neutral-700 hover:border-neutral-500"}`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3">
                     <span className="font-semibold">{p.name}</span>
-                    <span className="text-amber-400">{p.priceCategory}</span>
+                    <span className="whitespace-nowrap text-amber-400">{p.priceCategory}</span>
                   </div>
                   {recommended?.code === p.code && <div className="mt-1 text-xs font-semibold uppercase text-amber-400">Empfohlen</div>}
                   <p className="mt-2 text-sm text-neutral-400">{p.description}</p>
