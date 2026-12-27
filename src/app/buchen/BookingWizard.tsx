@@ -18,7 +18,7 @@ import {
 import { fill } from "@/lib/bookingTexts";
 import { textOn } from "@/lib/color";
 import type { MasterData } from "@/lib/masterdata";
-import { AddressInput, ClassPicker } from "./inputs";
+import { AddressInput } from "./inputs";
 
 type Day = { key: string; date: string; startTime: string; endTime: string; note: string };
 
@@ -57,7 +57,6 @@ export default function BookingWizard({ data }: { data: MasterData }) {
   });
   const [days, setDays] = useState<Day[]>([newDay()]);
   const [seriesCodes, setSeriesCodes] = useState<string[]>([]);
-  const [classList, setClassList] = useState<string[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
   // Schritt 1
@@ -147,7 +146,6 @@ export default function BookingWizard({ data }: { data: MasterData }) {
         setEvent((p) => ({ ...p, ...d.event }));
         setDays(d.days);
         setSeriesCodes(d.seriesCodes.filter((c: string) => data.series.some((x) => x.code === c)));
-        setClassList(d.classList);
         setAnswers(d.answers);
         setPerspectives(d.perspectives);
         setSpeakers(d.speakers);
@@ -181,7 +179,7 @@ export default function BookingWizard({ data }: { data: MasterData }) {
     return () => window.removeEventListener("popstate", onPop);
   }, [stepCount]);
 
-  const draft = JSON.stringify({ event, days, seriesCodes, classList, answers, perspectives, speakers, packageCode, addonDays, ledSource: ledSourceChoice, ledPlayout: ledPlayoutChoice, wallDays: wallDayChoice, led });
+  const draft = JSON.stringify({ event, days, seriesCodes, answers, perspectives, speakers, packageCode, addonDays, ledSource: ledSourceChoice, ledPlayout: ledPlayoutChoice, wallDays: wallDayChoice, led });
   const emptyDraft = useRef(draft);
   useEffect(() => {
     if (!ready || sent.current || draft === emptyDraft.current) return;
@@ -200,7 +198,6 @@ export default function BookingWizard({ data }: { data: MasterData }) {
 
   const eventPayload = () => ({
     ...event,
-    classes: classList.join(", "),
     days,
     seriesCodes,
   });
@@ -210,7 +207,6 @@ export default function BookingWizard({ data }: { data: MasterData }) {
     if (id === "VA") {
       const r = eventSchema.safeParse(eventPayload());
       if (!r.success) Object.assign(result, toErrors(r.error));
-      if (!classList.length) result.classes = "Bitte mindestens eine Klasse wählen";
       for (const q of data.questions) if (q.required && !answers[q.id]?.trim()) result[`q.${q.id}`] = "Bitte beantworten";
     } else if (id === "SETUP") {
       const r = setupSchema.safeParse({ perspectives, speakers, ledPlayout, packageCode: pkg?.code ?? "", ledWallSource: "KEINE" });
@@ -397,12 +393,6 @@ export default function BookingWizard({ data }: { data: MasterData }) {
           </div>
 
           <div>
-            <span className="mb-1 block text-sm text-neutral-400">{t.va_klassen}</span>
-            <ClassPicker options={data.classes} value={classList} onChange={setClassList} />
-            {errors.classes && <p className="mt-1 text-sm text-red-400">{errors.classes}</p>}
-          </div>
-
-          <div>
             <h3 className="mb-2 font-semibold">{t.va_serien}</h3>
             <div className="flex flex-wrap gap-2">
               {data.series.map((s) => (
@@ -463,7 +453,6 @@ export default function BookingWizard({ data }: { data: MasterData }) {
             <Field label={t.setup_sprecher} error={errors.speakers}><input className="input" type="number" min={0} value={speakers} onChange={(e) => { setSpeakers(e.target.value); setPackageCode(null); }} /></Field>
           </Grid>
           <div className="rounded-lg bg-neutral-900 p-3 text-sm text-neutral-300">
-            <div><span className="text-neutral-500">Klassen:</span> {classList.join(", ") || "–"}</div>
             <div><span className="text-neutral-500">Serie:</span> {[...data.series.filter((s) => seriesCodes.includes(s.code)).map((s) => s.name), event.otherSeries].filter(Boolean).join(", ") || "–"}</div>
           </div>
           <RuleBanner rules={rules} note={t.setup_eigenes_angebot} />
@@ -658,7 +647,6 @@ export default function BookingWizard({ data }: { data: MasterData }) {
             <Row k="VA" v={`${event.eventName}, ${event.eventLocation}`} />
             <Row k="Veranstalter" v={`${event.organizer} (${event.contactName}, ${event.contactEmail})`} />
             <Row k="Tage" v={days.map((d) => `${fmtDate(d.date)} ${d.startTime}–${d.endTime}`).join(" · ")} />
-            <Row k="Klassen" v={classList.join(", ")} />
             <Row k="Serien" v={[...data.series.filter((s) => seriesCodes.includes(s.code)).map((s) => s.name), event.otherSeries].filter(Boolean).join(", ") || "–"} />
             {data.questions.filter((q) => answers[q.id]).map((q) => (
               <Row key={q.id} k={q.label} v={q.type === "YESNO" ? (answers[q.id] === "ja" ? "Ja" : "Nein") : answers[q.id]} />
