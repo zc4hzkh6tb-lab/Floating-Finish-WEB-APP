@@ -48,7 +48,7 @@ export const SETTINGS_NAV: NavGroup[] = [
     i("Kalendergruppen", "/daten/kalendergruppen"),
     i("Plan-Symbole", ["/daten/plan-symbole", "Plan-Symbole"], ["/plaene/sets", "Symbol-Sets"])),
   g("mitarbeiter", "Mitarbeiter",
-    i("Mitarbeiter", "/personal"),
+    i("Mitarbeiter", ["/personal", "Mitarbeiter"], ["/personal/hinweis", "Hinweis in der App"]),
     i("Kamerateams", "/teams"),
     i("Positionen & Nachweise", ["/daten/positionen", "Positionen"], ["/daten/qualifikationen", "Qualifikationen"], ["/daten/fuehrerscheine", "Führerscheine"]),
     own(i("Zugänge & Rechte", ["/nutzer", "Zugänge & Rechte"], ["/nutzer?tab=genehmigungen", "Genehmigungen"]))),
