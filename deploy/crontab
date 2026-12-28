@@ -1,3 +1,5 @@
-# Backup jede Nacht um 3:00, Erinnerung an fällige Wiedervorlagen um 7:00 (deutsche Zeit)
+# Sicherung jede Nacht um 3:00, Erinnerung an fällige Wiedervorlagen um 7:00 (deutsche Zeit)
 0 3 * * * /bin/sh /backup.sh
+# „Jetzt sichern“ aus dem Backoffice
+* * * * * /bin/sh /backup.sh --wenn-gewuenscht
 0 7 * * * wget -q -O /dev/null --header="Authorization: Bearer $CRON_SECRET" http://app:3000/api/cron/aufgaben

@@ -92,6 +92,7 @@ export function areaForPath(path: string): Area | "system" | null {
     auswertungen: "auswertungen",
     einstellungen: "einstellungen",
     nutzer: "system",
+    sicherung: "system",
   };
   return map[first] ?? null;
 }
