@@ -12,6 +12,7 @@ import { stockLevels } from "@/lib/stock";
 import { Holdings } from "../personen/Holdings";
 import { holdingData } from "../personen/data";
 import { Distribution } from "../standorte/Distribution";
+import { Costs } from "./Costs";
 import { Stock } from "./Stock";
 import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
@@ -156,6 +157,8 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
         </>
       )}
       {usedIn.length > 0 && <p className="text-sm text-neutral-400">Steckt in: {usedIn.map((u, n) => <span key={u.id}>{n ? ", " : ""}<Link href={`/backoffice/inventar/${u.bundle.id}#set`} className="text-amber-400">{u.bundle.name}</Link> ({u.quantity}×, {SET_LABEL[setKind(u.bundle)]})</span>)}</p>}
+
+      {kind === "loose" ? <><h2 id="kosten" className="pt-4 text-lg font-semibold">Kosten (intern)</h2><p className="text-sm text-neutral-400">Ein loses Set hat keine eigenen Kosten. Trag Neupreis, Wartung und Abos bei den Teilen ein.</p></> : <Costs articleId={a.id} canEdit={access === "EDIT" || access === "REQUEST"} seesPrices={perms.angebote !== "NONE"} />}
 
       <h2 id="pruefungen" className="pt-4 text-lg font-semibold">Prüfungen & Wartung ({a.maintenance.length})</h2>
       <p className="text-sm text-neutral-400">Wiederkehrende Aufgaben mit Erinnerung, z. B. Akkus alle 3 Monate laden oder jährliche Elektroprüfung. Fällige Prüfungen erscheinen unter Lager → Prüfungen und als Hinweis im Menü.</p>

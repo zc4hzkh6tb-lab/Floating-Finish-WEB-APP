@@ -783,6 +783,7 @@ model Article {
   materialItems   MaterialItem[]
   positions       JobPosition[]
   costing         Costing?
+  runningCosts    RunningCost[]
   placeholder     Boolean          @default(false) // allgemeine Geräteart (z. B. Kamera), wird im Job durch ein Gerät vom Standort des Teams ersetzt
   standsForId     String? // dieses Gerät kann für den Platzhalter eingesetzt werden
   standsFor       Article?         @relation("Placeholder", fields: [standsForId], references: [id], onDelete: SetNull)
@@ -1542,6 +1543,24 @@ model EventTemplateItem {
 // ---------- Kostenrechner ----------
 
 /// Kalkulationswerte zu einem Artikel (auch Bundle) oder einer Anlage. Leeres Feld = Vorschlag aus den Vorgaben.
+/// Laufende Kosten von Geräten (KOSTEN, gehören zu Artikeln) und Abos (ABO, ohne Artikel gelten sie für alle Jobs).
+model RunningCost {
+  id        String    @id @default(cuid())
+  type      String    @default("KOSTEN") // KOSTEN | ABO
+  name      String
+  category  String    @default("WARTUNG") // PFLEGE | WARTUNG | REPARATUR | SONSTIGES, bei Abos ohne Bedeutung
+  amount    Float // netto je Zeitraum
+  per       String    @default("JAHR") // MIETTAG | EINSATZ | TAG | MONAT | JAHR
+  every     Int       @default(1) // alle n Monate oder Jahre
+  perPiece  Boolean   @default(true) // Betrag gilt je Stück, sonst für alle zugeordneten Geräte zusammen
+  articles  Article[]
+  vendor    String?
+  startDate DateTime? @db.Date
+  endDate   DateTime? @db.Date
+  cancelBy  DateTime? @db.Date // spätestens kündigen bis
+  note      String?
+  createdAt DateTime  @default(now())
+}
 model Costing {
   id            String   @id @default(cuid())
   articleId     String?  @unique
