@@ -514,6 +514,47 @@ async function seedV3() {
       await prisma.planSymbol.create({ data: { name: "Wasseranschluss", shape: "WATER", prefix: "W", color: "#0284c7", kind: "POINT", sortOrder: max + 1 } });
     }
   });
+  await once("daten_termine_2027", async () => {
+    // Von Cedrik am 29.12.2026 freigegeben. ETPC: tractorpulling.com, Stand 27.12.2026 (vorläufig). Tage, die schon eingetragen sind, bleiben unberührt.
+    const day = (s: string) => new Date(`${s}T00:00:00Z`);
+    const lists: Record<string, [from: string, to: string | null, name: string, place: string][]> = {
+      ETPC: [
+        ["2027-04-24", "2027-04-25", "Euro Cup Füchtorf", "48336 Füchtorf"],
+        ["2027-05-08", "2027-05-09", "Euro Cup Scorton", "Scorton, Großbritannien"],
+        ["2027-05-14", null, "Euro Cup Lidköping", "Lidköping, Schweden"],
+        ["2027-06-04", "2027-06-05", "Euro Cup Bernay", "Bernay, Frankreich"],
+        ["2027-06-05", "2027-06-06", "Euro Cup Berghausen", "57319 Berghausen"],
+        ["2027-06-19", "2027-06-20", "Euro Cup Made", "Made, Niederlande"],
+        ["2027-07-03", null, "Euro Cup Ekeröd", "Ekeröd, Schweden"],
+        ["2027-07-09", "2027-07-10", "Europameisterschaft Putten", "Putten, Niederlande"],
+        ["2027-07-17", null, "Euro Cup Edewecht", "26188 Edewecht"],
+        ["2027-07-30", "2027-07-31", "Euro Cup Brande", "Brande, Dänemark"],
+        ["2027-08-14", null, "Euro Cup Knutwil", "6213 Knutwil, Schweiz"],
+        ["2027-08-15", null, "Euro Cup Zele", "Zele, Belgien"],
+        ["2027-08-28", "2027-08-29", "Euro Cup Great Eccleston", "Great Eccleston, Großbritannien"],
+        ["2027-09-04", "2027-09-05", "Euro Cup Sonsbeck", "47665 Sonsbeck"],
+      ],
+      NTTM: [["2027-03-27", null, "NTTM-Auftakt Kleinvollstedt", "Kleinvollstedt"]],
+    };
+    for (const [code, rows] of Object.entries(lists)) {
+      const series = await prisma.series.findUnique({ where: { code } });
+      if (!series) continue;
+      for (const [from, to, name, place] of rows) {
+        if (await prisma.seriesEvent.findFirst({ where: { seriesId: series.id, date: day(from) } })) continue;
+        await prisma.seriesEvent.create({ data: { seriesId: series.id, name, date: day(from), endDate: to ? day(to) : null, place } });
+      }
+    }
+    // Serie nicht bekannt, daher als fremde Veranstaltung
+    const group = await prisma.calendarGroup.findUnique({ where: { name: "Fremde Veranstaltungen Deutschland" } });
+    if (!group) return;
+    for (const [from, to, title, place] of [
+      ["2027-05-21", "2027-05-22", "Tractor Pulling Anholt", "Anholt"],
+      ["2027-05-30", null, "Trecker-Treck Visselhövede", "27374 Visselhövede"],
+    ] as const) {
+      if (await prisma.calendarEvent.findFirst({ where: { groupId: group.id, date: day(from) } })) continue;
+      await prisma.calendarEvent.create({ data: { title, date: day(from), endDate: to ? day(to) : null, place, groupId: group.id } });
+    }
+  });
 }
 
 main().finally(() => prisma.$disconnect());
