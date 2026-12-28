@@ -23,9 +23,11 @@ services:
     environment:
       DATABASE_URL: postgresql://ff:${POSTGRES_PASSWORD}@db:5432/floatingfinish
       UPLOAD_DIR: /data/uploads
+      BACKUP_DIR: /backups
       SKIP_MIGRATE: ${SKIP_MIGRATE:-} # nur beim Zurückgehen auf die alte Version gesetzt
     volumes:
       - uploads:/data/uploads # Kundendateien (Logos, Videos)
+      - ./deploy/backups:/backups:ro # für die Seite „Datensicherung“ und den Download
 
   caddy:
     image: caddy:2-alpine
@@ -38,7 +40,8 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
 
-  # Nächtliches Backup der Datenbank (14 Tage aufbewahrt) und tägliche Wiedervorlage-Erinnerung
+  # Nächtliche Sicherung von Datenbank und Kundendateien (Regeln in deploy/backup.sh), tägliche Wiedervorlage-Erinnerung.
+  # Änderungen nur an crontab oder backup.sh wirken erst nach: docker compose up -d --force-recreate cron
   cron:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -52,6 +55,9 @@ services:
       - ./deploy/crontab:/etc/crontabs/root:ro
       - ./deploy/backup.sh:/backup.sh:ro
       - ./deploy/backups:/backups
+      - uploads:/uploads:ro
+    logging:
+      options: { max-size: "5m", max-file: "2" }
     command: ["crond", "-f", "-l", "8"]
 
 volumes:
