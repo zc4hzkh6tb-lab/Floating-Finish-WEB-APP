@@ -56,7 +56,7 @@ Backoffice → Einstellungen → Buchungsseite → **Gestaltung** (`/backoffice/
 
 ## Backoffice-Module (Stand 27.11.2026)
 
-- **Aufträge:** Anfragen mit Angeboten (Druckansicht/PDF), Materialliste aus Paket-Anlage und Add-on-Material, Checklisten, Aufbauplänen und Projekt-Chat. Schnellanfrage intern (`/backoffice/schnellanfrage`) und öffentlich (`/buchen/schnell`).
+- **Aufträge:** Anfragen mit Angeboten (Druckansicht/PDF), Materialliste aus Paket-Anlage und Add-on-Material, Aufbauplänen und Projekt-Chat. Schnellanfrage intern (`/backoffice/schnellanfrage`) und öffentlich (`/buchen/schnell`).
 - **Lager & Technik:** Inventar mit Einzelgeräten (Serien-/Inventarnummer, Status), Anlagen aus Inventar mit „Kunde sieht“ je Position, Material je Add-on.
 - **Personal:** Personalakte mit Adresse, Geburtsdatum, Positionen, Qualifikationen, Führerscheinen.
 - **Buchungstool:** Pakete (Anlage, interner Preis), Add-ons in Bereichen (Kameras / Add-ons / Sonstiges / LED), Regeln (Mindestpaket je Serie, Kombination → eigenes Angebot), LED-Bespielung.
@@ -110,3 +110,9 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **PersonStock**: Artikel, die dauerhaft bei einer Person liegen (`/backoffice/inventar/personen`, Personalakte, Artikelseite). Sie bleiben Inventar, sind aber nicht frei buchbar. Je Eintrag lässt sich festlegen, bei welchen Positionen sie mitkommen; leer bedeutet bei allen.
 - **Position mit eigenem Material** (`Position.bringsGear`): legt den Platzhalter „… mit Material“ an (`Article.crewPositionId`), der in Anlagen, Add-ons und Jobs gehört. Mit der Zusage hängt `applyGear` (`src/lib/gear.ts`) das Material unter den Platzhalter, bei Absage oder Rückzug entfernt `clearGear` es.
 - Solche Job-Positionen tragen `staffRequestId`. Sie sind intern, zählen in `stockOverview` nur gegen den Bestand bei der Person und stehen auf der Packliste, nicht auf dem Lieferschein.
+
+### Checklisten (Stand 28.12.2026)
+
+- **Vorlagen** (`/backoffice/daten/checklisten`) gelten auf drei Arten: „In jedem Auftrag“ (`auto`), persönlich je Position (`positionId`) oder nur bei Auswahl im Job. Jeder Job bekommt eine eigene Kopie; Änderungen an der Vorlage wirken nur auf neue Jobs.
+- **Anlegen:** `ensureChecklists()` in `src/lib/checklists.ts` ergänzt fehlende Listen beim Öffnen der Seiten, sobald ein Job Auftrag ist oder jemand zugesagt hat. Im Job entfernte Listen bleiben als `removed` gespeichert und kommen nicht wieder.
+- **Orte:** Job-Reiter „Checklisten“, Übersicht `/backoffice/checklisten`, Schritt „Checklisten“ in der Jobliste, Team-App `/app/checklisten` sowie Startseite und Projektseite der App.

@@ -25,7 +25,8 @@ export const MAIN_NAV: NavGroup[] = [
   g("planung", "Planung",
     i("Kalender", ["/kalender", "Kalender"], ["/termine", "Serientermine"], ["/karte", "Karte"]),
     i("Material-Dispo", "/dispo"),
-    i("Crew-Planer", "/personal/planer")),
+    i("Crew-Planer", "/personal/planer"),
+    i("Checklisten", ["/checklisten", "Stand je Job"], ["/daten/checklisten", "Vorlagen"])),
   g("material", "Material & Lager",
     i("Inventar", ["/inventar", "Inventarliste"], ["/inventar/tabelle", "Artikeltabelle & CSV"], ["/inventar/kategorien", "Kategorien"]),
     i("Lagerorte", ["/inventar/standorte", "Lagerorte & Verteilung"], ["/inventar/personen", "Bei Personen"]),
@@ -37,7 +38,7 @@ export const MAIN_NAV: NavGroup[] = [
     i("Honorare", "/personal/honorare"),
     own(i("Kostenrechner", "/kalkulation")),
     i("Auswertungen", "/auswertungen")),
-  g("vorlagen", "Vorlagen", i("Vorlagen", ["/vorlagen", "Event-Vorlagen"], ["/plaene", "Plan-Vorlagen"], ["/daten/checklisten", "Checklisten"], ["/daten/beistellungen", "Beistellungen"])),
+  g("vorlagen", "Vorlagen", i("Vorlagen", ["/vorlagen", "Event-Vorlagen"], ["/plaene", "Plan-Vorlagen"], ["/daten/beistellungen", "Beistellungen"])),
   g("kontakte", "Kontakte", i("Kontakte", ["/veranstalter", "Veranstalter"], ["/daten/locations", "Locations"], ["/daten/lieferanten", "Lieferanten"])),
 ];
 

@@ -27,6 +27,8 @@ export type Entity = {
   orderBy: Record<string, "asc" | "desc">[];
   titleField: string;
   hasCode?: boolean; // erzeugt beim Anlegen einen eindeutigen Code aus dem Namen
+  /** Kurzinfo neben dem Titel. position: Name der verknüpften Position. */
+  meta?: (row: Record<string, unknown>, position?: string) => string;
   hasActive?: boolean;
   compact?: boolean; // alle Felder in einer Zeile
 };
@@ -208,11 +210,12 @@ export const ENTITIES: Entity[] = [
     model: "checklistTemplate",
     title: "Checklisten-Vorlagen",
     singular: "Vorlage",
-    intro: "Globale Vorlagen, die du einem Job hinzufügst. Favoriten (★) stehen im Job oben. Jobindividuelle Checklisten legst du direkt im Job an; dort lassen sie sich auch als Vorlage speichern. Das Team hakt sie in der App ab.",
+    intro: "Hier legst du fest, was abgehakt werden soll. „In jedem Auftrag“ kommt von selbst dazu, mit einer Position bekommt jede Person mit dieser Aufgabe ihre eigene Liste, alles andere wählst du im Job aus. Das Team hakt in der App unter „Checklisten“ ab. Änderungen gelten für neue Jobs, vorhandene Listen bleiben. Für freie Mitarbeiter am besten nur Material, Übergabe und Sicherheit aufnehmen, keine Vorgaben zur Arbeitsweise.",
     titleField: "name",
-    orderBy: [{ favorite: "desc" }, { sortOrder: "asc" }],
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     hasActive: true,
-    fields: [nameF, sort, { name: "favorite", label: "★ Favorit", type: "bool" }, { name: "positionId", label: "Persönlich für Position", type: "relation", relation: "position", help: "jeder mit dieser Position bekommt sie automatisch in seinen Jobs" }, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
+    meta: (r, position) => `${(r.items as string[]).length} Punkte · ${position ? `persönlich für: ${position}` : r.auto ? "in jedem Auftrag" : "nur wenn im Job ausgewählt"}`,
+    fields: [nameF, sort, { name: "auto", label: "In jedem Auftrag (fürs ganze Team)", type: "bool" }, { name: "favorite", label: "★ Im Job oben zur Auswahl", type: "bool" }, { name: "positionId", label: "Persönlich für Position", type: "relation", relation: "position", help: "jede Person mit dieser Aufgabe hakt ihre eigene Liste ab" }, { name: "items", label: "Punkte (einer pro Zeile)", type: "lines", wide: true }],
   },
   {
     key: "beistellungen",

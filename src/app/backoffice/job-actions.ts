@@ -274,7 +274,8 @@ export async function addChecklist(f: FormData) {
   const id = str(f, "id");
   const t = await prisma.checklistTemplate.findUnique({ where: { id: str(f, "templateId") } });
   if (!t) return;
-  await prisma.checklist.create({ data: { bookingId: id, name: t.name, items: { create: t.items.map((text, i) => ({ text, sortOrder: i })) } } });
+  await prisma.checklist.deleteMany({ where: { bookingId: id, templateId: t.id, userId: null, removed: true } });
+  await prisma.checklist.create({ data: { bookingId: id, templateId: t.id, name: t.name, items: { create: t.items.map((text, i) => ({ text, sortOrder: i })) } } });
   page(id);
 }
 /** Jobindividuelle Checkliste ohne Vorlage. */
@@ -321,7 +322,8 @@ export async function checklistToTemplate(f: FormData) {
 export async function deleteChecklist(f: FormData) {
   await gate("jobs", "job.deleteChecklist", "Checkliste entfernen", f);
   await requireBackoffice();
-  await prisma.checklist.delete({ where: { id: str(f, "checklistId") } });
+  // Nur ausblenden: sonst käme eine automatische Liste beim nächsten Öffnen wieder
+  await prisma.checklist.update({ where: { id: str(f, "checklistId") }, data: { removed: true } });
   page(str(f, "id"));
 }
 export async function openChat(f: FormData) {

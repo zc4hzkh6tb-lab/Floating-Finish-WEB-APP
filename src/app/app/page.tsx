@@ -6,6 +6,8 @@ import { acceptStaffRequest, declineStaffRequest } from "./actions";
 import { calendarPrefs, loadCalendar, todayDe } from "@/lib/calendar";
 import { CalendarFilter } from "@/components/calendar/CalendarFilter";
 import { CalendarList } from "@/components/calendar/CalendarViews";
+import { activeChecklists, checklistCount } from "@/lib/checklists";
+import { myChecklistJobs } from "./checklisten/data";
 import { Box, Empty, H } from "./ui";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +24,11 @@ export default async function AppStart() {
   const today = todayDe();
   const upcoming = await loadCalendar(user, { from: today, to: new Date(+today + 365 * 86400000), ...prefs });
   const shown = upcoming.slice(0, 15);
+
+  const lists = (await myChecklistJobs(user.id))
+    .map((b) => ({ id: b.id, name: b.eventName, day: b.days[0], ...checklistCount(activeChecklists(b.checklists, b.staff).filter((c) => !c.userId || c.userId === user.id)) }))
+    .filter((x) => x.done < x.total)
+    .slice(0, 3);
 
   return (
     <div>
@@ -52,6 +59,20 @@ export default async function AppStart() {
           </form>
         </Box>
       ))}
+
+      {lists.length > 0 && (
+        <>
+          <H>Checklisten</H>
+          <Box className="!py-1">
+            {lists.map((x) => (
+              <Link key={x.id} href={`/app/checklisten?job=${x.id}`} className="flex items-center gap-3 border-b border-neutral-800 py-3 last:border-0">
+                <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{x.name}</span>{x.day && <span className="text-xs text-neutral-400">{fmtDay(x.day.date)}</span>}</span>
+                <span className="shrink-0 text-sm text-amber-300">noch {x.total - x.done} offen ›</span>
+              </Link>
+            ))}
+          </Box>
+        </>
+      )}
 
       <H>Kommende Termine</H>
       <div className="mx-4 space-y-3">

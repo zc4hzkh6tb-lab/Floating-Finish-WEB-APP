@@ -8,6 +8,7 @@ import { PinButton } from "./Favorites";
 import { Filters } from "./Filters";
 import { RowLink } from "./RowLink";
 import { Progress, jobSteps } from "./Progress";
+import { ensureChecklists } from "@/lib/checklists";
 import { stockOverview } from "@/lib/stock";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
     ...(sp.team ? { teamId: sp.team } : {}),
     ...(sp.mine ? { ownerId: sp.mine } : {}),
   };
+  await ensureChecklists({});
   const [all, teams, users, stock] = await Promise.all([
     prisma.bookingRequest.findMany({
       where,
@@ -43,7 +45,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         team: true,
         offers: { select: { status: true, createdAt: true, items: { select: { quantity: true, unitPrice: true } } }, orderBy: { createdAt: "desc" } },
         documents: { select: { type: true } },
-        staff: { select: { status: true } },
+        staff: { select: { status: true, userId: true } },
+        checklists: { where: { removed: false }, select: { userId: true, items: { select: { done: true } } } },
         plans: { select: { id: true } },
         materials: { select: { packed: true } },
         positions: { select: { kind: true, packed: true } },
