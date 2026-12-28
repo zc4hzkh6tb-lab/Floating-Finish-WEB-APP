@@ -1168,6 +1168,7 @@ model ChecklistTemplate {
   id        String   @id @default(cuid())
   name      String
   favorite  Boolean  @default(false)
+  auto      Boolean  @default(false) // kommt von selbst in jeden Auftrag
   positionId String? // Persönliche Checkliste für alle mit dieser Position (z. B. Kameramann)
   position   Position? @relation(fields: [positionId], references: [id], onDelete: SetNull)
   items     String[]
@@ -1183,8 +1184,11 @@ model Checklist {
   userId     String? // gesetzt = persönliche Checkliste (aus Positions-Vorlage)
   templateId String?
   name      String
+  removed   Boolean         @default(false) // im Job entfernt, kommt nicht von selbst wieder
   createdAt DateTime        @default(now())
   items     ChecklistItem[]
+
+  @@index([bookingId])
 }
 
 model ChecklistItem {

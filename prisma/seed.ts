@@ -268,9 +268,9 @@ async function seedV3() {
   await ifEmpty(() => prisma.checklistTemplate.count(), async () => {
     await prisma.checklistTemplate.createMany({
       data: [
-        { name: "Vor der Abfahrt", sortOrder: 0, items: ["Materialliste gepackt und abgehakt", "Akkus geladen", "Drohnen-Genehmigung geprüft", "Stream-Zugang beim Veranstalter getestet", "Fahrzeug getankt und Anhänger geprüft"] },
-        { name: "Aufbau vor Ort", sortOrder: 1, items: ["Regieplatz und Strom mit Veranstalter abgestimmt", "Kabelwege gesichert", "Kameras aufgebaut und ausgerichtet", "Internet-Speedtest gemacht", "Testlauf Stream (privat)", "Sprecherplatz getestet", "LED-Wand angeschlossen und getestet"] },
-        { name: "Abbau", sortOrder: 2, items: ["Stream beendet und Aufzeichnung gesichert", "Alle Kabel eingesammelt", "Material vollständig nach Liste", "Schäden notiert"] },
+        { name: "Vor der Abfahrt", auto: true, sortOrder: 0, items: ["Materialliste gepackt und abgehakt", "Akkus geladen", "Drohnen-Genehmigung geprüft", "Stream-Zugang beim Veranstalter getestet", "Fahrzeug getankt und Anhänger geprüft"] },
+        { name: "Aufbau vor Ort", auto: true, sortOrder: 1, items: ["Regieplatz und Strom mit Veranstalter abgestimmt", "Kabelwege gesichert", "Kameras aufgebaut und ausgerichtet", "Internet-Speedtest gemacht", "Testlauf Stream (privat)", "Sprecherplatz getestet", "LED-Wand angeschlossen und getestet"] },
+        { name: "Abbau", auto: true, sortOrder: 2, items: ["Stream beendet und Aufzeichnung gesichert", "Alle Kabel eingesammelt", "Material vollständig nach Liste", "Schäden notiert"] },
       ],
     });
   });
@@ -447,10 +447,10 @@ async function seedV3() {
     if (kamera)
       await prisma.checklistTemplate.create({
         data: {
-          name: "Kamera: Einpacken & Aufbau (Beispiel)",
+          name: "Kamera: Material & Übergabe (Beispiel)",
           positionId: kamera.id,
           sortOrder: 10,
-          items: ["Akkus geladen (mind. 3)", "Speicherkarten formatiert", "Objektivdeckel und Regenschutz eingepackt", "Stativ mit Platte", "SDI-Kabel und Ersatzkabel", "Vor Ort: Weißabgleich und Fokus prüfen", "Tally und Intercom testen"],
+          items: ["Kamera, Objektiv und Regenschutz übernommen", "Stativ mit Platte übernommen", "Akkus und Speicherkarten übernommen", "SDI-Kabel und Ersatzkabel übernommen", "Bildsignal, Tally und Intercom mit der Regie abgestimmt", "Standplatz und Kabelweg gesichert", "Material vollständig zurückgegeben, Schäden gemeldet"],
         },
       });
   });

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { blockedAddons, jobFitInclude, jobRig } from "@/lib/addonFit";
+import { CHECKLIST_INCLUDE } from "@/lib/checklists";
 import { seriesPerDay } from "@/lib/funding";
 import { fmtDay } from "@/lib/labels";
 import { checkSeries, plannedCameras } from "@/lib/seriesCheck";
@@ -20,7 +21,7 @@ export async function loadJob(id: string) {
       positions: { select: { kind: true, packed: true } },
       materials: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { article: { include: { category: true } } } },
       plans: { orderBy: { updatedAt: "desc" } },
-      checklists: { include: { items: { orderBy: { sortOrder: "asc" } } }, orderBy: { createdAt: "asc" } },
+      checklists: CHECKLIST_INCLUDE,
       chat: { include: { _count: { select: { messages: true } } } },
       documents: { orderBy: { createdAt: "desc" } },
       owner: true,

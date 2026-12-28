@@ -56,7 +56,7 @@ Backoffice → Einstellungen → Buchungsseite → **Gestaltung** (`/backoffice/
 
 ## Backoffice-Module (Stand 27.11.2026)
 
-- **Aufträge:** Anfragen mit Angeboten (Druckansicht/PDF), Materialliste aus Paket-Anlage und Add-on-Material, Checklisten, Aufbauplänen und Projekt-Chat. Schnellanfrage intern (`/backoffice/schnellanfrage`) und öffentlich (`/buchen/schnell`).
+- **Aufträge:** Anfragen mit Angeboten (Druckansicht/PDF), Materialliste aus Paket-Anlage und Add-on-Material, Aufbauplänen und Projekt-Chat. Schnellanfrage intern (`/backoffice/schnellanfrage`) und öffentlich (`/buchen/schnell`).
 - **Lager & Technik:** Inventar mit Einzelgeräten (Serien-/Inventarnummer, Status), Anlagen aus Inventar mit „Kunde sieht“ je Position, Material je Add-on.
 - **Personal:** Personalakte mit Adresse, Geburtsdatum, Positionen, Qualifikationen, Führerscheinen.
 - **Buchungstool:** Pakete (Anlage, interner Preis), Add-ons in Bereichen (Kameras / Add-ons / Sonstiges / LED), Regeln (Mindestpaket je Serie, Kombination → eigenes Angebot), LED-Bespielung.
@@ -122,3 +122,8 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **Hinweis** (`/backoffice/personal/hinweis`, Setting `app_hinweis`): Text, Abstand in Tagen und betroffene Beschäftigungsarten. Vorschlagstext in `src/lib/notice.ts`.
 - **Prüfung an einer Stelle:** `requireUser()` leitet jede Seite und Aktion unter `/app` nach `/hinweis` um, solange die Bestätigung fehlt, abgelaufen ist oder der Text geändert wurde. Die Adresse kommt über `PATH_HEADER` aus der Middleware. Neue App-Seiten brauchen nur `requireUser()`.
 - **Nachweis:** `NoticeConfirmation` speichert Zeitpunkt und bestätigten Wortlaut, sichtbar in der Personalakte.
+### Checklisten (Stand 28.12.2026)
+
+- **Vorlagen** (`/backoffice/daten/checklisten`) gelten auf drei Arten: „In jedem Auftrag“ (`auto`), persönlich je Position (`positionId`) oder nur bei Auswahl im Job. Jeder Job bekommt eine eigene Kopie; Änderungen an der Vorlage wirken nur auf neue Jobs.
+- **Anlegen:** `ensureChecklists()` in `src/lib/checklists.ts` ergänzt fehlende Listen beim Öffnen der Seiten, sobald ein Job Auftrag ist oder jemand zugesagt hat. Im Job entfernte Listen bleiben als `removed` gespeichert und kommen nicht wieder.
+- **Orte:** Job-Reiter „Checklisten“, Übersicht `/backoffice/checklisten`, Schritt „Checklisten“ in der Jobliste, Team-App `/app/checklisten` sowie Startseite und Projektseite der App.

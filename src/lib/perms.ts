@@ -80,6 +80,7 @@ export function areaForPath(path: string): Area | "system" | null {
     termine: "jobs",
     kalender: "jobs",
     aufgaben: "jobs",
+    checklisten: "jobs",
     personal: "personal",
     teams: "personal",
     stammdaten: "buchungstool",

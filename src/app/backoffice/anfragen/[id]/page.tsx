@@ -31,7 +31,7 @@ import { applyFunding } from "../../position-actions";
 import { posTotal } from "@/lib/positions";
 import { CONTACT_AREAS, DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import {
-  addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, printOfferFromPositions, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
+  createDocument, createOffer, printOfferFromPositions, createPlan, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, saveTime, deleteTime, setOwnerTeam, updateBasics,
 } from "../../job-actions";
 import { PinButton } from "../../Favorites";
@@ -46,6 +46,8 @@ import { openItems } from "@/lib/seriesCheck";
 import { Card, DayChecks, Hidden, R } from "./ui";
 import { PositionsEditor } from "./PositionsEditor";
 import { TemplatePanel } from "./TemplatePanel";
+import { TabChecklisten } from "./TabChecklisten";
+import { ensureChecklists } from "@/lib/checklists";
 import { TASK_INCLUDE, TaskList } from "../../aufgaben/TaskList";
 import { categoryTree } from "@/lib/articles";
 import { availabilityFor, stockOverview } from "@/lib/stock";
@@ -73,7 +75,8 @@ const NEXT: Partial<Record<BookingStatus, [BookingStatus | "OFFER", string, bool
 const TABS: [label: string, pages: [key: string, label: string][]][] = [
   ["Veranstaltung", [["allgemein", "Eckdaten"], ["anforderungen", "Wünsche des Kunden"]]],
   ["Material", [["positionen", "Positionen"]]],
-  ["Crew", [["personal", "Personal & Fahrzeuge"], ["team", "Team-Chat & Checklisten"]]],
+  ["Crew", [["personal", "Personal & Fahrzeuge"], ["team", "Team-Chat"]]],
+  ["Checklisten", [["checklisten", "Checklisten"]]],
   ["Ablauf & Pläne", [["sendung", "Sendung & Kunde"], ["plaene", "Pläne & Dokumente"]]],
   ["Finanzen", [["kalkulation", "Kalkulation & Rechnungen"]]],
   ["Verlauf", [["historie", "Wiedervorlagen & Historie"]]],
@@ -92,6 +95,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const { tab: tabParam } = await searchParams;
   const main = TABS.find(([, pages]) => pages.some(([k]) => k === tabParam)) ?? TABS[0];
   const tab = main[1].find(([k]) => k === tabParam)?.[0] ?? main[1][0][0];
+  await ensureChecklists({ id });
   const [b, users, teams, stock] = await Promise.all([
     loadJob(id),
     prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, orderBy: { name: "asc" } }),
@@ -225,6 +229,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         {tab === "kalkulation" && <TabKalkulation b={b} />}
         {tab === "personal" && <TabPersonal b={b} />}
         {tab === "team" && <TabTeam b={b} />}
+        {tab === "checklisten" && <TabChecklisten b={b} />}
         {tab === "sendung" && <TabSendung b={b} />}
         {tab === "plaene" && <TabPlaene b={b} />}
         {tab === "historie" && <TabHistorie b={b} />}
@@ -716,8 +721,7 @@ async function LogisticsCard({ b }: { b: Job }) {
   );
 }
 
-async function TabTeam({ b }: { b: Job }) {
-  const templates = await prisma.checklistTemplate.findMany({ where: { active: true }, orderBy: [{ favorite: "desc" }, { sortOrder: "asc" }, { name: "asc" }] });
+function TabTeam({ b }: { b: Job }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Kamerateam (intern)">
@@ -729,44 +733,6 @@ async function TabTeam({ b }: { b: Job }) {
           </>
         ) : <p className="text-neutral-500">Noch kein Team zugeordnet. Oben rechts auswählen.</p>}
         <form action={openChat} className="pt-3"><Hidden id={b.id} /><button className="btn-ghost">Team-Chat {b.chat ? `öffnen (${b.chat._count.messages})` : "eröffnen"}</button></form>
-      </Card>
-      <Card title="Checklisten dieses Jobs">
-        {b.checklists.map((c) => (
-          <details key={c.id} className="rounded-lg border border-neutral-800 p-2">
-            <summary className="flex cursor-pointer items-center justify-between gap-2">
-              <span>{c.userId && <span title="persönliche Checkliste aus Positions-Vorlage">👤 </span>}{c.name}{c.userId && <span className="text-xs text-neutral-500"> · {b.staff.find((s) => s.userId === c.userId)?.user.name ?? "persönlich"}</span>} <span className="text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length} erledigt</span></span>
-            </summary>
-            <ul className="mt-2 space-y-0.5 text-sm">
-              {c.items.map((i) => (
-                <li key={i.id} className="group flex items-center gap-2">
-                  <form action={toggleJobChecklistItem}><Hidden id={b.id} /><input type="hidden" name="itemId" value={i.id} /><button className={`flex size-5 items-center justify-center rounded border text-xs ${i.done ? "border-emerald-600 bg-emerald-600/30 text-emerald-200" : "border-neutral-600"}`} title={i.done ? "wieder öffnen" : "abhaken"}>{i.done ? "✓" : ""}</button></form>
-                  <span className={`flex-1 ${i.done ? "text-neutral-500 line-through" : ""}`}>{i.text}{i.doneBy && <span className="ml-1 text-xs text-neutral-500">({i.doneBy})</span>}</span>
-                  <form action={deleteChecklistItem} className="opacity-0 group-hover:opacity-100"><Hidden id={b.id} /><input type="hidden" name="itemId" value={i.id} /><button className="text-xs text-red-400" title="Punkt entfernen">✕</button></form>
-                </li>
-              ))}
-            </ul>
-            <form action={addChecklistItem} className="mt-2 flex gap-2"><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><input name="text" placeholder="Punkt hinzufügen (nur für diesen Job)" className="input !py-1 text-sm" /><button className="btn-ghost !py-1 text-sm">＋</button></form>
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-              <form action={checklistToTemplate} className="flex items-center gap-2"><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><label className="flex items-center gap-1"><input type="checkbox" name="favorite" className="size-3.5 accent-amber-500" />★</label><button className="text-amber-400">Als globale Vorlage speichern</button></form>
-              <form action={deleteChecklist}><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><button className="text-red-400">Checkliste entfernen</button></form>
-            </div>
-          </details>
-        ))}
-        {b.checklists.length === 0 && <p className="text-neutral-500">Noch keine. Das Team hakt sie in der App ab.</p>}
-        <form action={addChecklist} className="mt-3 flex gap-2">
-          <Hidden id={b.id} />
-          <select name="templateId" className="input">{templates.map((t) => <option key={t.id} value={t.id}>{t.favorite ? "★ " : ""}{t.name} ({t.items.length})</option>)}</select>
-          <button className="btn-ghost whitespace-nowrap" disabled={!templates.length}>Vorlage hinzufügen</button>
-        </form>
-        <details className="mt-2">
-          <summary className="cursor-pointer text-sm text-amber-400">＋ Eigene Checkliste nur für diesen Job</summary>
-          <form action={createChecklist} className="mt-2 space-y-2">
-            <Hidden id={b.id} />
-            <input name="name" placeholder="Name, z. B. Sonderaufbau Tribüne" className="input" required />
-            <textarea name="items" rows={4} placeholder={"Punkte, einer pro Zeile"} className="input" />
-            <button className="btn-ghost">Anlegen</button>
-          </form>
-        </details>
       </Card>
     </div>
   );
