@@ -8,7 +8,7 @@ import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, RENT_STATUS, gross } from "@/
 import { jobCalc } from "@/lib/calc";
 import { seriesPerDay } from "@/lib/funding";
 import { jobFunding } from "@/lib/fundingDb";
-import { ownMaterialCost } from "@/lib/costingDb";
+import { jobMaterialCost } from "@/lib/costingDb";
 import { loadBookingTexts } from "@/lib/bookingTextsDb";
 import { FileUpload } from "@/components/FileUpload";
 import { fmtSize } from "@/lib/uploadLimits";
@@ -895,7 +895,7 @@ async function InvoiceForm({ b }: { b: Job }) {
 }
 
 async function TabKalkulation({ b }: { b: Job }) {
-  const [c, { level }, suppliers, own, fund] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), ownMaterialCost(b.id), jobFunding(b.id)]);
+  const [c, { level }, suppliers, own, fund] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), jobMaterialCost(b.id), jobFunding(b.id)]);
   const fundParts = c.positions.filter((p) => p.kind === "FUNDING");
   const managed = -fundParts.filter((p) => fund.names.includes(p.name)).reduce((n, p) => n + posTotal(p), 0);
   const hasPositions = c.positions.length > 0;
@@ -936,10 +936,30 @@ async function TabKalkulation({ b }: { b: Job }) {
           {row("Honorare & Fahrtkosten Crew", c.staffCost)}
           {row("Nebenkosten", c.extra)}
           {row("Summe Kosten", c.cost, "border-t border-neutral-700 pt-1 font-semibold")}
-          {own.total > 0 && row("Verschleiß eigenes Material (rechnerisch)", own.total, "pt-2 text-neutral-400")}
-          {own.total > 0 && row("Bleibt danach übrig", c.margin - own.total, "text-neutral-400")}
         </div>
-        <p className="mt-2 text-xs text-neutral-500">Der Verschleiß eigener Geräte kommt aus dem <Link href="/backoffice/kalkulation" className="text-amber-400">Kostenrechner</Link> und zählt nicht zum Deckungsbeitrag.{own.missing > 0 && ` Bei ${own.missing} Artikeln fehlt der Neupreis.`} Rabatte und Mietstaffel sind im Erlös schon berücksichtigt.</p>
+        <p className="mt-2 text-xs text-neutral-500">Rabatte und Mietstaffel sind im Erlös schon berücksichtigt.</p>
+      </Card>
+      <Card title="Eigenes Material und Abos (interne Kosten)">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-1 text-sm">
+            {row("Wertverlust der Geräte", own.sum.wear)}
+            {row("Wartung und laufende Kosten", own.sum.entered + own.sum.estimated)}
+            {own.sum.usage > 0 && row("Kosten je Vermietung und Verbrauch", own.sum.usage)}
+            {row("Abos", own.sum.subs)}
+            {row("Summe eigene Kosten", own.total, "border-t border-neutral-700 pt-1 font-semibold")}
+            {row("Deckungsbeitrag", c.margin, "pt-3 text-neutral-400")}
+            {row("Bleibt nach eigenen Kosten", c.margin - own.total, `border-t border-neutral-700 pt-1 font-semibold ${c.margin - own.total < 0 ? "text-red-400" : "text-emerald-400"}`)}
+          </div>
+          <details className="text-sm">
+            <summary className="cursor-pointer text-amber-400">Nach Gerät und Abo ansehen</summary>
+            <div className="mt-2 space-y-1">
+              {own.rows.map((r) => <div key={r.id} className="flex justify-between gap-3"><span>{r.quantity.toLocaleString("de-DE")}× {r.name}</span><span className="tabular-nums">{eur(r.total)}</span></div>)}
+              {own.general.map((g) => <div key={g.id} className="flex justify-between gap-3"><span>Abo {g.name} <span className="text-xs text-neutral-500">Anteil</span></span><span className="tabular-nums">{eur(g.total)}</span></div>)}
+              {own.rows.length + own.general.length === 0 && <p className="text-neutral-500">Noch kein eigenes Material im Job.</p>}
+            </div>
+          </details>
+        </div>
+        <p className="mt-3 text-xs text-neutral-500">Anteil für {own.days} {own.days === 1 ? "Veranstaltungstag" : "Veranstaltungstage"}, gerechnet mit den erwarteten Vermietungen im Jahr. {own.sum.estimated > 0 && `Davon sind ${eur(own.sum.estimated)} aus den Vorgaben geschätzt. `}{own.missing > 0 && `Bei ${own.missing} ${own.missing === 1 ? "Artikel" : "Artikeln"} fehlt der Neupreis. `}Die Werte stammen aus den <Link href="/backoffice/materialkosten" className="text-amber-400">Materialkosten</Link>.</p>
       </Card>
       <Card title="Zumiete & Fremdleistung (Lieferant, Status, Einkauf)">
         {c.rentIn.length === 0 && <p className="text-sm text-neutral-500">Keine Zumiet-Positionen. Markiere im Positionen-Editor „Zum.“, dann erscheinen sie hier.</p>}

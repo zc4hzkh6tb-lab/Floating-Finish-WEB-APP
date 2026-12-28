@@ -152,7 +152,8 @@ export async function deleteArticle(f: FormData) {
   await requireBackoffice();
   const id = str(f, "id");
   try {
-    await prisma.article.delete({ where: { id } });
+    // Laufende Kosten gehören nur zu diesem Artikel, Abos bleiben bestehen
+    await prisma.$transaction([prisma.runningCost.deleteMany({ where: { type: "KOSTEN", articles: { some: { id } } } }), prisma.article.delete({ where: { id } })]);
   } catch {
     await prisma.article.update({ where: { id }, data: { active: false } });
   }

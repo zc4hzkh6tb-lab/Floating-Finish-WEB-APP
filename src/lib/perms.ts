@@ -68,6 +68,7 @@ export function areaForPath(path: string): Area | "system" | null {
     angebote: "angebote",
     rechnungen: "angebote",
     kalkulation: "angebote",
+    materialkosten: "angebote",
     plaene: "plaene",
     vorlagen: "plaene",
     inventar: "material",

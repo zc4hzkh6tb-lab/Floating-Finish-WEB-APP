@@ -4,12 +4,14 @@ import { prisma } from "@/lib/db";
 import { STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import { stockLevels } from "@/lib/stock";
 import { articleUse, dayKeys, utilization } from "@/lib/utilization";
+import { materialReport } from "@/lib/costingDb";
 import { Page } from "../ui";
+import { MaterialTab } from "./MaterialTab";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Auswertungen" };
 
-const TABS = [["uebersicht", "Übersicht"], ["leistungen", "Pakete & Add-ons"], ["standorte", "Lagerorte & Teams"], ["technik", "Inventar & Anlagen"], ["projekte", "Projekte"], ["personal", "Personal"], ["kunden", "Kunden & Orte"]] as const;
+const TABS = [["uebersicht", "Übersicht"], ["leistungen", "Pakete & Add-ons"], ["standorte", "Lagerorte & Teams"], ["technik", "Inventar & Anlagen"], ["materialkosten", "Materialkosten"], ["projekte", "Projekte"], ["personal", "Personal"], ["kunden", "Kunden & Orte"]] as const;
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const WON = new Set(["BESTAETIGT", "IN_PLANUNG", "GEPLANT", "DURCHGEFUEHRT", "ABGERECHNET"]);
 
@@ -144,6 +146,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const wonAll = inYear.filter((b) => WON.has(b.status) && (!sp.serie || b.series.some((x) => x.series.code === sp.serie)));
   const siteMaterial = tab === "standorte" ? new Map(await Promise.all((site ? [site] : sites).map(async (s) => [s.id, utilization(await articleUse(wonAll, levels, eventDays, s.id))] as const))) : null;
   const use = tab === "technik" ? await articleUse(site ? wonAll : won, levels, eventDays, site?.id ?? null) : [];
+  // Kosten brauchen einen Zeitraum, bei „alle“ gilt das laufende Jahr
+  const costYear = year ?? new Date().getFullYear();
+  const report = tab === "materialkosten" || tab === "uebersicht" ? await materialReport(costYear) : null;
   const months = MONTHS.map((m, i) => ({ key: m, label: m, value: bs.reduce((n, b) => n + b.days.filter((d) => d.date.getUTCMonth() === i).length, 0) }));
 
   return (
@@ -174,6 +179,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <Tile label="VA-Tage" value={String(vaDays)} sub={`${won.reduce((n, b) => n + b.days.length, 0)} davon beauftragt`} />
             <Tile label="Angenommene Angebote" value={eur(accepted.reduce((n, o) => n + offerNet(o), 0))} sub={`netto · offen: ${eur(open.reduce((n, o) => n + offerNet(o), 0))}`} />
           </div>
+          {report && report.total > 0 && (
+            <Link href={link({ tab: "materialkosten" })} className="block rounded-xl border border-neutral-800 p-4 text-sm hover:border-neutral-600">
+              <span className="font-semibold">Eigene Materialkosten {costYear}{report.running && " bis heute"}: {eur(report.total)}</span>
+              <span className="text-neutral-400"> für die ganze Firma, davon {eur(report.onJobs)} durch {report.jobs.length} durchgeführte Jobs genutzt. Mehr ansehen ›</span>
+            </Link>
+          )}
           <div className="grid gap-4 lg:grid-cols-2">
             <Bars title="VA-Tage je Monat" rows={months} />
             <Bars title="Anfragen nach Status" rows={Object.entries(STATUS_LABEL).map(([k, l]) => ({ key: k, label: l, value: bs.filter((b) => b.status === k).length }))} />
@@ -217,6 +228,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <Bars title="Material nach Kategorie (Stück)" rows={sortDesc([...count(bs.flatMap((b) => b.materials), (m) => m.article?.category?.name ?? "frei", (m) => m.quantity)].map(([k, v]) => ({ key: k, label: k, value: v })))} empty="Noch keine Materiallisten" />
         </div>
       )}
+
+      {tab === "materialkosten" && report && <MaterialTab year={costYear} report={report} show={new Set(bs.map((b) => b.id))} filtered={!!(sp.serie || site || team)} />}
 
       {tab === "projekte" && (
         <div className="overflow-x-auto rounded-xl border border-neutral-800">

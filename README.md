@@ -95,6 +95,14 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - Preise landen erst durch einen eigenen Knopf in Artikel, Paket oder Job.
 - Formulare mit mehreren Absende-Knöpfen dürfen kein Feld namens `id` haben, sonst geht der Wert des geklickten Knopfs verloren.
 
+### Materialkosten und Abos (Stand 28.12.2026)
+
+- **RunningCost** hält laufende Gerätekosten (`KOSTEN`, auf der Artikelseite unter „Kosten“) und Abos (`ABO`, unter `/backoffice/materialkosten/abos`). `per` und `every` bilden den Rhythmus ab, vom Vermietungstag bis alle 5 Jahre. Abos ohne Artikel gelten für alle Jobs.
+- **Vorrang je Kostenart:** Einträge in den Stammdaten, dann der Jahreswert aus dem Kostenrechner, dann die Schätzung aus den Vorgaben.
+- **Plan** (`jobMaterialCost`, Finanzen im Job): Jahreskosten geteilt durch die erwarteten Miettage, Abos ohne Gerät durch „Veranstaltungstage pro Jahr“ aus den Vorgaben.
+- **Tatsächlich** (`materialReport`, Auswertungen → Materialkosten): Jeder Artikel legt die Kosten des Jahres auf die Miettage durchgeführter Jobs um. Der Rest erscheint als „Ohne Einsatz“. Summe auf Jobs plus „Ohne Einsatz“ ergibt immer die Gesamtkosten.
+- Das sind rechnerische Kosten. Bezahlte Rechnungen für Geräte, Wartung und Abos dürfen im Job nicht zusätzlich abgezogen werden.
+
 ### Auftraggebermappe (Stand 27.12.2026)
 
 - Eine Mappe je Angebot: Kurztext, Inhalt, Beistellungen mit Bestätigung, Angebot, Material, Pläne, LED-Daten. Inhalt baut `buildFolder` in `src/lib/folderDb.ts`, Anzeige `src/components/FolderSheet.tsx` (Kunde `/angebot/[token]`, Backoffice `/backoffice/angebote/[id]/mappe`). Interne Gerätelisten werden vor der Ausgabe entfernt.
