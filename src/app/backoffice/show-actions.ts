@@ -117,6 +117,8 @@ export async function copyJobNextYear(f: FormData) {
   const copy = await prisma.bookingRequest.create({
     data: {
       status: "ANFRAGE", source: "INTERN", organizer: b.organizer, contactName: b.contactName, contactEmail: b.contactEmail, contactPhone: b.contactPhone,
+      billingName: b.billingName, billingStreet: b.billingStreet, billingZip: b.billingZip, billingCity: b.billingCity, billingCountry: b.billingCountry, vatId: b.vatId,
+      billingContactName: b.billingContactName, billingContactEmail: b.billingContactEmail, billingContactPhone: b.billingContactPhone, extraContacts: b.extraContacts ?? undefined,
       eventName: b.eventName.replace(/\b(20\d\d)\b/, (y) => String(Number(y) + 1)), eventLocation: b.eventLocation, expectedVisitors: b.expectedVisitors,
       classes: b.classes, otherSeries: b.otherSeries, catering: b.catering, accommodation: b.accommodation, internet: b.internet, notes: b.notes,
       perspectives: b.perspectives, speakers: b.speakers, ledPlayout: b.ledPlayout, ledWallSource: b.ledWallSource, packageId: b.packageId, internalNotes: b.internalNotes,

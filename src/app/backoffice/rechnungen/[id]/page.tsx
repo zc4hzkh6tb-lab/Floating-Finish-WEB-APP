@@ -39,7 +39,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           s={s}
           recipient={d.job.address}
           title={`${INVOICE_TYPES[inv.type]}${inv.status === "STORNIERT" ? " (storniert)" : ""}`}
-          meta={<>{credit ? "Gutschrift" : "Rechnung"} R-{inv.number} · Projekt #{d.job.number}<br />Datum {inv.date.toLocaleDateString("de-DE")}{!credit && <><br />zahlbar bis {inv.dueDate.toLocaleDateString("de-DE")}</>}</>}
+          meta={<>{credit ? "Gutschrift" : "Rechnung"} R-{inv.number} · Projekt #{d.job.number}<br />Datum {inv.date.toLocaleDateString("de-DE")}{!credit && <><br />zahlbar bis {inv.dueDate.toLocaleDateString("de-DE")}</>}{d.job.vatId && <><br />Ihre USt-IdNr. {d.job.vatId}</>}</>}
           project={{ number: d.job.number, eventName: d.job.eventName, organizer: d.job.organizer, location: d.job.location, days: d.job.days, contact: [d.job.contactName, d.job.contactPhone, d.job.contactEmail].filter(Boolean).join(" · "), owner: d.job.owner ?? null, updatedAt: d.job.updatedAt ?? null }}
           showProject={showProject}
           back={`/backoffice/anfragen/${inv.bookingId}?tab=kalkulation`}

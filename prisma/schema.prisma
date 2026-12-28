@@ -240,9 +240,21 @@ model BookingRequest {
 
   // Seite 0 – Veranstaltung
   organizer        String
+  // Ansprechpartner vor Ort
   contactName      String
   contactEmail     String
   contactPhone     String?
+  // Rechnungsanschrift und Ansprechpartner für Finanzen (leer bei Schnellanfragen und älteren Anfragen)
+  billingName         String?
+  billingStreet       String?
+  billingZip          String?
+  billingCity         String?
+  billingCountry      String?
+  vatId               String?
+  billingContactName  String?
+  billingContactEmail String?
+  billingContactPhone String?
+  extraContacts       Json? // weitere Kontakte: [{ role, name, phone, email }]
   eventName        String
   eventLocation    String
   expectedVisitors Int?

@@ -1,3 +1,4 @@
+import { readContacts, roleList } from "@/lib/contacts";
 import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -233,7 +234,9 @@ export default async function JobPage({ params, searchParams }: { params: Promis
 }
 
 async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: string }[] }) {
-  const [organizers, locations, series, partners] = await Promise.all([
+  const contacts = readContacts(b.extraContacts);
+  const [texts, organizers, locations, series, partners] = await Promise.all([
+    loadBookingTexts(),
     prisma.organizer.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.location.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.series.findMany({ orderBy: { sortOrder: "asc" } }),
@@ -267,7 +270,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
         </form>
       </Card>
       <TemplatePanel b={b} />
-      <form action={updateBasics} key={b.id + b.eventName + b.perspectives + "/" + b.speakers + b.series.map((x) => x.seriesId).join()} className="grid gap-4 lg:grid-cols-2">
+      <form action={updateBasics} key={b.id + JSON.stringify(b.extraContacts) + b.eventName + b.perspectives + "/" + b.speakers + b.series.map((x) => x.seriesId).join()} className="grid gap-4 lg:grid-cols-2">
         <Hidden id={b.id} />
         <Card title="Veranstaltung">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -284,12 +287,39 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
             {inp("otherSeries", "Andere Serie / Läufe ohne Serie", b.otherSeries, "sm:col-span-2")}
           </div>
         </Card>
-        <Card title="Veranstalter & Kontakt">
+        <Card title="Veranstalter & Kontakte">
           <div className="grid gap-3 sm:grid-cols-2">
             {inp("organizer", "Veranstalter", b.organizer, "sm:col-span-2")}
-            {inp("contactName", "Ansprechpartner", b.contactName)}
+            {inp("contactName", "Ansprechpartner vor Ort", b.contactName)}
             {inp("contactPhone", "Telefon", b.contactPhone)}
             {inp("contactEmail", "E-Mail", b.contactEmail, "sm:col-span-2")}
+          </div>
+          <h4 className="mt-4 mb-1 text-sm font-semibold">Weitere Kontakte</h4>
+          <p className="mb-2 text-xs text-neutral-400">Name, Telefon und E-Mail leeren, um einen Kontakt zu löschen. Das Team sieht Namen und Telefonnummern in der App.</p>
+          <div className="space-y-3">
+            {[...contacts, { role: "", name: "", phone: "", email: "" }].map((c, i) => (
+              <div key={i} className="grid grid-cols-2 gap-2">
+                <input name="ecRole" aria-label="Aufgabe" placeholder="Aufgabe, z. B. Elektriker" list="ff-contact-roles" defaultValue={c.role} className="input !py-1.5" />
+                <input name="ecName" aria-label="Name" placeholder="Name" defaultValue={c.name} className="input !py-1.5" />
+                <input name="ecPhone" aria-label="Telefon" placeholder="Telefon" defaultValue={c.phone} className="input !py-1.5" />
+                <input name="ecEmail" aria-label="E-Mail" placeholder="E-Mail" defaultValue={c.email} className="input !py-1.5" />
+              </div>
+            ))}
+          </div>
+          <datalist id="ff-contact-roles">{roleList(texts.weitere_aufgaben).map((x) => <option key={x} value={x} />)}</datalist>
+        </Card>
+        <Card title="Rechnung & Finanzen">
+          {!b.billingStreet && <p className="mb-3 text-xs text-amber-400">{b.organizerRef?.street ? "Keine eigene Rechnungsanschrift am Job. Es gilt die Anschrift aus den Stammdaten." : "Die Rechnungsanschrift fehlt noch."}</p>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {inp("billingName", "Rechnungsempfänger", b.billingName, "sm:col-span-2")}
+            {inp("billingStreet", "Straße und Hausnummer", b.billingStreet, "sm:col-span-2")}
+            {inp("billingZip", "PLZ", b.billingZip)}
+            {inp("billingCity", "Ort", b.billingCity)}
+            {inp("billingCountry", "Land", b.billingCountry)}
+            {inp("vatId", "Umsatzsteuer-ID", b.vatId)}
+            {inp("billingContactName", "Ansprechpartner für Finanzen", b.billingContactName)}
+            {inp("billingContactPhone", "Telefon", b.billingContactPhone)}
+            {inp("billingContactEmail", "E-Mail für Rechnungen", b.billingContactEmail, "sm:col-span-2")}
           </div>
         </Card>
         <Card title="Organisation vor Ort">
