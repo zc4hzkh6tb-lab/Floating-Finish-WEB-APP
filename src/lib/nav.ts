@@ -33,7 +33,7 @@ export const MAIN_NAV: NavGroup[] = [
     i("Prüfungen & Schäden", ["/inventar/pruefungen", "Prüfungen"], ["/inventar/schaeden", "Schäden"]),
     i("Fahrzeuge", "/fahrzeuge")),
   g("finanzen", "Finanzen",
-    i("Rechnungen", "/rechnungen"),
+    i("Rechnungen", ["/rechnungen", "An Kunden"], ["/eingangsrechnungen", "Eingangsrechnungen"]),
     i("Honorare", "/personal/honorare"),
     own(i("Kostenrechner", "/kalkulation")),
     i("Auswertungen", "/auswertungen")),

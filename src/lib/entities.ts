@@ -75,6 +75,8 @@ export const ENTITIES: Entity[] = [
       { name: "email", label: "E-Mail", type: "text" },
       { name: "phone", label: "Telefon", type: "text" },
       ...address,
+      { name: "vatId", label: "USt-IdNr.", type: "text", help: "erkennt Eingangsrechnungen" },
+      { name: "iban", label: "IBAN", type: "text" },
       { name: "services", label: "Was bekommen wir dort?", type: "textarea", wide: true, help: "z. B. Kameras, LED-Wände, Stromaggregate" },
       { name: "notes", label: "Notizen", type: "textarea", wide: true },
     ],

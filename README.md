@@ -95,6 +95,14 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - Preise landen erst durch einen eigenen Knopf in Artikel, Paket oder Job.
 - Formulare mit mehreren Absende-Knöpfen dürfen kein Feld namens `id` haben, sonst geht der Wert des geklickten Knopfs verloren.
 
+### Eingangsrechnungen und Ergebnis (Stand 28.12.2026)
+
+- `/backoffice/eingangsrechnungen` (Menü Finanzen → Rechnungen, eigenes Recht „Einkauf & Eingangsrechnungen“). Hochladen als PDF, XML oder Foto; der Beleg liegt in der Datenbank (`PurchaseFile`) und ist damit im Backup.
+- **Auslesen** ohne KI in `src/lib/einvoice.ts`: XRechnung (UBL, CII) und ZUGFeRD vollständig, bei normalen PDFs Vorschläge nach Mustern aus dem Text. Scans und Fotos trägt man von Hand ein.
+- Eine Rechnung zählt erst, wenn sie geprüft ist (`CHECKED` in `src/lib/purchasesDb.ts`).
+- **Keine Doppelzählung:** Eine Rechnungszeile kann geplante Jobkosten ersetzen (`PurchaseLine.covers`), dann zählt in `jobCalc` und in der Auswertung nur die Rechnung. Nur Kostenarten mit `job: true` (`src/lib/purchases.ts`) lassen sich Jobs zuordnen. Geräte, Wartung und Abos verteilt allein die Materialkosten-Umlage.
+- **Auswertung „Einnahmen & Ausgaben“:** `src/lib/ledger.ts`. Kaufpreise im Inventar zählen dort nie als Ausgabe.
+
 ### Auftraggebermappe (Stand 27.12.2026)
 
 - Eine Mappe je Angebot: Kurztext, Inhalt, Beistellungen mit Bestätigung, Angebot, Material, Pläne, LED-Daten. Inhalt baut `buildFolder` in `src/lib/folderDb.ts`, Anzeige `src/components/FolderSheet.tsx` (Kunde `/angebot/[token]`, Backoffice `/backoffice/angebote/[id]/mappe`). Interne Gerätelisten werden vor der Ausgabe entfernt.

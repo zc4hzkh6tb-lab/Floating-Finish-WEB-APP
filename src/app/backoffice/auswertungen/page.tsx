@@ -5,11 +5,12 @@ import { STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import { stockLevels } from "@/lib/stock";
 import { articleUse, dayKeys, utilization } from "@/lib/utilization";
 import { Page } from "../ui";
+import { LedgerTab } from "./LedgerTab";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Auswertungen" };
 
-const TABS = [["uebersicht", "Übersicht"], ["leistungen", "Pakete & Add-ons"], ["standorte", "Lagerorte & Teams"], ["technik", "Inventar & Anlagen"], ["projekte", "Projekte"], ["personal", "Personal"], ["kunden", "Kunden & Orte"]] as const;
+const TABS = [["uebersicht", "Übersicht"], ["finanzen", "Einnahmen & Ausgaben"], ["leistungen", "Pakete & Add-ons"], ["standorte", "Lagerorte & Teams"], ["technik", "Inventar & Anlagen"], ["projekte", "Projekte"], ["personal", "Personal"], ["kunden", "Kunden & Orte"]] as const;
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const WON = new Set(["BESTAETIGT", "IN_PLANUNG", "GEPLANT", "DURCHGEFUEHRT", "ABGERECHNET"]);
 
@@ -50,9 +51,11 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
 const sortDesc = (rows: Bar[]) => rows.sort((a, b) => b.value - a.value);
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ jahr?: string; serie?: string; ort?: string; team?: string; tab?: string }> }) {
-  await requireArea("auswertungen");
+  const { perms } = await requireArea("auswertungen");
   const sp = await searchParams;
-  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : "uebersicht";
+  // Einnahmen und Ausgaben sieht nur, wer auch Eingangsrechnungen sehen darf
+  const tabs = TABS.filter(([k]) => k !== "finanzen" || perms.einkauf !== "NONE");
+  const tab = tabs.some(([k]) => k === sp.tab) ? sp.tab! : "uebersicht";
   const all = await prisma.bookingRequest.findMany({
     include: {
       days: true,
@@ -163,7 +166,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
       )}
       <div className="flex flex-wrap gap-1 border-b border-neutral-800">
-        {TABS.map(([k, l]) => <Link key={k} href={link({ tab: k })} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-amber-500 text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>{l}</Link>)}
+        {tabs.map(([k, l]) => <Link key={k} href={link({ tab: k })} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? "border-amber-500 text-white" : "border-transparent text-neutral-400 hover:text-white"}`}>{l}</Link>)}
       </div>
 
       {tab === "uebersicht" && (
@@ -182,6 +185,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           </div>
         </>
       )}
+
+      {tab === "finanzen" && <LedgerTab year={year} jobIds={sp.serie || site || team ? new Set(all.filter((b) => (!sp.serie || b.series.some((s) => s.series.code === sp.serie)) && (!site || b.team?.siteId === site.id) && (!team || b.teamId === team.id)).map((b) => b.id)) : null} yearHref={(y) => link({ jahr: String(y) })} />}
 
       {tab === "leistungen" && (
         <div className="grid gap-4 lg:grid-cols-2">

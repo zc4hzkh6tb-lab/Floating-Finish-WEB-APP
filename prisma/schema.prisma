@@ -283,6 +283,7 @@ model BookingRequest {
   damages    DamageReport[]
   costs      JobCost[]
   invoices   Invoice[]
+  purchases  PurchaseLine[]
   vehicles   JobVehicle[]
   rundown    RundownItem[]
   techChecks TechCheck[]
@@ -752,6 +753,7 @@ model Article {
   materialItems   MaterialItem[]
   positions       JobPosition[]
   costing         Costing?
+  purchases       PurchaseLine[]
   placeholder     Boolean          @default(false) // allgemeine Geräteart (z. B. Kamera), wird im Job durch ein Gerät vom Standort des Teams ersetzt
   standsForId     String? // dieses Gerät kann für den Platzhalter eingesetzt werden
   standsFor       Article?         @relation("Placeholder", fields: [standsForId], references: [id], onDelete: SetNull)
@@ -1218,10 +1220,13 @@ model Supplier {
   city        String?
   country     String?
   services    String? // was man dort bekommt
+  vatId       String? // USt-IdNr., erkennt Eingangsrechnungen
+  iban        String?
   notes       String?
   active      Boolean    @default(true)
   documents   Document[]
   positions   JobPosition[]
+  purchases   PurchaseInvoice[]
 }
 
 /// Selbst zusammengestelltes Dispo-Board (z. B. "Kameras"): Artikel und/oder ganze Kategorien.
@@ -1498,4 +1503,65 @@ model Calculation {
   createdBy String
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
+}
+
+// ---------- Eingangsrechnungen ----------
+
+/// Eingangsrechnung oder Beleg (Einkauf). Zählt erst in Jobs und Auswertung, wenn sie geprüft ist (nicht PRUEFEN).
+model PurchaseInvoice {
+  id           String         @id @default(cuid())
+  number       Int            @unique @default(autoincrement()) // interne Belegnummer E-…
+  status       String         @default("PRUEFEN") // PRUEFEN | OFFEN | BEZAHLT
+  supplierId   String?
+  supplier     Supplier?      @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  supplierName String         @default("")
+  invoiceNo    String? // Rechnungsnummer des Lieferanten
+  date         DateTime       @db.Date
+  dueDate      DateTime?      @db.Date
+  paidAt       DateTime?      @db.Date
+  net          Float          @default(0) // Summe der Zeilen, Gutschrift negativ
+  vat          Float          @default(0) // Steuerbetrag laut Beleg
+  note         String?
+  source       String         @default("HAND") // HAND | XRECHNUNG | ZUGFERD | TEXT, siehe src/lib/einvoice.ts
+  parsed       Json? // ausgelesene Angaben (Anschrift, IBAN, Summen, Hinweise)
+  createdBy    String
+  createdAt    DateTime       @default(now())
+  lines        PurchaseLine[]
+  file         PurchaseFile?
+
+  @@index([date])
+}
+
+/// Zeile einer Eingangsrechnung. Beträge netto.
+model PurchaseLine {
+  id        String          @id @default(cuid())
+  invoiceId String
+  invoice   PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  sortOrder Int             @default(0)
+  name      String
+  quantity  Float           @default(1)
+  net       Float // Gesamtbetrag der Zeile
+  vatRate   Float           @default(19)
+  category  String          @default("SONSTIGES") // siehe PURCHASE_CATS in src/lib/purchases.ts
+  bookingId String?
+  booking   BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  articleId String?
+  article   Article?        @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  covers    String[]        @default([]) // geplante Jobkosten, die diese Zeile ersetzt: "kosten:ID", "honorar:ID", "zumiete:ID"
+
+  @@index([invoiceId])
+  @@index([bookingId])
+}
+
+/// Beleg als Datei. In der Datenbank, damit er im Backup ist.
+model PurchaseFile {
+  id        String          @id @default(cuid())
+  invoiceId String          @unique
+  invoice   PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  name      String
+  mime      String
+  size      Int
+  sha256    String          @unique // gleiche Datei nur einmal
+  data      Bytes
+  createdAt DateTime        @default(now())
 }
