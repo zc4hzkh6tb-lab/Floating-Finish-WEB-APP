@@ -483,6 +483,9 @@ model User {
   material           PersonStock[]
   units              InventoryUnit[]
   noticeConfirmations NoticeConfirmation[]
+  damageReports      DamageReport[]
+  damageRules        DamageRule[]
+  damageNotices      DamageNotice[]
 }
 
 /// Bestätigter Hinweis in der Team-App mit dem Wortlaut, der angezeigt wurde. Bleibt auch ohne die Person erhalten.
@@ -933,14 +936,47 @@ model DamageReport {
   unit       InventoryUnit?  @relation(fields: [unitId], references: [id], onDelete: SetNull)
   bookingId  String?
   booking    BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
-  text       String
+  quantity   Int             @default(1) // betroffene Stückzahl bei Mengenartikeln, mit Gerät immer 1
+  text       String // Was ist passiert?
+  cause      String? // Wie ist es passiert?
+  place      String? // Wo ist es passiert?
+  happenedAt DateTime? // Wann ist es passiert? (createdAt = gemeldet)
   photo      String? // verkleinertes JPEG als Data-URL
   status     String          @default("OFFEN") // OFFEN | REPARATUR | ERLEDIGT | AUSGEMUSTERT
   cost       Float?
   resolution String?
   reportedBy String
+  reporterId String? // angemeldeter Nutzer, der gemeldet hat
+  reporter   User?           @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+  teams      CrewTeam[] // Teams, denen das Material gehört, siehe src/lib/damage.ts
+  notices    DamageNotice[]
   createdAt  DateTime        @default(now())
   resolvedAt DateTime?
+}
+
+/// Regel, wer eine Schadensmeldung bekommt. Alle gesetzten Bedingungen müssen passen, ohne Bedingung gilt sie immer.
+model DamageRule {
+  id          String    @id @default(cuid())
+  teamId      String? // nur bei Material dieses Teams
+  team        CrewTeam? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  minPrice    Float? // nur bei Geräten mit einem Kaufpreis über diesem Betrag
+  teamMembers Boolean   @default(false) // Stammpersonal des Teams, dem das Material gehört
+  users       User[]
+  createdAt   DateTime  @default(now())
+}
+
+/// Wer über einen Schaden benachrichtigt wurde und ob die Meldung geöffnet wurde.
+model DamageNotice {
+  reportId  String
+  report    DamageReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+  seenAt    DateTime?
+  cc        Boolean      @default(false) // vom Meldenden zusätzlich ausgewählt, nicht durch eine Regel
+
+  @@id([reportId, userId])
+  @@index([userId, seenAt])
 }
 
 /// Wiederkehrende Prüfung/Wartung, z. B. Akku alle 90 Tage laden, DGUV V3 jährlich.
@@ -1217,6 +1253,8 @@ model CrewTeam {
   members   User[]
   bookings  BookingRequest[]
   symbolSets PlanSymbolSet[]
+  damageRules DamageRule[]
+  damages    DamageReport[]
 }
 
 // ---------- Erstellte Dokumente eines Jobs ----------

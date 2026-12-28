@@ -127,3 +127,9 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **Vorlagen** (`/backoffice/daten/checklisten`) gelten auf drei Arten: „In jedem Auftrag“ (`auto`), persönlich je Position (`positionId`) oder nur bei Auswahl im Job. Jeder Job bekommt eine eigene Kopie; Änderungen an der Vorlage wirken nur auf neue Jobs.
 - **Anlegen:** `ensureChecklists()` in `src/lib/checklists.ts` ergänzt fehlende Listen beim Öffnen der Seiten, sobald ein Job Auftrag ist oder jemand zugesagt hat. Im Job entfernte Listen bleiben als `removed` gespeichert und kommen nicht wieder.
 - **Orte:** Job-Reiter „Checklisten“, Übersicht `/backoffice/checklisten`, Schritt „Checklisten“ in der Jobliste, Team-App `/app/checklisten` sowie Startseite und Projektseite der App.
+### Schäden melden und benachrichtigen (Stand 28.12.2026)
+
+- Meldung in der Team-App (`/app/schaden`), im Backoffice und über „beschädigt“ beim Rückgabe-Scan. Formular für beide Seiten: `src/components/DamageForm.tsx`.
+- Zuständiges Team und Empfänger bestimmt `src/lib/damage.ts` nach festen Regeln: Lagerort des Geräts, Person mit dem Gerät, Herkunft im Job, einziger Lagerort des Artikels, Team des Jobs. Wer meldet, kann daran nichts ändern, aber einzelne Personen zusätzlich informieren (`DamageNotice.cc`).
+- Empfänger über Regeln (`DamageRule`) unter Einstellungen → **Schadensmeldungen** (`/backoffice/einstellungen/schaeden`): immer, bei Material eines Teams, bei Geräten über einem Kaufpreis oder beides zusammen. Es gelten alle passenden Regeln; passt keine, gehen Meldungen an die Admins. Ohne hinterlegten Kaufpreis greift eine Preisregel nicht.
+- `DamageNotice` hält fest, wer benachrichtigt wurde und wer die Meldung geöffnet hat. Zustellung per Push, ohne Push per E-Mail (falls SMTP eingerichtet), dazu immer in der App.

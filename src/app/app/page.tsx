@@ -19,6 +19,7 @@ export default async function AppStart() {
     include: { booking: true, days: { include: { day: true } } },
     orderBy: { createdAt: "desc" },
   });
+  const damages = await prisma.damageNotice.findMany({ where: { userId: user.id, seenAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { report: { select: { id: true, text: true, reportedBy: true, article: { select: { name: true } } } } } });
   const sortedDays = (r: (typeof open)[number]) => r.days.map((d) => d.day).sort((a, b) => +a.date - +b.date);
   const prefs = calendarPrefs(user);
   const today = todayDe();
@@ -38,6 +39,13 @@ export default async function AppStart() {
         <Link href="/app/verfuegbarkeit" className="btn-ghost text-center">📅 Verfügbarkeit</Link>
         <Link href="/app/schaden" className="btn-ghost text-center text-red-300">⚠ Schaden melden</Link>
       </div>
+      {damages.map(({ report: r }) => (
+        <Link key={r.id} href={`/app/schaden/${r.id}`} className="mx-4 mt-3 block rounded-xl border border-red-700 bg-red-600/10 px-3 py-2 text-sm">
+          <b className="text-red-300">⚠ Neuer Schaden: {r.article.name}</b>
+          <span className="line-clamp-2 text-neutral-300">{r.text}</span>
+          <span className="text-xs text-neutral-500">gemeldet von {r.reportedBy}</span>
+        </Link>
+      ))}
       <H>Offene Anfragen {open.length > 0 && <span className="ml-1 rounded-full bg-amber-500 px-2 py-0.5 text-sm text-black">{open.length}</span>}</H>
       {open.length === 0 && <Empty>Keine offenen Anfragen.</Empty>}
       {open.map((r) => (
