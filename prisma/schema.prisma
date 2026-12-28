@@ -471,7 +471,7 @@ model User {
   material           PersonStock[]
   units              InventoryUnit[]
   damageReports      DamageReport[]
-  damageRecipient    DamageRecipient[]
+  damageRules        DamageRule[]
   damageNotices      DamageNotice[]
 }
 
@@ -928,15 +928,15 @@ model DamageReport {
   resolvedAt DateTime?
 }
 
-/// Wer Schadensmeldungen bekommt. Ohne Team: bei jedem Schaden, mit Team: nur bei Material dieses Teams.
-model DamageRecipient {
-  id     String    @id @default(cuid())
-  userId String
-  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  teamId String?
-  team   CrewTeam? @relation(fields: [teamId], references: [id], onDelete: Cascade)
-
-  @@index([teamId])
+/// Regel, wer eine Schadensmeldung bekommt. Alle gesetzten Bedingungen müssen passen, ohne Bedingung gilt sie immer.
+model DamageRule {
+  id          String    @id @default(cuid())
+  teamId      String? // nur bei Material dieses Teams
+  team        CrewTeam? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  minPrice    Float? // nur bei Geräten mit einem Kaufpreis über diesem Betrag
+  teamMembers Boolean   @default(false) // Stammpersonal des Teams, dem das Material gehört
+  users       User[]
+  createdAt   DateTime  @default(now())
 }
 
 /// Wer über einen Schaden benachrichtigt wurde und ob die Meldung geöffnet wurde.
@@ -947,6 +947,7 @@ model DamageNotice {
   user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime     @default(now())
   seenAt    DateTime?
+  cc        Boolean      @default(false) // vom Meldenden zusätzlich ausgewählt, nicht durch eine Regel
 
   @@id([reportId, userId])
   @@index([userId, seenAt])
@@ -1222,9 +1223,8 @@ model CrewTeam {
   members   User[]
   bookings  BookingRequest[]
   symbolSets PlanSymbolSet[]
-  damageNotifyMembers Boolean @default(true) // Stammpersonal bekommt Schäden am Material des Teams gemeldet
-  damageRecipients    DamageRecipient[]
-  damages             DamageReport[]
+  damageRules DamageRule[]
+  damages    DamageReport[]
 }
 
 // ---------- Erstellte Dokumente eines Jobs ----------

@@ -38,8 +38,39 @@ export function DamageFacts({ value }: { value?: { text: string; cause: string |
   );
 }
 
+/** Einzelne Kollegen für diesen Fall zusätzlich informieren, wie CC bei einer E-Mail. */
+export function DamageCc({ people }: { people: { id: string; name: string }[] }) {
+  const [ids, setIds] = useState<string[]>([]);
+  const rest = people.filter((p) => !ids.includes(p.id));
+  if (!people.length) return null;
+  return (
+    <div className="space-y-2 text-sm">
+      <label className="block">Zusätzlich informieren <span className="text-neutral-500">(optional)</span>
+        <select value="" onChange={(e) => { if (e.target.value) setIds([...ids, e.target.value]); }} className="input mt-1">
+          <option value="">＋ Person auswählen</option>
+          {rest.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      {ids.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {ids.map((id) => {
+            const name = people.find((p) => p.id === id)?.name;
+            return (
+              <span key={id} className="flex items-center gap-1 rounded-full bg-neutral-800 pl-3">
+                <input type="hidden" name="cc" value={id} />{name}
+                <button type="button" onClick={() => setIds(ids.filter((x) => x !== id))} aria-label={`${name} entfernen`} className="ff-tap px-3 py-1.5 text-neutral-400">×</button>
+              </span>
+            );
+          })}
+        </div>
+      )}
+      <p className="text-xs text-neutral-500">Die zuständigen Leute bekommen die Meldung automatisch.</p>
+    </div>
+  );
+}
+
 /** Meldeformular für Team-App und Backoffice. */
-export function DamageForm({ articles, jobs, teams, job: initialJob = "", from }: DamageChoices & { job?: string; from: "app" | "backoffice" }) {
+export function DamageForm({ articles, jobs, people, job: initialJob = "", from }: DamageChoices & { job?: string; from: "app" | "backoffice" }) {
   const [job, setJob] = useState(initialJob);
   const [articleId, setArticleId] = useState("");
   const [unitId, setUnitId] = useState("");
@@ -142,14 +173,7 @@ export function DamageForm({ articles, jobs, teams, job: initialJob = "", from }
       </div>
 
       <DamageFacts />
-      {teams.length > 0 && (
-        <label className="block text-sm">Material von welchem Team?
-          <select name="teamId" className="input mt-1">
-            <option value="">automatisch (nach Lagerort oder Job)</option>
-            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </label>
-      )}
+      <DamageCc people={people} />
       <button className="btn-primary w-full">Meldung absenden</button>
     </form>
   );

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Schäden & Reparaturen" };
 
 export default async function DamagePage({ searchParams }: { searchParams: Promise<{ alle?: string; ok?: string; fehler?: string }> }) {
-  const { level } = await requireArea("material");
+  const { user, level, perms } = await requireArea("material");
   const sp = await searchParams;
   const [reports, choices] = await Promise.all([
     prisma.damageReport.findMany({
@@ -21,7 +21,7 @@ export default async function DamagePage({ searchParams }: { searchParams: Promi
       include: { article: true, unit: true, booking: { select: { id: true, number: true, eventName: true } }, teams: { select: { name: true } }, notices: { orderBy: { createdAt: "asc" }, include: { user: { select: { name: true } } } } },
       take: 200,
     }),
-damageChoices({ status: { notIn: ["ABGESAGT", "ABGERECHNET"] } }),
+damageChoices(user.id, { status: { notIn: ["ABGESAGT", "ABGERECHNET"] } }),
   ]);
   const costs = reports.reduce((n, r) => n + (r.cost ?? 0), 0);
   const ro = level === "VIEW";
@@ -29,7 +29,7 @@ damageChoices({ status: { notIn: ["ABGESAGT", "ABGERECHNET"] } }),
     <Page
       title="Schäden & Reparaturen"
       intro="Meldungen aus der Team-App, vom Scannen bei der Rückgabe oder von hier. Ein gemeldetes Gerät ist gesperrt (defekt) und zählt nicht zum Bestand, bis es auf „erledigt“ steht."
-      actions={<Link href={sp.alle ? "?" : "?alle=1"} className="btn-ghost !py-1.5 text-sm">{sp.alle ? "Nur offene" : "Alle anzeigen"}</Link>}
+      actions={<>{perms.einstellungen !== "NONE" && <Link href="/backoffice/einstellungen/schaeden" className="btn-ghost !py-1.5 text-sm">Wer bekommt Meldungen?</Link>}<Link href={sp.alle ? "?" : "?alle=1"} className="btn-ghost !py-1.5 text-sm">{sp.alle ? "Nur offene" : "Alle anzeigen"}</Link></>}
     >
       {sp.ok && <p className="rounded-lg bg-emerald-600/20 px-3 py-2 text-sm text-emerald-400">Meldung S-{sp.ok} angelegt.</p>}
       {sp.fehler && <p className="rounded-lg bg-red-600/20 px-3 py-2 text-sm text-red-400">Bitte Gerät und Beschreibung angeben.</p>}
@@ -57,7 +57,7 @@ damageChoices({ status: { notIn: ["ABGESAGT", "ABGERECHNET"] } }),
                 Gemeldet {fmtWhen(r.createdAt)} · {r.reportedBy}{r.teams.length > 0 && ` · ${r.teams.map((t) => t.name).join(", ")}`}
                 {r.booking && <> · <Link href={`/backoffice/anfragen/${r.booking.id}`} className="text-amber-400">Job #{r.booking.number} {r.booking.eventName}</Link></>}
               </p>
-              {r.notices.length > 0 && <p className="text-xs text-neutral-500">Benachrichtigt: {r.notices.map((n) => `${n.user.name}${n.seenAt ? " ✓ gesehen" : ""}`).join(", ")}</p>}
+              {r.notices.length > 0 && <p className="text-xs text-neutral-500">Benachrichtigt: {r.notices.map((n) => `${n.user.name}${n.cc ? " (zusätzlich)" : ""}${n.seenAt ? " ✓ gesehen" : ""}`).join(", ")}</p>}
             </div>
           </div>
           {!ro && (

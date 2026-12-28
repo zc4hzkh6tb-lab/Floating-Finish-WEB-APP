@@ -114,6 +114,6 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 ### Schäden melden und benachrichtigen (Stand 28.12.2026)
 
 - Meldung in der Team-App (`/app/schaden`), im Backoffice und über „beschädigt“ beim Rückgabe-Scan. Formular für beide Seiten: `src/components/DamageForm.tsx`.
-- Zuständiges Team und Empfänger bestimmt `src/lib/damage.ts` nach festen Regeln: Lagerort des Geräts, Person mit dem Gerät, Herkunft im Job, einziger Lagerort des Artikels, Team des Jobs. Im Formular lässt sich das Team auch direkt wählen.
-- Empfänger unter `/backoffice/inventar/schaeden/empfaenger`: feste Personen (`DamageRecipient` ohne Team), Personen je Team und auf Wunsch das Stammpersonal (`CrewTeam.damageNotifyMembers`). Ist niemand eingetragen, gehen Meldungen an die Admins.
+- Zuständiges Team und Empfänger bestimmt `src/lib/damage.ts` nach festen Regeln: Lagerort des Geräts, Person mit dem Gerät, Herkunft im Job, einziger Lagerort des Artikels, Team des Jobs. Wer meldet, kann daran nichts ändern, aber einzelne Personen zusätzlich informieren (`DamageNotice.cc`).
+- Empfänger über Regeln (`DamageRule`) unter Einstellungen → **Schadensmeldungen** (`/backoffice/einstellungen/schaeden`): immer, bei Material eines Teams, bei Geräten über einem Kaufpreis oder beides zusammen. Es gelten alle passenden Regeln; passt keine, gehen Meldungen an die Admins. Ohne hinterlegten Kaufpreis greift eine Preisregel nicht.
 - `DamageNotice` hält fest, wer benachrichtigt wurde und wer die Meldung geöffnet hat. Zustellung per Push, ohne Push per E-Mail (falls SMTP eingerichtet), dazu immer in der App.

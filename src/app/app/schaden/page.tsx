@@ -16,7 +16,7 @@ export default async function SchadenPage({ searchParams }: { searchParams: Prom
   const job = sp.job && (await canSeeBooking(u, sp.job)) ? sp.job : "";
   const include = { article: { select: { name: true } }, unit: true } as const;
   const [choices, mine, notices] = await Promise.all([
-    damageChoices(isBackoffice(u) ? { OR: [{ status: { notIn: ["ABGESAGT", "ABGERECHNET"] } }, { id: job }] } : { staff: { some: { userId: u.id, status: { in: ["OFFEN", "ZUGESAGT"] } } } }),
+    damageChoices(u.id, isBackoffice(u) ? { OR: [{ status: { notIn: ["ABGESAGT", "ABGERECHNET"] } }, { id: job }] } : { staff: { some: { userId: u.id, status: { in: ["OFFEN", "ZUGESAGT"] } } } }),
     prisma.damageReport.findMany({ where: { OR: [{ reporterId: u.id }, { reporterId: null, reportedBy: u.name }] }, orderBy: { createdAt: "desc" }, take: 10, omit: { photo: true }, include }),
     prisma.damageNotice.findMany({ where: { userId: u.id }, orderBy: { createdAt: "desc" }, take: 20, include: { report: { omit: { photo: true }, include } } }),
   ]);
