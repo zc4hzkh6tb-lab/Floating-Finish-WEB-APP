@@ -110,3 +110,10 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **PersonStock**: Artikel, die dauerhaft bei einer Person liegen (`/backoffice/inventar/personen`, Personalakte, Artikelseite). Sie bleiben Inventar, sind aber nicht frei buchbar. Je Eintrag lässt sich festlegen, bei welchen Positionen sie mitkommen; leer bedeutet bei allen.
 - **Position mit eigenem Material** (`Position.bringsGear`): legt den Platzhalter „… mit Material“ an (`Article.crewPositionId`), der in Anlagen, Add-ons und Jobs gehört. Mit der Zusage hängt `applyGear` (`src/lib/gear.ts`) das Material unter den Platzhalter, bei Absage oder Rückzug entfernt `clearGear` es.
 - Solche Job-Positionen tragen `staffRequestId`. Sie sind intern, zählen in `stockOverview` nur gegen den Bestand bei der Person und stehen auf der Packliste, nicht auf dem Lieferschein.
+
+### Schäden melden und benachrichtigen (Stand 28.12.2026)
+
+- Meldung in der Team-App (`/app/schaden`), im Backoffice und über „beschädigt“ beim Rückgabe-Scan. Formular für beide Seiten: `src/components/DamageForm.tsx`.
+- Zuständiges Team und Empfänger bestimmt `src/lib/damage.ts` nach festen Regeln: Lagerort des Geräts, Person mit dem Gerät, Herkunft im Job, einziger Lagerort des Artikels, Team des Jobs. Im Formular lässt sich das Team auch direkt wählen.
+- Empfänger unter `/backoffice/inventar/schaeden/empfaenger`: feste Personen (`DamageRecipient` ohne Team), Personen je Team und auf Wunsch das Stammpersonal (`CrewTeam.damageNotifyMembers`). Ist niemand eingetragen, gehen Meldungen an die Admins.
+- `DamageNotice` hält fest, wer benachrichtigt wurde und wer die Meldung geöffnet hat. Zustellung per Push, ohne Push per E-Mail (falls SMTP eingerichtet), dazu immer in der App.
