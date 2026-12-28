@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { LED_PLACEMENTS, LED_SOURCE, type LedPlacement, type LedSource } from "./booking";
+import { readContacts, recipientOf } from "./contacts";
 import { offerSum } from "./folderDb";
 import type { Folder } from "./folder";
 import { eur, fmtDay } from "./labels";
@@ -55,6 +56,11 @@ export async function mailRequestReceived(bookingId: string, origin: string) {
       ["Veranstaltung", safe(b.eventName)],
       ["Veranstalter", safe(b.organizer)],
       ["Ort", safe(b.eventLocation)],
+      ["Ansprechpartner vor Ort", b.billingName ? [b.contactName, b.contactPhone].map((x) => safe(x)).filter(Boolean).join(", ") : null],
+      ["Weitere Kontakte", readContacts(b.extraContacts).map((c) => `${safe(c.role)}: ${[c.name, c.phone, c.email].map((x) => safe(x)).filter(Boolean).join(", ")}`).join("\n  ")],
+      ["Rechnungsanschrift", b.billingName ? recipientOf(b).map((x) => safe(x)).join("\n  ") : null],
+      ["Umsatzsteuer-ID", safe(b.vatId)],
+      ["Finanzen", b.billingName ? [b.billingContactName, b.billingContactPhone, b.billingContactEmail].map((x) => safe(x)).filter(Boolean).join(", ") : null],
       ["Termine", b.days.map((d) => (b.source === "SCHNELL" ? fmtDay(d.date) : `${fmtDay(d.date)}, ${d.startTime}–${d.endTime} Uhr${d.seriesCodes.length ? ` (${b.series.filter((x) => d.seriesCodes.includes(x.series.code)).map((x) => x.series.name).join(", ")})` : ""}`)).join("\n  ")],
       ["Serien", [...b.series.map((x) => x.series.name), safe(b.otherSeries)].filter(Boolean).join(", ")],
       ...b.series.map((x): [string, string | undefined] => [`Vorgaben ${x.series.name}`, funding.series[x.series.code]?.rules.replace(/\n/g, "\n  ")]),

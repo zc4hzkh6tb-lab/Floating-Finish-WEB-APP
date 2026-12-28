@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
-import { FOLDER_PARTS, MAX_SUMMARY, cleanFolderConfig, type PartKey } from "@/lib/folder";
-import { FOLDER_KEY, suggestNeeds } from "@/lib/folderDb";
+import { FOLDER_PARTS, MAX_SUMMARY, type PartKey } from "@/lib/folder";
+import { suggestNeeds } from "@/lib/folderDb";
 import { gate } from "@/lib/gate";
 import { NEED_AREAS } from "@/lib/needs";
 
@@ -61,22 +61,4 @@ export async function setCustomerPlans(f: FormData) {
     prisma.plan.updateMany({ where: { bookingId, id: { notIn: ids } }, data: { visibleToCustomer: false } }),
   ]);
   show();
-}
-
-/** Aussehen und Texte aller Mappen. */
-export async function saveFolderConfig(f: FormData) {
-  await gate("einstellungen", "folder.saveFolderConfig", "Dokumente & Mappe einrichten", f);
-  await requireBackoffice();
-  const parts = (Object.keys(FOLDER_PARTS) as PartKey[])
-    .map((key) => ({ key, title: str(f, `title_${key}`, 80), on: key === "angebot" || f.get(`on_${key}`) === "on", pos: Number(str(f, `pos_${key}`)) || 99 }))
-    .sort((a, b) => a.pos - b.pos)
-    .map(({ key, title, on }) => ({ key, title, on }));
-  const value = JSON.stringify(cleanFolderConfig({
-    title: str(f, "title", 80), summary: str(f, "summary", MAX_SUMMARY), parts, confirmTitle: str(f, "confirmTitle", 120), confirmText: str(f, "confirmText", 2000),
-    cover: str(f, "cover", 40), showLogo: f.get("showLogo") === "on", logoOnDocuments: f.get("logoOnDocuments") === "on", letterhead: f.get("letterhead") === "on",
-  }));
-  await prisma.setting.upsert({ where: { key: FOLDER_KEY }, update: { value }, create: { key: FOLDER_KEY, value } });
-  const paper = str(f, "briefpapier", 1000);
-  if (paper !== "behalten") await prisma.setting.upsert({ where: { key: "briefpapier_url" }, update: { value: paper }, create: { key: "briefpapier_url", value: paper } });
-  revalidatePath("/", "layout");
 }

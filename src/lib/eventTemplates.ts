@@ -32,7 +32,7 @@ export async function applyEventTemplate(bookingId: string, templateId: string, 
     }),
     prisma.bookingRequest.findUniqueOrThrow({
       where: { id: bookingId },
-      include: { days: { orderBy: { date: "asc" } }, addons: true, times: true, checklists: true, plans: { select: { name: true } }, ...jobFitInclude, _count: { select: { positions: true } } },
+      include: { days: { orderBy: { date: "asc" } }, addons: true, times: true, checklists: { where: { removed: false } }, plans: { select: { name: true } }, ...jobFitInclude, _count: { select: { positions: true } } },
     }),
   ]);
   const done: string[] = [];
@@ -81,7 +81,7 @@ export async function applyEventTemplate(bookingId: string, templateId: string, 
     prisma.bookingRequest.update({ where: { id: b.id }, data: setup }),
     ...addons.map((a) => prisma.bookingAddon.create({ data: { bookingId: b.id, addonId: a.id, days: { create: b.days.map((d) => ({ dayId: d.id })) } } })),
     ...times.map((x) => prisma.bookingTime.create({ data: { ...x, bookingId: b.id } })),
-    ...checklists.map((c) => prisma.checklist.create({ data: { bookingId: b.id, name: c.name, items: { create: c.items.map((text, i) => ({ text, sortOrder: i })) } } })),
+    ...checklists.map((c) => prisma.checklist.create({ data: { bookingId: b.id, templateId: c.id, name: c.name, items: { create: c.items.map((text, i) => ({ text, sortOrder: i })) } } })),
     ...plans.map((p) => prisma.plan.create({ data: { bookingId: b.id, name: p.name, data: p.data as Prisma.InputJsonValue, visibleToTeam: p.visibleToTeam } })),
   ]);
 

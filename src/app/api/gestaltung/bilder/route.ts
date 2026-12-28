@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { currentUser } from "@/lib/auth";
-import { permsOf } from "@/lib/gate";
+import { mayUseImages } from "@/lib/gate";
 import { MAX_IMAGE, MAX_IMAGES } from "@/lib/siteImages";
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
@@ -13,10 +13,10 @@ function mimeOf(d: Buffer) {
   return null;
 }
 
-/** Bild für die Kundenseiten hochladen. Der Browser hat es vorher verkleinert, siehe ImagePicker. */
+/** Bild für Kundenseiten und Dokumente hochladen. Der Browser hat es vorher verkleinert, siehe ImagePicker. */
 export async function POST(req: Request) {
   const u = await currentUser();
-  if (!u || u.role === "TEAM" || !["EDIT", "REQUEST"].includes((await permsOf(u)).buchungstool)) return fail("Kein Zugriff", 403);
+  if (!u || !(await mayUseImages(u, ["EDIT", "REQUEST"]))) return fail("Kein Zugriff", 403);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_IMAGE) return fail("Das Bild ist zu groß", 413);
   const data = Buffer.from(await req.arrayBuffer());
   if (data.length > MAX_IMAGE) return fail("Das Bild ist zu groß", 413);

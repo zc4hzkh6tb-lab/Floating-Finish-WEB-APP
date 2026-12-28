@@ -4,7 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { fmtDay } from "@/lib/labels";
+import type { NoticeContent } from "@/lib/notice";
 import { savePerson } from "../actions";
+import { EmploymentSelect } from "../EmploymentSelect";
 import { Holdings } from "../../inventar/personen/Holdings";
 import { holdingData } from "../../inventar/personen/data";
 import { Back, Card, L, Page, SaveButton } from "../../ui";
@@ -31,7 +33,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const [p, positions, quals, lics] = await Promise.all([
     prisma.user.findUnique({
       where: { id },
-      include: { positions: true, qualifications: true, licenses: true, staffRequests: { orderBy: { createdAt: "desc" }, include: { booking: true, days: { include: { day: true } } } } },
+      include: { positions: true, qualifications: true, licenses: true, noticeConfirmations: { orderBy: { confirmedAt: "desc" }, take: 20 }, staffRequests: { orderBy: { createdAt: "desc" }, include: { booking: true, days: { include: { day: true } } } } },
     }),
     prisma.position.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
     prisma.qualification.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } }),
@@ -64,7 +66,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           <L label="Ort"><input name="city" defaultValue={v(p.city)} className="input" /></L>
           <L label="Land"><input name="country" defaultValue={v(p.country)} className="input" /></L>
           <L label="Notfallkontakt" className="sm:col-span-2"><input name="emergencyContact" defaultValue={v(p.emergencyContact)} className="input" /></L>
-          <L label="Beschäftigung"><input name="employment" defaultValue={v(p.employment)} className="input" placeholder="Festanstellung, Minijob, Freelancer …" /></L>
+          <L label="Beschäftigungsart"><EmploymentSelect value={p.employment} /></L>
           <L label="Tagessatz (€, intern)"><input name="dayRate" type="number" step="0.01" defaultValue={p.dayRate ?? ""} className="input" /></L>
           <Picks name="positions" label="Positionen, die besetzt werden können" all={positions} selected={p.positions.map((x) => x.id)} />
           <Picks name="qualifications" label="Qualifikationen" all={quals} selected={p.qualifications.map((x) => x.id)} />
@@ -81,6 +83,24 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           <h2 id="material" className="pt-4 text-lg font-semibold">Material bei {p.name}</h2>
           <p className="text-sm text-neutral-400">Kommt mit, sobald {p.name} auf einer Position mit eigenem Material zusagt{held.positions.length > 0 && ` (${held.positions.map((x) => x.name).join(", ")})`}. Es bleibt Teil des Inventars.</p>
           <Card><Holdings {...held} userId={p.id} readOnly={perms.material === "VIEW"} /></Card>
+        </>
+      )}
+      {p.noticeConfirmations.length > 0 && (
+        <>
+          <h2 className="pt-4 text-lg font-semibold">Bestätigte Hinweise</h2>
+          <Card>
+            <div className="space-y-2 text-sm">
+              {p.noticeConfirmations.map((n) => {
+                const c = n.content as NoticeContent;
+                return (
+                  <details key={n.id}>
+                    <summary className="cursor-pointer">{n.confirmedAt.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" })} · {c.title}</summary>
+                    <div className="mt-1 whitespace-pre-line rounded-lg bg-neutral-900 p-3 text-neutral-300">{c.text}{"\n\n"}☑ {c.check}</div>
+                  </details>
+                );
+              })}
+            </div>
+          </Card>
         </>
       )}
       <h2 className="pt-4 text-lg font-semibold">Einsätze</h2>

@@ -3,27 +3,29 @@ import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { ARTICLE_KIND, UNIT_STATUS } from "@/lib/labels";
+import { ARTICLE_KIND } from "@/lib/labels";
 import { SET_LABEL, setKind } from "@/lib/sets";
-import { addBundleItem, saveBundleItem, setBundle, deleteArticle, deleteMaintenance, deleteUnit, doneMaintenance, saveArticle, saveMaintenance, saveUnit } from "../../lager-actions";
+import { addBundleItem, saveBundleItem, setBundle, deleteArticle, deleteMaintenance, doneMaintenance, saveArticle, saveMaintenance } from "../../lager-actions";
 import { INTERVALS, daysUntil, intervalLabel } from "@/lib/maintenance";
 import { bundleStats } from "@/lib/bundles";
 import { stockLevels } from "@/lib/stock";
 import { Holdings } from "../personen/Holdings";
 import { holdingData } from "../personen/data";
 import { Distribution } from "../standorte/Distribution";
+import { Costs } from "./Costs";
+import { Stock } from "./Stock";
 import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
 
-export default async function ArticlePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ set?: string }> }) {
+export default async function ArticlePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ set?: string; fehler?: string }> }) {
   const { perms, level: access } = await requireArea("material");
   const { id } = await params;
   const sp = await searchParams;
   const [a, categories] = await Promise.all([
     prisma.article.findUnique({
       where: { id },
-      include: { units: { orderBy: { inventoryNo: "asc" } }, maintenance: { orderBy: { nextDue: "asc" }, include: { unit: true } }, rigItems: { include: { rig: true } }, addonItems: { include: { addon: true } }, materialItems: { include: { booking: true }, orderBy: { booking: { createdAt: "desc" } }, take: 20 } },
+      include: { units: { orderBy: [{ inventoryNo: "asc" }, { serial: "asc" }, { id: "asc" }] }, movements: { orderBy: [{ date: "desc" }, { createdAt: "desc" }] }, maintenance: { orderBy: { nextDue: "asc" }, include: { unit: true } }, rigItems: { include: { rig: true } }, addonItems: { include: { addon: true } }, materialItems: { include: { booking: true }, orderBy: { booking: { createdAt: "desc" } }, take: 20 } },
     }),
     categoryTree().then((t) => t.flat.map((c) => ({ id: c.id, name: c.path }))),
   ]);
@@ -42,19 +44,6 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
   // Teile, von denen mehr in festen Einheiten stecken als überhaupt da sind
   const overTied = kind === "fixed" ? bundle.items.map((i) => ({ name: i.article.name, s: bundle.stock.get(i.articleId) })).filter((x) => x.s && x.s.tied > x.s.owned) : [];
   const fmt = (n: number, d = 1) => n.toLocaleString("de-DE", { maximumFractionDigits: d });
-  const unitFields = (u?: (typeof a.units)[number]) => (
-    <>
-      <input type="hidden" name="articleId" value={a.id} />
-      <L label="Inventar-Nr."><input name="inventoryNo" defaultValue={u?.inventoryNo ?? ""} className="input" /></L>
-      <L label="Seriennummer"><input name="serial" defaultValue={u?.serial ?? ""} className="input" /></L>
-      <L label="Status"><select name="status" defaultValue={u?.status ?? "OK"} className="input">{Object.entries(UNIT_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></L>
-      <L label="Liegt"><select name="place" defaultValue={u?.holderId ? `u:${u.holderId}` : (u?.siteId ?? "")} className="input"><option value="">–</option>{levels.sites.length > 0 && <optgroup label="Lagerort">{levels.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}<optgroup label="Bei Person">{people.map((p) => <option key={p.id} value={`u:${p.id}`}>{p.name}</option>)}</optgroup></select></L>
-      <L label="Kaufdatum"><input name="purchaseDate" type="date" defaultValue={u?.purchaseDate?.toISOString().slice(0, 10) ?? ""} className="input" /></L>
-      <L label="Notiz"><input name="note" defaultValue={u?.note ?? ""} className="input" /></L>
-      <L label="Scan-Code (optional)"><input name="code" defaultValue={u?.code ?? ""} placeholder="leer = eigener QR" className="input" /></L>
-      <L label="Laufzeit (Std.)"><input name="hours" type="number" step="0.5" defaultValue={u?.hours ?? 0} className="input" /></L>
-    </>
-  );
   const masterData = (
       <Card>
         <form action={saveArticle} className="grid gap-3 sm:grid-cols-4">
@@ -67,12 +56,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
           <L label="Modell"><input name="model" defaultValue={a.model ?? ""} className="input" /></L>
           <L label="Interne Bezeichnung"><input name="internalName" defaultValue={a.internalName ?? ""} className="input" /></L>
           <L label="Lagerplatz"><input name="storage" defaultValue={a.storage ?? ""} className="input" /></L>
-          <L label="Barcode (Mengenartikel, optional)"><input name="barcode" defaultValue={a.barcode ?? ""} placeholder="z. B. EAN vom Hersteller" className="input" /></L>
-          {kind === "loose" ? (
-            <L label="Bestand"><input type="hidden" name="quantity" value={a.quantity} /><div className="input !bg-transparent text-neutral-400">{level?.have ?? 0}× aus Teilen möglich</div></L>
-          ) : (
-            <L label={level?.tied ? `Bestand gesamt – ${fmt(level.have)} einzeln buchbar, ${fmt(level.tied)} fest verbaut` : kind === "fixed" ? "Bestand (Anzahl Einheiten)" : "Bestand"}><input name="quantity" type="number" defaultValue={a.quantity} className="input" /></L>
-          )}
+          <L label="Barcode (optional)"><input name="barcode" defaultValue={a.barcode ?? ""} placeholder="z. B. EAN vom Hersteller" className="input" /></L>
           <L label="Einheit"><input name="unit" defaultValue={a.unit} className="input" /></L>
           <L label={a.isBundle ? `Gewicht (kg) – leer = Summe ${fmt(bundle.weight)} kg` : "Gewicht (kg)"}><input name="weightKg" type="number" step="0.01" defaultValue={a.weightKg ?? ""} placeholder={a.isBundle ? fmt(bundle.weight) : ""} className="input" /></L>
           <L label="Länge (cm)"><input name="lengthCm" type="number" step="0.1" defaultValue={a.lengthCm ?? ""} className="input" /></L>
@@ -81,7 +65,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
           <L label={`Volumen${a.lengthCm && a.widthCm && a.heightCm ? "" : " (aus L×B×H)"}`}><div className="input !bg-transparent text-neutral-400">{a.lengthCm && a.widthCm && a.heightCm ? `${((a.lengthCm * a.widthCm * a.heightCm) / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 })} l` : "–"}</div></L>
           <L label="Leistung (W)"><input name="powerW" type="number" step="1" defaultValue={a.powerW ?? ""} className="input" /></L>
           <L label="Spannung / Anschluss"><input name="voltage" defaultValue={a.voltage ?? ""} placeholder="230 V Schuko, 400 V CEE …" className="input" /></L>
-          <L label="Einkaufspreis (€)"><input name="purchasePrice" type="number" step="0.01" defaultValue={a.purchasePrice ?? ""} className="input" /></L>
+          <L label="Einkaufspreis netto (€), leer = Schnitt der Kaufpreise"><input name="purchasePrice" type="number" step="0.01" defaultValue={a.purchasePrice ?? ""} className="input" /></L>
           <L label="Mietpreis / Tag (€)"><input name="rentalPrice" type="number" step="0.01" defaultValue={a.rentalPrice ?? ""} className="input" /></L>
           <L label="Verkaufspreis (€)"><input name="salePrice" type="number" step="0.01" defaultValue={a.salePrice ?? ""} className="input" /></L>
           <L label="Notizen" className="sm:col-span-3"><input name="notes" defaultValue={a.notes ?? ""} className="input" /></L>
@@ -111,7 +95,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
             </label>
           ))}
           <div className="flex flex-wrap items-end gap-3">
-            <L label="Anzahl fester Einheiten (nur bei „Feste Einheit“)"><input name="quantity" type="number" min={0} defaultValue={Math.max(kind === "fixed" ? 0 : 1, a.quantity)} className="input !w-28" /></L>
+            {kind !== "fixed" && a.tracking === "MENGE" && <L label="Anzahl fester Einheiten (nur bei „Feste Einheit“)"><input name="quantity" type="number" min={0} defaultValue={Math.max(1, kind === "none" ? (level?.total ?? 1) : 1)} className="input !w-28" /></L>}
             <SaveButton />
           </div>
         </form>
@@ -154,10 +138,11 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
       </Card>
     </>
   );
+  const stockPart = kind !== "loose" && level && <Stock article={a} level={level} fixed={kind === "fixed"} sites={levels.sites} people={people} at={levels.spread.get(a.id)} readOnly={access === "VIEW"} error={sp.fehler} />;
   return (
     <Page title={a.name} back={<span className="flex gap-4"><Back href="/backoffice/inventar" label="Inventar" />{a.isBundle && <Back href="/backoffice/inventar/sets" label="Sets & feste Einheiten" />}</span>} actions={perms.angebote !== "NONE" && <Link href={`/backoffice/kalkulation/geraete/${a.id}`} className="btn-ghost">Mietpreis berechnen</Link>}>
       {/* Bei Sets stehen die Teile oben */}
-      {a.isBundle ? <>{composition}{masterData}</> : <>{masterData}{composition}</>}
+      {a.isBundle ? <>{composition}{stockPart}{masterData}</> : <>{stockPart}{masterData}{composition}</>}
       {levels.sites.length > 0 && (
         <>
           <h2 id="standorte" className="pt-4 text-lg font-semibold">Lagerorte</h2>
@@ -173,28 +158,7 @@ export default async function ArticlePage({ params, searchParams }: { params: Pr
       )}
       {usedIn.length > 0 && <p className="text-sm text-neutral-400">Steckt in: {usedIn.map((u, n) => <span key={u.id}>{n ? ", " : ""}<Link href={`/backoffice/inventar/${u.bundle.id}#set`} className="text-amber-400">{u.bundle.name}</Link> ({u.quantity}×, {SET_LABEL[setKind(u.bundle)]})</span>)}</p>}
 
-      <div className="flex items-end justify-between pt-4">
-        <h2 className="text-lg font-semibold">Einzelgeräte ({a.units.length})</h2>
-        <Link href={`/backoffice/inventar/etiketten?artikel=${a.id}`} target="_blank" className="btn-ghost !py-1.5 text-sm">🏷 QR-Etiketten drucken</Link>
-      </div>
-      {kind === "fixed" && <p className="text-sm text-sky-200/80">Ist ein Teil im Koffer defekt, setze hier den Koffer auf „defekt“ und nicht das Teil. So zählt der Ausfall nur einmal.</p>}
-      <p className="text-sm text-neutral-400">Für Geräte, die einzeln mit Inventar- oder Seriennummer geführt werden. Jedes Gerät hat einen QR-Code zum Scannen beim Packen und bei der Rückgabe; Laufzeit wird bei der Rückgabe automatisch hochgezählt.</p>
-      {a.units.map((u) => (
-        <Card key={u.id}>
-          <div className="flex flex-wrap items-end gap-3">
-            <form action={saveUnit} className="grid flex-1 gap-3 sm:grid-cols-4">
-              <input type="hidden" name="id" value={u.id} />
-              {unitFields(u)}
-              <div className="flex items-end"><SaveButton /></div>
-            </form>
-            <form action={deleteUnit}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="articleId" value={a.id} /><button className="btn-ghost text-red-400">×</button></form>
-          </div>
-        </Card>
-      ))}
-      <Card>
-        <NewTitle>Gerät erfassen</NewTitle>
-        <form action={saveUnit} className="grid gap-3 sm:grid-cols-4">{unitFields()}<div className="flex items-end"><SaveButton label="Hinzufügen" /></div></form>
-      </Card>
+      {kind === "loose" ? <><h2 id="kosten" className="pt-4 text-lg font-semibold">Kosten (intern)</h2><p className="text-sm text-neutral-400">Ein loses Set hat keine eigenen Kosten. Trag Neupreis, Wartung und Abos bei den Teilen ein.</p></> : <Costs articleId={a.id} canEdit={access === "EDIT" || access === "REQUEST"} seesPrices={perms.angebote !== "NONE"} />}
 
       <h2 id="pruefungen" className="pt-4 text-lg font-semibold">Prüfungen & Wartung ({a.maintenance.length})</h2>
       <p className="text-sm text-neutral-400">Wiederkehrende Aufgaben mit Erinnerung, z. B. Akkus alle 3 Monate laden oder jährliche Elektroprüfung. Fällige Prüfungen erscheinen unter Lager → Prüfungen und als Hinweis im Menü.</p>

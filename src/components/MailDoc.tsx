@@ -2,70 +2,35 @@
 
 import { useState } from "react";
 import { makePdf } from "@/lib/pdf";
+import { openPdf } from "@/lib/pdfTab";
 import { sendDocMail } from "@/app/backoffice/mail-actions";
 
 export type MailDefaults = { bookingId: string | null; to: string; subject: string; body: string; filename: string; offerId?: string };
-
-function save(pdf: Blob, filename: string) {
-  const url = URL.createObjectURL(pdf);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}
-
-/** Zeigt das PDF im neuen Tab, mit Speichern-Link, damit der Dateiname erhalten bleibt. Ohne PDF: Wartehinweis. */
-function showInTab(tab: Window & { URL?: typeof URL }, filename: string, pdf?: Blob) {
-  const doc = tab.document;
-  doc.title = filename;
-  doc.body.style.cssText = "margin:0;height:100vh;display:flex;flex-direction:column;font:14px system-ui;background:#fff;color:#000";
-  if (!pdf) {
-    doc.body.textContent = "PDF wird erstellt …";
-    return;
-  }
-  // Adresse im neuen Tab anlegen, damit das PDF auch nach dem Schließen des Backoffice-Tabs bleibt
-  const url = (tab.URL ?? URL).createObjectURL(pdf);
-  const bar = doc.createElement("div");
-  bar.style.cssText = "display:flex;justify-content:space-between;gap:12px;padding:8px 16px;border-bottom:1px solid #ccc";
-  const name = doc.createElement("span");
-  name.textContent = filename;
-  const link = doc.createElement("a");
-  link.href = url; link.download = filename; link.textContent = "Herunterladen";
-  bar.append(name, link);
-  const frame = doc.createElement("iframe");
-  frame.src = url; frame.title = filename;
-  frame.style.cssText = "flex:1;border:0;width:100%";
-  doc.body.replaceChildren(bar, frame);
-}
 
 /** Dokument als PDF im neuen Tab öffnen, auch auf Kundenseiten. */
 export function PdfButton({ filename, label = "PDF öffnen ↗", className = "rounded border border-neutral-400 px-3 py-1.5 text-sm" }: { filename: string; label?: string; className?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function openPdf() {
-    // Tab sofort beim Klick öffnen, sonst greift der Popup-Blocker
-    const tab = window.open("", "_blank");
+  async function open() {
     setBusy(true); setError("");
-    if (tab) showInTab(tab, filename);
     try {
-      const pdf = await makePdf();
-      if (tab && !tab.closed) showInTab(tab, filename, pdf);
-      else if (!tab) save(pdf, filename); // Popup blockiert: herunterladen wie bisher
+      await openPdf(filename);
     } catch (e) {
-      tab?.close();
       setError(e instanceof Error ? e.message : "PDF fehlgeschlagen");
     }
     setBusy(false);
   }
   return (
     <>
-      <button type="button" onClick={openPdf} disabled={busy} className={className}>{busy ? "PDF wird erstellt …" : label}</button>
+      <button type="button" onClick={open} disabled={busy} className={className}>{busy ? "PDF wird erstellt …" : label}</button>
       {error && <span className="text-sm text-red-600">{error}</span>}
     </>
   );
 }
 
-export function MailDoc({ d }: { d: MailDefaults }) {
-  const [open, setOpen] = useState(false);
+/** start: Fenster ist gleich offen, wenn man über „An den Kunden schicken“ kommt. */
+export function MailDoc({ d, start = false }: { d: MailDefaults; start?: boolean }) {
+  const [open, setOpen] = useState(start);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [attach, setAttach] = useState(true);

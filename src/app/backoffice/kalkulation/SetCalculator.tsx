@@ -45,7 +45,7 @@ export function SetCalculator({ setRef, parts, saved, current, rules, canSave, c
             {parts.map((p, i) => (
               <tr key={i} className="border-t border-neutral-800">
                 <td className="py-1">{p.quantity.toLocaleString("de-DE")}</td>
-                <td><Link href={`/backoffice/kalkulation/geraete/${p.id}`} className="text-amber-400 hover:underline">{p.name}</Link></td>
+                <td>{p.id ? <Link href={`/backoffice/kalkulation/geraete/${p.id}`} className="text-amber-400 hover:underline">{p.name}</Link> : p.name}</td>
                 <td className="text-right">{p.price != null ? eur(p.price) : "–"}</td>
                 <td className="text-right">{p.price != null ? eur(p.price * p.quantity) : "–"}</td>
                 <td className="text-right">{p.cost != null ? eur(p.cost * p.quantity) : <span className="text-amber-300">Neupreis fehlt</span>}</td>

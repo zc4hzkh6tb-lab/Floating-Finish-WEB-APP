@@ -11,6 +11,8 @@ export const PHYSICAL = { placeholder: false, OR: [{ isBundle: false }, { bundle
 export type StockLevel = {
   name: string;
   number: string | null;
+  total: number; // vorhanden, ohne ausgemusterte
+  broken: number; // davon defekt oder in Reparatur
   owned: number; // einsatzbereit insgesamt
   tied: number; // davon fest in Einheiten verbaut
   held: number; // davon bei Personen
@@ -22,13 +24,28 @@ const OUT = new Set(["DEFEKT", "REPARATUR", "AUSGEMUSTERT"]);
 
 /** Bestand je Artikel: Defekte und Geräte in Reparatur sind abgezogen, ebenso Teile, die in festen Einheiten stecken. */
 export async function stockLevels() {
-  const [articles, bundleItems, sites, siteRows, personRows] = await Promise.all([
-    prisma.article.findMany({ select: { id: true, name: true, number: true, quantity: true, active: true, isBundle: true, bundleFixed: true, placeholder: true, standsForId: true, units: { select: { status: true, siteId: true, holderId: true } } } }),
+  const [found, bundleItems, sites, siteRows, personRows, reports] = await Promise.all([
+    prisma.article.findMany({ select: { id: true, name: true, number: true, quantity: true, tracking: true, active: true, isBundle: true, bundleFixed: true, placeholder: true, standsForId: true, units: { select: { status: true, siteId: true, holderId: true } } } }),
     prisma.bundleItem.findMany({ select: { bundleId: true, articleId: true, quantity: true } }),
     prisma.site.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.articleStock.findMany(),
     prisma.personStock.findMany({ include: { user: { select: { name: true } } } }),
+    // Schäden an Mengenartikeln (ohne Gerät): offene fehlen im einsatzbereiten Bestand, ausgemusterte ganz
+    prisma.damageReport.groupBy({ by: ["articleId", "status"], where: { unitId: null, status: { in: ["OFFEN", "REPARATUR", "AUSGEMUSTERT"] } }, _sum: { quantity: true } }),
   ]);
+  const damaged = new Map<string, { broken: number; retired: number }>();
+  for (const r of reports) {
+    const d = damaged.get(r.articleId) ?? { broken: 0, retired: 0 };
+    d[r.status === "AUSGEMUSTERT" ? "retired" : "broken"] += r._sum.quantity ?? 0;
+    damaged.set(r.articleId, d);
+  }
+  // Einzeln geführte Artikel zählen ihre Geräte, Mengenartikel ihre Stückzahl. quantity enthält hier noch ausgemusterte Geräte.
+  const articles = found.map((a) => {
+    const single = a.tracking === "EINZEL";
+    const d = damaged.get(a.id);
+    const quantity = single ? a.units.length : Math.max(0, a.quantity - (d?.retired ?? 0));
+    return { ...a, quantity, broken: single ? 0 : Math.min(quantity, d?.broken ?? 0) };
+  });
   const byId = new Map(articles.map((a) => [a.id, a]));
   const items = itemsByBundle(bundleItems);
   const tied = new Map<string, number>();
@@ -49,19 +66,20 @@ export async function stockLevels() {
   const personHave = (id: string, userId: string) => Math.max(0, (held.get(id)?.get(userId) ?? 0) - (byId.get(id)?.units.filter((u) => u.holderId === userId && OUT.has(u.status)).length ?? 0));
   const stock = new Map<string, StockLevel>();
   for (const a of articles) {
-    const owned = a.quantity - a.units.filter((u) => OUT.has(u.status)).length;
+    const total = Math.max(0, a.quantity - a.units.filter((u) => u.status === "AUSGEMUSTERT").length);
+    const owned = Math.max(0, a.quantity - a.units.filter((u) => OUT.has(u.status)).length - a.broken);
     const t = tied.get(a.id) ?? 0;
     const people = [...(held.get(a.id) ?? [])];
     const away = people.reduce((n, [userId]) => n + personHave(a.id, userId), 0);
-    const total = people.reduce((n, [, q]) => n + q, 0);
-    stock.set(a.id, { name: a.name, number: a.number, owned, tied: t, held: total, have: t || total ? Math.max(0, owned - t - away) : owned, toSpread: Math.max(0, a.quantity - t - total) });
+    const atPeople = people.reduce((n, [, q]) => n + q, 0);
+    stock.set(a.id, { name: a.name, number: a.number, total, broken: total - owned, owned, tied: t, held: atPeople, have: t || atPeople ? Math.max(0, owned - t - away) : owned, toSpread: Math.max(0, a.quantity - a.units.filter((u) => u.status === "AUSGEMUSTERT" && !u.siteId && !u.holderId).length - t - atPeople) });
   }
   // Lose Sets: so oft, wie der Bestand der Teile reicht
   for (const a of articles) {
     if (setKind(a) !== "loose") continue;
     const parts = [...setContents(a.id, byId, items)];
     const possible = parts.length ? Math.max(0, Math.min(...parts.map(([id, qty]) => Math.floor((stock.get(id)?.have ?? 0) / qty)))) : 0;
-    stock.set(a.id, { name: a.name, number: a.number, owned: possible, tied: 0, held: 0, have: possible, toSpread: 0 });
+    stock.set(a.id, { name: a.name, number: a.number, total: possible, broken: 0, owned: possible, tied: 0, held: 0, have: possible, toSpread: 0 });
   }
   // Platzhalter: alle Geräte, die dafür eingesetzt werden können
   const devices = new Map<string, string[]>();
@@ -69,7 +87,7 @@ export async function stockLevels() {
   for (const a of articles) {
     if (!a.placeholder) continue;
     const n = (devices.get(a.id) ?? []).reduce((sum, id) => sum + (stock.get(id)?.have ?? 0), 0);
-    stock.set(a.id, { name: a.name, number: a.number, owned: n, tied: 0, held: 0, have: n, toSpread: 0 });
+    stock.set(a.id, { name: a.name, number: a.number, total: n, broken: 0, owned: n, tied: 0, held: 0, have: n, toSpread: 0 });
   }
 
   // Standorte: Artikel → Standort → Menge

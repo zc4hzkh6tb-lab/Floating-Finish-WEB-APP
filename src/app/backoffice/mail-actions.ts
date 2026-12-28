@@ -13,9 +13,9 @@ export type MailResult = { ok: boolean; error?: string };
 
 /** Gehen alle Adressen an den Kunden dieses Jobs? Lieferanten und Crew dürfen den Portal-Link nicht bekommen. */
 async function isCustomer(bookingId: string, lists: (string | null)[]) {
-  const b = await prisma.bookingRequest.findUnique({ where: { id: bookingId }, select: { contactEmail: true, organizerRef: { select: { email: true, billingEmail: true } } } });
+  const b = await prisma.bookingRequest.findUnique({ where: { id: bookingId }, select: { contactEmail: true, billingContactEmail: true, organizerRef: { select: { email: true, billingEmail: true } } } });
   const split = (l: (string | null | undefined)[]) => l.flatMap((x) => (x ?? "").toLowerCase().split(/[,;]\s*/)).map((x) => x.trim()).filter(Boolean);
-  const known = split([b?.contactEmail, b?.organizerRef?.email, b?.organizerRef?.billingEmail]);
+  const known = split([b?.contactEmail, b?.billingContactEmail, b?.organizerRef?.email, b?.organizerRef?.billingEmail]);
   return split(lists).every((x) => known.includes(x));
 }
 

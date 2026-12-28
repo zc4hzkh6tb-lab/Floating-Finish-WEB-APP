@@ -43,7 +43,7 @@ export default async function SetsPage() {
                       <td className="p-2 font-mono text-xs text-neutral-400">{a.number ?? "–"}</td>
                       <td className="ff-main p-2"><span className="font-medium text-amber-400">{a.name}</span>{a.internalName && <div className="text-xs text-neutral-500">{a.internalName}</div>}</td>
                       <td className="p-2 text-neutral-300">{a.bundleItems.map((i) => `${n(i.quantity)}× ${i.article.name}`).join(", ") || <span className="text-amber-300">noch keine Teile</span>}</td>
-                      <td className="whitespace-nowrap p-2 text-right">{n(stock.get(a.id)?.have ?? 0)}{s.kind === "fixed" ? ` von ${n(a.quantity)}` : "×"}</td>
+                      <td className="whitespace-nowrap p-2 text-right">{n(stock.get(a.id)?.have ?? 0)}{s.kind === "fixed" ? ` von ${n(stock.get(a.id)?.total ?? 0)}` : "×"}</td>
                       <td className="whitespace-nowrap p-2 text-right">{a.rentalPrice != null ? a.rentalPrice.toLocaleString("de-DE", { style: "currency", currency: "EUR" }) : "–"}</td>
                     </RowLink>
                   ))}

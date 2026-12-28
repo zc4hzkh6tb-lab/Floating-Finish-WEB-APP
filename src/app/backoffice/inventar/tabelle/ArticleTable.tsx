@@ -4,6 +4,7 @@ import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { COLS, importCsv, normalizeCell, parseCell, parseCsv, type ArticleRow, type CatRef, type Cells, type Col, type ColKey, type RowError } from "@/lib/articleTable";
 import { ARTICLE_KIND } from "@/lib/labels";
+import { TRACKING } from "@/lib/tracking";
 import type { Level } from "@/lib/perms";
 import { saveArticleRows } from "../../lager-actions";
 
@@ -111,7 +112,7 @@ export function ArticleTable({ rows, cats, level }: { rows: ArticleRow[]; cats: 
     const targets = visible.slice(vi, vi + grid.length);
     setCells(targets.map((r, i) => {
       const cells = toCells(grid[i]);
-      if (r.set === "loose") delete cells.quantity;
+      if (r.set === "loose") { delete cells.quantity; delete cells.tracking; }
       return { key: r.id, cells };
     }));
     if (targets.length < grid.length) setInfo({ text: `${grid.length - targets.length} eingefügte Zeilen passten nicht mehr in die Liste. Neue Artikel bitte oben in den leeren Zeilen einfügen.`, warnings: [] });
@@ -207,6 +208,7 @@ export function ArticleTable({ rows, cats, level }: { rows: ArticleRow[]; cats: 
         </table>
       </div>
       <datalist id="ff-kategorien">{cats.map((c) => <option key={c.id} value={c.path} />)}</datalist>
+      <datalist id="ff-fuehrung">{Object.values(TRACKING).map((l) => <option key={l} value={l} />)}</datalist>
       <datalist id="ff-arten">{Object.values(ARTICLE_KIND).map((l) => <option key={l} value={l} />)}</datalist>
       <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-neutral-800 bg-neutral-950 py-3 text-sm">
         {!readOnly && <button type="button" onClick={save} disabled={!dirty || pending} className="btn-primary !px-4 !py-2 text-sm">{pending ? "Speichert …" : level === "REQUEST" ? "Zur Genehmigung einreichen" : "Speichern"}</button>}
@@ -231,6 +233,7 @@ const Row = memo(function Row({ rowKey, base, edits, set, cols, cats, errors, se
         const cell = `p-0.5 ${c.key === "name" ? "sticky left-0 z-[1] bg-neutral-950" : ""}`;
         const label = `${c.label}${base.name ? ` von ${base.name}` : ", neuer Artikel"}`;
         const set1 = (v: string) => setCells([{ key: rowKey, cells: { [c.key]: v } }]);
+        if (c.key === "tracking" && set === "loose") return <td key={c.key} />;
         if (c.key === "quantity" && set === "loose") return <td key={c.key} className="px-2 text-right text-xs text-neutral-500" title="Loses Set: Bestand kommt aus den Teilen">Set</td>;
         if (c.type === "yes") return <td key={c.key} className={`${cell} text-center`}><input type="checkbox" data-c={c.key} aria-label={label} checked={value === "ja"} disabled={readOnly} onChange={(e) => set1(e.target.checked ? "ja" : "")} className={`size-4 accent-amber-500 ${changed ? "ring-2 ring-amber-500" : ""}`} /></td>;
         // Ungültige Datumsangaben (z. B. aus CSV) als Text zeigen, damit sie sichtbar bleiben
@@ -246,7 +249,7 @@ const Row = memo(function Row({ rowKey, base, edits, set, cols, cats, errors, se
               value={value}
               disabled={readOnly}
               placeholder={isNew && !active && c.key === "name" ? "Neuer Artikel …" : undefined}
-              list={c.type === "category" ? "ff-kategorien" : c.type === "kind" ? "ff-arten" : undefined}
+              list={c.type === "category" ? "ff-kategorien" : c.type === "kind" ? "ff-arten" : c.type === "tracking" ? "ff-fuehrung" : undefined}
               inputMode={c.type === "num" || c.type === "int" ? "decimal" : undefined}
               onChange={(e) => set1(e.target.value)}
               onBlur={(e) => { const v = normalizeCell(c.key, e.target.value, cats); if (c.key in edits && v !== e.target.value) set1(v); }}

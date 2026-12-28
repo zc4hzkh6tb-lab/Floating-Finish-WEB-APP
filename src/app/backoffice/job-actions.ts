@@ -20,6 +20,7 @@ import type { OfferStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
+import { OTHER_ROLE, type ExtraContact } from "@/lib/contacts";
 import { DOC_TYPES, OFFER_STATUS } from "@/lib/labels";
 import { snapshot } from "@/lib/documents";
 import { applyEventTemplate } from "@/lib/eventTemplates";
@@ -30,6 +31,12 @@ const num = (f: FormData, k: string, d = 0) => {
   const v = parseFloat(str(f, k).replace(",", "."));
   return Number.isFinite(v) ? v : d;
 };
+/** Weitere Kontakte aus dem Formular: vier Felder je Zeile, ganz leere Zeilen fallen weg. */
+function extraContacts(f: FormData): ExtraContact[] {
+  const col = (k: string) => f.getAll(k).map((v) => String(v).trim());
+  const [role, name, phone, email] = ["ecRole", "ecName", "ecPhone", "ecEmail"].map(col);
+  return name.map((n, i) => ({ role: role[i] || OTHER_ROLE, name: n, phone: phone[i] ?? "", email: email[i] ?? "" })).filter((c) => c.name || c.phone || c.email);
+}
 const page = (id: string) => revalidatePath(`/backoffice/anfragen/${id}`);
 async function log(bookingId: string, text: string) {
   const u = await requireBackoffice();
@@ -48,7 +55,12 @@ export async function organizerFromBooking(f: FormData) {
   await gate("kontakte", "job.organizerFromBooking", "Veranstalter aus Job anlegen", f);
   await requireBackoffice();
   const b = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: str(f, "id") } });
-  const o = await prisma.organizer.create({ data: { name: b.organizer, contactName: b.contactName, email: b.contactEmail || null, phone: b.contactPhone } });
+  const o = await prisma.organizer.create({ data: {
+    name: b.organizer, contactName: b.billingContactName || b.contactName, email: b.billingContactEmail || b.contactEmail || null, phone: b.billingContactPhone || b.contactPhone,
+    street: b.billingStreet, zip: b.billingZip, city: b.billingCity, country: b.billingCountry, vatId: b.vatId,
+    billingName: b.billingName && b.billingName !== b.organizer ? b.billingName : null, billingEmail: b.billingContactEmail,
+    ...(b.billingContactName ? { eventContactName: b.contactName, eventContactPhone: b.contactPhone } : {}),
+  } });
   await prisma.bookingRequest.update({ where: { id: b.id }, data: { organizerId: o.id } });
   await log(b.id, `Veranstalter „${o.name}“ in die Stammdaten übernommen`);
   page(b.id);
@@ -274,7 +286,8 @@ export async function addChecklist(f: FormData) {
   const id = str(f, "id");
   const t = await prisma.checklistTemplate.findUnique({ where: { id: str(f, "templateId") } });
   if (!t) return;
-  await prisma.checklist.create({ data: { bookingId: id, name: t.name, items: { create: t.items.map((text, i) => ({ text, sortOrder: i })) } } });
+  await prisma.checklist.deleteMany({ where: { bookingId: id, templateId: t.id, userId: null, removed: true } });
+  await prisma.checklist.create({ data: { bookingId: id, templateId: t.id, name: t.name, items: { create: t.items.map((text, i) => ({ text, sortOrder: i })) } } });
   page(id);
 }
 /** Jobindividuelle Checkliste ohne Vorlage. */
@@ -321,7 +334,8 @@ export async function checklistToTemplate(f: FormData) {
 export async function deleteChecklist(f: FormData) {
   await gate("jobs", "job.deleteChecklist", "Checkliste entfernen", f);
   await requireBackoffice();
-  await prisma.checklist.delete({ where: { id: str(f, "checklistId") } });
+  // Nur ausblenden: sonst käme eine automatische Liste beim nächsten Öffnen wieder
+  await prisma.checklist.update({ where: { id: str(f, "checklistId") }, data: { removed: true } });
   page(str(f, "id"));
 }
 export async function openChat(f: FormData) {
@@ -368,6 +382,12 @@ export async function updateBasics(f: FormData) {
       contactName: str(f, "contactName"),
       contactEmail: str(f, "contactEmail"),
       contactPhone: opt(f, "contactPhone"),
+      // Ältere offene Seiten schicken diese Felder nicht mit, dann bleibt alles, wie es ist
+      ...(f.has("billingName") ? {
+        billingName: opt(f, "billingName"), billingStreet: opt(f, "billingStreet"), billingZip: opt(f, "billingZip"), billingCity: opt(f, "billingCity"), billingCountry: opt(f, "billingCountry"), vatId: opt(f, "vatId"),
+        billingContactName: opt(f, "billingContactName"), billingContactEmail: opt(f, "billingContactEmail"), billingContactPhone: opt(f, "billingContactPhone"),
+        extraContacts: extraContacts(f),
+      } : {}),
       eventLocation: str(f, "eventLocation"),
       expectedVisitors: Number.isFinite(visitors) ? visitors : null,
       classes: str(f, "classes"),
@@ -508,4 +528,5 @@ export async function shareOffer(f: FormData) {
   if (o.status === "ENTWURF") await offerFollowUp(o.id, (await requireBackoffice()).name);
   if (!o.publicToken) await log(o.bookingId, `Angebot A-${o.number} online freigegeben`);
   revalidatePath(`/backoffice/angebote/${o.id}`);
+  if (str(f, "next") === "mail") redirect(`/backoffice/angebote/${o.id}/mappe/druck?mail=1`);
 }

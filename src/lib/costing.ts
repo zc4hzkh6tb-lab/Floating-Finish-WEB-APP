@@ -39,10 +39,12 @@ export const KIND_FIELDS: [keyof KindDefaults, string][] = [
   ["otherPct", "Versicherung, Lager % / Jahr"],
   ["profitPct", "Gewinnaufschlag %"],
 ];
-const generalSchema = z.object({ avgDays: amount.min(1).max(60), setDiscountPct: pct.max(100), minProfitPct: pct, overheadPct: pct, crewProfitPct: pct, travelMarkupPct: pct, mealPerDay: amount, hotelPerNight: amount, kmVan: amount, kmCar: amount });
+// jobDaysPerYear kam später dazu: ohne default wären früher gespeicherte Vorgaben ungültig
+const generalSchema = z.object({ avgDays: amount.min(1).max(60), jobDaysPerYear: amount.min(1).max(3650).default(40), setDiscountPct: pct.max(100), minProfitPct: pct, overheadPct: pct, crewProfitPct: pct, travelMarkupPct: pct, mealPerDay: amount, hotelPerNight: amount, kmVan: amount, kmCar: amount });
 export type GeneralDefaults = z.infer<typeof generalSchema>;
 export const GENERAL_FIELDS: [keyof GeneralDefaults, string, string][] = [
   ["avgDays", "Übliche Mietdauer (Tage)", "Gleicht die Mietstaffel aus: Ab Tag 2 zahlt der Kunde weniger, die Kosten bleiben aber jeden Tag gleich."],
+  ["jobDaysPerYear", "Veranstaltungstage pro Jahr", "Alle Jobs zusammen. Darauf verteilen sich Abos, die zu keinem Gerät gehören."],
   ["setDiscountPct", "Set-Nachlass (%)", "Abzug von der Summe der Einzelmieten bei Sets und Anlagen."],
   ["minProfitPct", "Mindestgewinn (%)", "Sets, Anlagen und Pakete werden nie günstiger vorgeschlagen als Kosten plus diesen Aufschlag."],
   ["overheadPct", "Gemeinkosten (%)", "Büro, Werbung, Software, Versicherungen. Aufschlag auf die Kosten eines Pakets."],
@@ -64,7 +66,7 @@ export const DEFAULTS: Defaults = {
     KABEL: { lifeYears: 6, daysPerYear: 30, residualPct: 0, carePct: 2, maintenancePct: 1, repairPct: 6, otherPct: 2, profitPct: 30 },
     VERBRAUCH: { lifeYears: 1, daysPerYear: 1, residualPct: 0, carePct: 0, maintenancePct: 0, repairPct: 0, otherPct: 0, profitPct: 30 },
   },
-  general: { avgDays: 2, setDiscountPct: 15, minProfitPct: 10, overheadPct: 10, crewProfitPct: 25, travelMarkupPct: 10, mealPerDay: 28, hotelPerNight: 90, kmVan: 0.6, kmCar: 0.3 },
+  general: { avgDays: 2, jobDaysPerYear: 40, setDiscountPct: 15, minProfitPct: 10, overheadPct: 10, crewProfitPct: 25, travelMarkupPct: 10, mealPerDay: 28, hotelPerNight: 90, kmVan: 0.6, kmCar: 0.3 },
 };
 export type Rules = Defaults & { scale: string };
 
@@ -77,9 +79,56 @@ export function realisedShare(rules: Rules) {
   return f > 0 ? f / d : 1;
 }
 
+// ---------- Laufende Kosten und Abos ----------
+
+export const COST_GROUPS = [["WARTUNG", "Wartung, Prüfung", "maintenance"], ["PFLEGE", "Pflege, Reinigung", "care"], ["REPARATUR", "Reparatur", "repair"], ["SONSTIGES", "Versicherung, Lager, Sonstiges", "other"]] as const;
+/** Auswahl im Formular: Zeitraum und Abstand, z. B. „JAHR:2“ für alle zwei Jahre. */
+export const RHYTHMS: [string, string][] = [
+  ["MIETTAG:1", "je Vermietungstag"],
+  ["EINSATZ:1", "je Einsatz (Job)"],
+  ["TAG:1", "jeden Tag"],
+  ["MONAT:1", "monatlich"],
+  ["MONAT:3", "alle 3 Monate"],
+  ["MONAT:6", "halbjährlich"],
+  ["JAHR:1", "jährlich"],
+  ["JAHR:2", "alle 2 Jahre"],
+  ["JAHR:3", "alle 3 Jahre"],
+  ["JAHR:4", "alle 4 Jahre"],
+  ["JAHR:5", "alle 5 Jahre"],
+];
+export const rhythmLabel = (c: { per: string; every: number }) => RHYTHMS.find(([k]) => k === `${c.per}:${c.every}`)?.[1] ?? `${c.per} ${c.every}`;
+
+export type CostLine = { type: string; category: string; amount: number; per: string; every: number; perPiece: boolean };
+/** Betrag pro Jahr. Null, wenn die Kosten erst durch eine Vermietung entstehen. */
+export function yearly(c: Pick<CostLine, "amount" | "per" | "every">): number | null {
+  const n = c.per === "TAG" ? 365 : c.per === "MONAT" ? 12 : c.per === "JAHR" ? 1 : null;
+  return n == null ? null : (c.amount * n) / Math.max(1, c.every);
+}
+
+export type LineSums = { care: number | null; maintenance: number | null; repair: number | null; other: number | null; subs: number; perDay: number; perJob: number };
+export const NO_LINES: LineSums = { care: null, maintenance: null, repair: null, other: null, subs: 0, perDay: 0, perJob: 0 };
+/** Einträge eines Geräts je Stück zusammenrechnen. pieces: Stückzahl aller Geräte, auf die sich ein Gesamtbetrag verteilt. */
+export function lineSums<T extends CostLine>(lines: T[], pieces: (c: T) => number): LineSums {
+  const sum = { ...NO_LINES };
+  for (const c of lines) {
+    const group = c.type === "ABO" ? null : (COST_GROUPS.find(([k]) => k === c.category)?.[2] ?? "other");
+    const year = yearly(c);
+    // Auch reine Nutzungskosten ersetzen die Schätzung ihrer Gruppe
+    if (group) sum[group] ??= 0;
+    if (c.per === "MIETTAG") sum.perDay += c.amount;
+    else if (c.per === "EINSATZ") sum.perJob += c.amount;
+    else if (year != null) {
+      const one = c.perPiece ? year : year / Math.max(1, pieces(c));
+      if (group) sum[group]! += one;
+      else sum.subs += one;
+    }
+  }
+  return sum;
+}
+
 // ---------- Einzelgerät ----------
 
-export type DeviceInput = { newPrice: number | null; residualPct?: number | null; lifeYears?: number | null; daysPerYear?: number | null; care?: number | null; maintenance?: number | null; repair?: number | null; other?: number | null; profitPct?: number | null };
+export type DeviceInput = { newPrice: number | null; residualPct?: number | null; lifeYears?: number | null; daysPerYear?: number | null; care?: number | null; maintenance?: number | null; repair?: number | null; other?: number | null; profitPct?: number | null; lines?: LineSums | null };
 
 /** Vorschlagswerte für alle Felder, die leer bleiben dürfen. */
 export function deviceSuggestions(newPrice: number, kind: ArticleKind, rules: Rules) {
@@ -88,23 +137,40 @@ export function deviceSuggestions(newPrice: number, kind: ArticleKind, rules: Ru
   return { residualPct: k.residualPct, lifeYears: k.lifeYears, daysPerYear: k.daysPerYear, care: of(k.carePct), maintenance: of(k.maintenancePct), repair: of(k.repairPct), other: of(k.otherPct), profitPct: k.profitPct };
 }
 
+/** Eigene Kosten eines Stücks, auch ohne Neupreis (dann fehlen Wertverlust und Schätzwerte). Beträge pro Jahr, außer perDay und perJob. */
+export function deviceCosts(input: DeviceInput, kind: ArticleKind, rules: Rules) {
+  const newPrice = Math.max(0, input.newPrice ?? 0);
+  const s = deviceSuggestions(newPrice, kind, rules);
+  const lines = input.lines ?? NO_LINES;
+  const consumable = kind === "VERBRAUCH";
+  // Verbrauchsmaterial ist nach einem Einsatz weg: der Neupreis fällt je Einsatz an
+  const lifeYears = consumable ? 1 : Math.max(0.1, input.lifeYears ?? s.lifeYears);
+  const daysPerYear = Math.max(0.1, consumable ? rules.kinds.GERAET.daysPerYear : (input.daysPerYear ?? s.daysPerYear));
+  let entered = 0;
+  let estimated = 0;
+  for (const k of ["care", "maintenance", "repair", "other"] as const) {
+    // Reihenfolge: Einträge in den Stammdaten, Jahreswert aus dem Rechner, Schätzung aus den Vorgaben
+    const known = lines[k] ?? (consumable ? 0 : input[k]);
+    if (known != null) entered += known;
+    else estimated += s[k];
+  }
+  const depreciation = consumable ? 0 : (newPrice * (1 - Math.min(100, input.residualPct ?? s.residualPct) / 100)) / lifeYears;
+  const annual = depreciation + entered + estimated + lines.subs;
+  return { depreciation, entered, estimated, subs: lines.subs, annual, perDay: lines.perDay, perJob: lines.perJob + (consumable ? newPrice : 0), daysPerYear, lifeYears, consumable };
+}
+export type DeviceCosts = ReturnType<typeof deviceCosts>;
+
 /** Kosten und nötiger Mietpreis je Stück. Null ohne Neupreis. */
 export function deviceCalc(input: DeviceInput, kind: ArticleKind, rules: Rules) {
   const newPrice = input.newPrice;
   if (newPrice == null || newPrice <= 0) return null;
-  const s = deviceSuggestions(newPrice, kind, rules);
-  const v = <K extends keyof typeof s>(k: K) => input[k] ?? s[k];
+  const c = deviceCosts(input, kind, rules);
   const share = realisedShare(rules);
-  const consumable = kind === "VERBRAUCH";
-  // Verbrauchsmaterial ist nach einem Einsatz weg, verteilt auf die übliche Mietdauer
-  const daysPerYear = consumable ? Math.max(1, rules.general.avgDays) : Math.max(0.1, v("daysPerYear"));
-  const lifeYears = consumable ? 1 : Math.max(0.1, v("lifeYears"));
-  const depreciation = consumable ? newPrice : (newPrice * (1 - Math.min(100, v("residualPct")) / 100)) / lifeYears;
-  const running = consumable ? 0 : v("care") + v("maintenance") + v("repair") + v("other");
-  const annual = depreciation + running;
-  const costPerDay = annual / daysPerYear;
-  const target = costPerDay * (1 + v("profitPct") / 100);
-  return { depreciation, running, annual, costPerDay, target, share, daysPerYear, totalDays: daysPerYear * lifeYears, exact: target / share, suggested: roundUp(target / share), newPrice, runningPerDay: running / daysPerYear, consumable };
+  const usage = c.perDay + c.perJob / Math.max(1, rules.general.avgDays);
+  const running = c.annual - c.depreciation;
+  const costPerDay = c.annual / c.daysPerYear + usage;
+  const target = costPerDay * (1 + (input.profitPct ?? rules.kinds[kind].profitPct) / 100);
+  return { ...c, running, usage, costPerDay, target, share, totalDays: c.daysPerYear * c.lifeYears, exact: target / share, suggested: roundUp(target / share), newPrice, runningPerDay: running / c.daysPerYear + usage };
 }
 export type DeviceResult = NonNullable<ReturnType<typeof deviceCalc>>;
 

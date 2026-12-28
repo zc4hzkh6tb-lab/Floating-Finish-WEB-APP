@@ -1,3 +1,4 @@
+import { readContacts, roleList } from "@/lib/contacts";
 import { requireArea } from "@/lib/gate";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,9 +7,10 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, LED_SOURCE, ledOnSiteNeeds, type LedPlacement, type LedSource } from "@/lib/booking";
 import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, RENT_STATUS, gross } from "@/lib/pricing";
 import { jobCalc } from "@/lib/calc";
+import { catLabel, planKey } from "@/lib/purchases";
 import { seriesPerDay } from "@/lib/funding";
 import { jobFunding } from "@/lib/fundingDb";
-import { ownMaterialCost } from "@/lib/costingDb";
+import { jobMaterialCost } from "@/lib/costingDb";
 import { loadBookingTexts } from "@/lib/bookingTextsDb";
 import { FileUpload } from "@/components/FileUpload";
 import { fmtSize } from "@/lib/uploadLimits";
@@ -30,7 +32,7 @@ import { applyFunding } from "../../position-actions";
 import { posTotal } from "@/lib/positions";
 import { CONTACT_AREAS, DOC_TYPES, OFFER_STATUS, SOURCE_LABEL, STATUS_LABEL, eur, fmtDay, lineSum } from "@/lib/labels";
 import {
-  addChecklist, addChecklistItem, checklistToTemplate, createChecklist, deleteChecklistItem, toggleJobChecklistItem, createDocument, createOffer, printOfferFromPositions, createPlan, deleteChecklist, deleteDay, linkContacts, locationFromBooking,
+  createDocument, createOffer, printOfferFromPositions, createPlan, deleteDay, linkContacts, locationFromBooking,
   openChat, organizerFromBooking, saveDay, saveTime, deleteTime, setOwnerTeam, updateBasics,
 } from "../../job-actions";
 import { PinButton } from "../../Favorites";
@@ -45,6 +47,8 @@ import { openItems } from "@/lib/seriesCheck";
 import { Card, DayChecks, Hidden, R } from "./ui";
 import { PositionsEditor } from "./PositionsEditor";
 import { TemplatePanel } from "./TemplatePanel";
+import { TabChecklisten } from "./TabChecklisten";
+import { ensureChecklists } from "@/lib/checklists";
 import { TASK_INCLUDE, TaskList } from "../../aufgaben/TaskList";
 import { categoryTree } from "@/lib/articles";
 import { availabilityFor, stockOverview } from "@/lib/stock";
@@ -72,7 +76,8 @@ const NEXT: Partial<Record<BookingStatus, [BookingStatus | "OFFER", string, bool
 const TABS: [label: string, pages: [key: string, label: string][]][] = [
   ["Veranstaltung", [["allgemein", "Eckdaten"], ["anforderungen", "Wünsche des Kunden"]]],
   ["Material", [["positionen", "Positionen"]]],
-  ["Crew", [["personal", "Personal & Fahrzeuge"], ["team", "Team-Chat & Checklisten"]]],
+  ["Crew", [["personal", "Personal & Fahrzeuge"], ["team", "Team-Chat"]]],
+  ["Checklisten", [["checklisten", "Checklisten"]]],
   ["Ablauf & Pläne", [["sendung", "Sendung & Kunde"], ["plaene", "Pläne & Dokumente"]]],
   ["Finanzen", [["kalkulation", "Kalkulation & Rechnungen"]]],
   ["Verlauf", [["historie", "Wiedervorlagen & Historie"]]],
@@ -91,6 +96,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const { tab: tabParam } = await searchParams;
   const main = TABS.find(([, pages]) => pages.some(([k]) => k === tabParam)) ?? TABS[0];
   const tab = main[1].find(([k]) => k === tabParam)?.[0] ?? main[1][0][0];
+  await ensureChecklists({ id });
   const [b, users, teams, stock] = await Promise.all([
     loadJob(id),
     prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, orderBy: { name: "asc" } }),
@@ -224,6 +230,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         {tab === "kalkulation" && <TabKalkulation b={b} />}
         {tab === "personal" && <TabPersonal b={b} />}
         {tab === "team" && <TabTeam b={b} />}
+        {tab === "checklisten" && <TabChecklisten b={b} />}
         {tab === "sendung" && <TabSendung b={b} />}
         {tab === "plaene" && <TabPlaene b={b} />}
         {tab === "historie" && <TabHistorie b={b} />}
@@ -233,7 +240,9 @@ export default async function JobPage({ params, searchParams }: { params: Promis
 }
 
 async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: string }[] }) {
-  const [organizers, locations, series, partners] = await Promise.all([
+  const contacts = readContacts(b.extraContacts);
+  const [texts, organizers, locations, series, partners] = await Promise.all([
+    loadBookingTexts(),
     prisma.organizer.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.location.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     prisma.series.findMany({ orderBy: { sortOrder: "asc" } }),
@@ -267,7 +276,7 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
         </form>
       </Card>
       <TemplatePanel b={b} />
-      <form action={updateBasics} key={b.id + b.eventName + b.perspectives + "/" + b.speakers + b.series.map((x) => x.seriesId).join()} className="grid gap-4 lg:grid-cols-2">
+      <form action={updateBasics} key={b.id + JSON.stringify(b.extraContacts) + b.eventName + b.perspectives + "/" + b.speakers + b.series.map((x) => x.seriesId).join()} className="grid gap-4 lg:grid-cols-2">
         <Hidden id={b.id} />
         <Card title="Veranstaltung">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -284,12 +293,39 @@ async function TabAllgemein({ b, teams }: { b: Job; teams: { id: string; name: s
             {inp("otherSeries", "Andere Serie / Läufe ohne Serie", b.otherSeries, "sm:col-span-2")}
           </div>
         </Card>
-        <Card title="Veranstalter & Kontakt">
+        <Card title="Veranstalter & Kontakte">
           <div className="grid gap-3 sm:grid-cols-2">
             {inp("organizer", "Veranstalter", b.organizer, "sm:col-span-2")}
-            {inp("contactName", "Ansprechpartner", b.contactName)}
+            {inp("contactName", "Ansprechpartner vor Ort", b.contactName)}
             {inp("contactPhone", "Telefon", b.contactPhone)}
             {inp("contactEmail", "E-Mail", b.contactEmail, "sm:col-span-2")}
+          </div>
+          <h4 className="mt-4 mb-1 text-sm font-semibold">Weitere Kontakte</h4>
+          <p className="mb-2 text-xs text-neutral-400">Name, Telefon und E-Mail leeren, um einen Kontakt zu löschen. Das Team sieht Namen und Telefonnummern in der App.</p>
+          <div className="space-y-3">
+            {[...contacts, { role: "", name: "", phone: "", email: "" }].map((c, i) => (
+              <div key={i} className="grid grid-cols-2 gap-2">
+                <input name="ecRole" aria-label="Aufgabe" placeholder="Aufgabe, z. B. Elektriker" list="ff-contact-roles" defaultValue={c.role} className="input !py-1.5" />
+                <input name="ecName" aria-label="Name" placeholder="Name" defaultValue={c.name} className="input !py-1.5" />
+                <input name="ecPhone" aria-label="Telefon" placeholder="Telefon" defaultValue={c.phone} className="input !py-1.5" />
+                <input name="ecEmail" aria-label="E-Mail" placeholder="E-Mail" defaultValue={c.email} className="input !py-1.5" />
+              </div>
+            ))}
+          </div>
+          <datalist id="ff-contact-roles">{roleList(texts.weitere_aufgaben).map((x) => <option key={x} value={x} />)}</datalist>
+        </Card>
+        <Card title="Rechnung & Finanzen">
+          {!b.billingStreet && <p className="mb-3 text-xs text-amber-400">{b.organizerRef?.street ? "Keine eigene Rechnungsanschrift am Job. Es gilt die Anschrift aus den Stammdaten." : "Die Rechnungsanschrift fehlt noch."}</p>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {inp("billingName", "Rechnungsempfänger", b.billingName, "sm:col-span-2")}
+            {inp("billingStreet", "Straße und Hausnummer", b.billingStreet, "sm:col-span-2")}
+            {inp("billingZip", "PLZ", b.billingZip)}
+            {inp("billingCity", "Ort", b.billingCity)}
+            {inp("billingCountry", "Land", b.billingCountry)}
+            {inp("vatId", "Umsatzsteuer-ID", b.vatId)}
+            {inp("billingContactName", "Ansprechpartner für Finanzen", b.billingContactName)}
+            {inp("billingContactPhone", "Telefon", b.billingContactPhone)}
+            {inp("billingContactEmail", "E-Mail für Rechnungen", b.billingContactEmail, "sm:col-span-2")}
           </div>
         </Card>
         <Card title="Organisation vor Ort">
@@ -686,8 +722,7 @@ async function LogisticsCard({ b }: { b: Job }) {
   );
 }
 
-async function TabTeam({ b }: { b: Job }) {
-  const templates = await prisma.checklistTemplate.findMany({ where: { active: true }, orderBy: [{ favorite: "desc" }, { sortOrder: "asc" }, { name: "asc" }] });
+function TabTeam({ b }: { b: Job }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Kamerateam (intern)">
@@ -699,44 +734,6 @@ async function TabTeam({ b }: { b: Job }) {
           </>
         ) : <p className="text-neutral-500">Noch kein Team zugeordnet. Oben rechts auswählen.</p>}
         <form action={openChat} className="pt-3"><Hidden id={b.id} /><button className="btn-ghost">Team-Chat {b.chat ? `öffnen (${b.chat._count.messages})` : "eröffnen"}</button></form>
-      </Card>
-      <Card title="Checklisten dieses Jobs">
-        {b.checklists.map((c) => (
-          <details key={c.id} className="rounded-lg border border-neutral-800 p-2">
-            <summary className="flex cursor-pointer items-center justify-between gap-2">
-              <span>{c.userId && <span title="persönliche Checkliste aus Positions-Vorlage">👤 </span>}{c.name}{c.userId && <span className="text-xs text-neutral-500"> · {b.staff.find((s) => s.userId === c.userId)?.user.name ?? "persönlich"}</span>} <span className="text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length} erledigt</span></span>
-            </summary>
-            <ul className="mt-2 space-y-0.5 text-sm">
-              {c.items.map((i) => (
-                <li key={i.id} className="group flex items-center gap-2">
-                  <form action={toggleJobChecklistItem}><Hidden id={b.id} /><input type="hidden" name="itemId" value={i.id} /><button className={`flex size-5 items-center justify-center rounded border text-xs ${i.done ? "border-emerald-600 bg-emerald-600/30 text-emerald-200" : "border-neutral-600"}`} title={i.done ? "wieder öffnen" : "abhaken"}>{i.done ? "✓" : ""}</button></form>
-                  <span className={`flex-1 ${i.done ? "text-neutral-500 line-through" : ""}`}>{i.text}{i.doneBy && <span className="ml-1 text-xs text-neutral-500">({i.doneBy})</span>}</span>
-                  <form action={deleteChecklistItem} className="opacity-0 group-hover:opacity-100"><Hidden id={b.id} /><input type="hidden" name="itemId" value={i.id} /><button className="text-xs text-red-400" title="Punkt entfernen">✕</button></form>
-                </li>
-              ))}
-            </ul>
-            <form action={addChecklistItem} className="mt-2 flex gap-2"><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><input name="text" placeholder="Punkt hinzufügen (nur für diesen Job)" className="input !py-1 text-sm" /><button className="btn-ghost !py-1 text-sm">＋</button></form>
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
-              <form action={checklistToTemplate} className="flex items-center gap-2"><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><label className="flex items-center gap-1"><input type="checkbox" name="favorite" className="size-3.5 accent-amber-500" />★</label><button className="text-amber-400">Als globale Vorlage speichern</button></form>
-              <form action={deleteChecklist}><Hidden id={b.id} /><input type="hidden" name="checklistId" value={c.id} /><button className="text-red-400">Checkliste entfernen</button></form>
-            </div>
-          </details>
-        ))}
-        {b.checklists.length === 0 && <p className="text-neutral-500">Noch keine. Das Team hakt sie in der App ab.</p>}
-        <form action={addChecklist} className="mt-3 flex gap-2">
-          <Hidden id={b.id} />
-          <select name="templateId" className="input">{templates.map((t) => <option key={t.id} value={t.id}>{t.favorite ? "★ " : ""}{t.name} ({t.items.length})</option>)}</select>
-          <button className="btn-ghost whitespace-nowrap" disabled={!templates.length}>Vorlage hinzufügen</button>
-        </form>
-        <details className="mt-2">
-          <summary className="cursor-pointer text-sm text-amber-400">＋ Eigene Checkliste nur für diesen Job</summary>
-          <form action={createChecklist} className="mt-2 space-y-2">
-            <Hidden id={b.id} />
-            <input name="name" placeholder="Name, z. B. Sonderaufbau Tribüne" className="input" required />
-            <textarea name="items" rows={4} placeholder={"Punkte, einer pro Zeile"} className="input" />
-            <button className="btn-ghost">Anlegen</button>
-          </form>
-        </details>
       </Card>
     </div>
   );
@@ -895,7 +892,7 @@ async function InvoiceForm({ b }: { b: Job }) {
 }
 
 async function TabKalkulation({ b }: { b: Job }) {
-  const [c, { level }, suppliers, own, fund] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), ownMaterialCost(b.id), jobFunding(b.id)]);
+  const [c, { level }, suppliers, own, fund] = await Promise.all([jobCalc(b.id), requireArea("angebote"), prisma.supplier.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }), jobMaterialCost(b.id), jobFunding(b.id)]);
   const fundParts = c.positions.filter((p) => p.kind === "FUNDING");
   const managed = -fundParts.filter((p) => fund.names.includes(p.name)).reduce((n, p) => n + posTotal(p), 0);
   const hasPositions = c.positions.length > 0;
@@ -935,18 +932,52 @@ async function TabKalkulation({ b }: { b: Job }) {
           {row("Zumiete / Fremdleistung (EK)", c.rentCost)}
           {row("Honorare & Fahrtkosten Crew", c.staffCost)}
           {row("Nebenkosten", c.extra)}
+          {c.purchases.length > 0 && row("Eingangsrechnungen", c.billed)}
           {row("Summe Kosten", c.cost, "border-t border-neutral-700 pt-1 font-semibold")}
-          {own.total > 0 && row("Verschleiß eigenes Material (rechnerisch)", own.total, "pt-2 text-neutral-400")}
-          {own.total > 0 && row("Bleibt danach übrig", c.margin - own.total, "text-neutral-400")}
         </div>
-        <p className="mt-2 text-xs text-neutral-500">Der Verschleiß eigener Geräte kommt aus dem <Link href="/backoffice/kalkulation" className="text-amber-400">Kostenrechner</Link> und zählt nicht zum Deckungsbeitrag.{own.missing > 0 && ` Bei ${own.missing} Artikeln fehlt der Neupreis.`} Rabatte und Mietstaffel sind im Erlös schon berücksichtigt.</p>
+        <p className="mt-2 text-xs text-neutral-500">Rabatte und Mietstaffel sind im Erlös schon berücksichtigt.</p>
       </Card>
+      <Card title="Eigenes Material und Abos (interne Kosten)">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-1 text-sm">
+            {row("Wertverlust der Geräte", own.sum.wear)}
+            {row("Wartung und laufende Kosten", own.sum.entered + own.sum.estimated)}
+            {own.sum.usage > 0 && row("Kosten je Vermietung und Verbrauch", own.sum.usage)}
+            {row("Abos", own.sum.subs)}
+            {row("Summe eigene Kosten", own.total, "border-t border-neutral-700 pt-1 font-semibold")}
+            {row("Deckungsbeitrag", c.margin, "pt-3 text-neutral-400")}
+            {row("Bleibt nach eigenen Kosten", c.margin - own.total, `border-t border-neutral-700 pt-1 font-semibold ${c.margin - own.total < 0 ? "text-red-400" : "text-emerald-400"}`)}
+          </div>
+          <details className="text-sm">
+            <summary className="cursor-pointer text-amber-400">Nach Gerät und Abo ansehen</summary>
+            <div className="mt-2 space-y-1">
+              {own.rows.map((r) => <div key={r.id} className="flex justify-between gap-3"><span>{r.quantity.toLocaleString("de-DE")}× {r.name}</span><span className="tabular-nums">{eur(r.total)}</span></div>)}
+              {own.general.map((g) => <div key={g.id} className="flex justify-between gap-3"><span>Abo {g.name} <span className="text-xs text-neutral-500">Anteil</span></span><span className="tabular-nums">{eur(g.total)}</span></div>)}
+              {own.rows.length + own.general.length === 0 && <p className="text-neutral-500">Noch kein eigenes Material im Job.</p>}
+            </div>
+          </details>
+        </div>
+        <p className="mt-3 text-xs text-neutral-500">Anteil für {own.days} {own.days === 1 ? "Veranstaltungstag" : "Veranstaltungstage"}, gerechnet mit den erwarteten Vermietungen im Jahr. {own.sum.estimated > 0 && `Davon sind ${eur(own.sum.estimated)} aus den Vorgaben geschätzt. `}{own.missing > 0 && `Bei ${own.missing} ${own.missing === 1 ? "Artikel" : "Artikeln"} fehlt der Neupreis. `}Die Werte stammen aus den <Link href="/backoffice/materialkosten" className="text-amber-400">Materialkosten</Link>.</p>
+      </Card>
+      {c.purchases.length > 0 && (
+        <Card title="Eingangsrechnungen zu diesem Job">
+          {c.purchases.map((l) => (
+            <div key={l.id} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
+              <Link href={`/backoffice/eingangsrechnungen/${l.invoice.id}`} className="font-mono text-amber-400">E-{l.invoice.number}</Link>
+              <span className="min-w-0 flex-1">{l.invoice.supplierName} <span className="text-xs text-neutral-500">{l.name} · {catLabel(l.category)}{l.covers.length > 0 && " · ersetzt geplante Kosten"}</span></span>
+              <span>{eur(l.net)}</span>
+            </div>
+          ))}
+          <p className="mt-2 text-xs text-neutral-500">Beträge netto. Kosten mit „✓ Rechnung da“ zählen nicht mehr mit ihrem geplanten Betrag, sondern mit dem Betrag der Rechnung.</p>
+        </Card>
+      )}
       <Card title="Zumiete & Fremdleistung (Lieferant, Status, Einkauf)">
         {c.rentIn.length === 0 && <p className="text-sm text-neutral-500">Keine Zumiet-Positionen. Markiere im Positionen-Editor „Zum.“, dann erscheinen sie hier.</p>}
         {c.rentIn.map((p) => (
           <form key={p.id} action={saveCostPrice} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
             <input type="hidden" name="id" value={p.id} /><input type="hidden" name="bookingId" value={b.id} />
             <span className="flex-1">{p.quantity.toLocaleString("de-DE")}× {p.name} <span className="text-xs text-neutral-500">Faktor {p.days.toLocaleString("de-DE")} · VK {eur(p.unitPrice)}</span></span>
+            {c.covered.has(planKey.position(p.id)) && <span className="text-xs text-emerald-400">✓ Rechnung da</span>}
             {p.rentIn && (
               <>
                 <select name="supplierId" defaultValue={p.supplierId ?? ""} disabled={ro} className="input !w-auto !py-1 text-xs"><option value="">Lieferant …</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
@@ -966,6 +997,7 @@ async function TabKalkulation({ b }: { b: Job }) {
           <form key={s.id} action={saveStaffFee} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
             <input type="hidden" name="id" value={s.id} /><input type="hidden" name="bookingId" value={b.id} />
             <span className="flex-1">{s.user.name} <span className="text-xs text-neutral-500">{s.task} · {s.days.length} Tag(e) · {s.status === "ZUGESAGT" ? "zugesagt" : "angefragt"}</span></span>
+            {c.covered.has(planKey.staff(s.id)) && <span className="text-xs text-emerald-400">✓ Rechnung da</span>}
             <label className="text-xs text-neutral-400">Honorar</label>
             <input name="fee" defaultValue={s.fee ?? ""} disabled={ro} className="input !w-24 !py-1" />
             <label className="text-xs text-neutral-400">Fahrt</label>
@@ -979,6 +1011,7 @@ async function TabKalkulation({ b }: { b: Job }) {
           <div key={x.id} className="flex items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
             <span className="w-40 text-xs text-neutral-400">{COST_CATS[x.category] ?? x.category}</span>
             <span className="flex-1">{x.name}</span>
+            {c.covered.has(planKey.cost(x.id)) && <span className="text-xs text-emerald-400">✓ Rechnung da</span>}
             <span>{eur(x.amount)}</span>
             {!ro && <form action={deleteJobCost}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="bookingId" value={b.id} /><button className="text-red-400">×</button></form>}
           </div>

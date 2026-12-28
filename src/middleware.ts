@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { BACKOFFICE_ROLES, SESSION_COOKIE, verifySession } from "@/lib/session";
+import { BACKOFFICE_ROLES, PATH_HEADER, SESSION_COOKIE, verifySession } from "@/lib/session";
 
 // Schützt Backoffice (Admin, Planung) und Team-App (alle angemeldeten Nutzer).
 export async function middleware(req: NextRequest) {
@@ -13,7 +13,10 @@ export async function middleware(req: NextRequest) {
   if (path.startsWith("/backoffice") && !BACKOFFICE_ROLES.includes(session.role)) {
     return NextResponse.redirect(new URL("/app", req.url));
   }
-  return NextResponse.next();
+  // Adresse an den Server weitergeben: requireUser() prüft damit in der Team-App den Hinweis zur Mitarbeit.
+  const headers = new Headers(req.headers);
+  headers.set(PATH_HEADER, path + req.nextUrl.search);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = { matcher: ["/backoffice/:path*", "/app/:path*"] };

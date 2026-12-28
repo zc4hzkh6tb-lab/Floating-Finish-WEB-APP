@@ -16,12 +16,16 @@ export type Holding = { articleId: string; userId: string; quantity: number; pos
  */
 export async function saveHolding(h: Holding): Promise<{ error?: string }> {
   if (!Number.isInteger(h.quantity) || h.quantity < 0) return { error: "Bitte eine ganze Zahl eingeben." };
-  const [article, user] = await Promise.all([
+  const [article, user, roles, site] = await Promise.all([
     prisma.article.findUnique({ where: { id: h.articleId }, select: { id: true, name: true, placeholder: true, isBundle: true, bundleFixed: true } }),
     prisma.user.findUnique({ where: { id: h.userId }, select: { name: true } }),
+    prisma.position.findMany({ where: { id: { in: h.positionIds } }, orderBy: { sortOrder: "asc" }, select: { name: true } }),
+    h.fromSiteId ? prisma.site.findUnique({ where: { id: h.fromSiteId }, select: { name: true } }) : null,
   ]);
   if (!article || article.placeholder || !user) return { error: "Bitte Artikel und Person auswählen." };
-  await gate("material", "gear.saveHolding", `Material bei Personen, ${article.name} → ${user.name}: ${h.quantity}`, h);
+  // Der Admin sieht bei der Genehmigung nur diesen Text, deshalb stehen Rolle und Herkunft mit darin
+  const what = h.quantity === 0 ? "zurückgegeben" : `${h.quantity}×, kommt mit als ${roles.map((r) => r.name).join(", ") || "jede Rolle mit Material"}${site ? `, aus ${site.name}` : ""}`;
+  await gate("material", "gear.saveHolding", `Material bei Personen, ${article.name} → ${user.name}: ${what}`, h);
   await requireBackoffice();
   const { stock, spread, held, articles } = await stockLevels();
   const loose = setKind(article) === "loose";

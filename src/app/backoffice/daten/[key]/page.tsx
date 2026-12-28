@@ -150,7 +150,7 @@ export default async function EntityPage({ params }: { params: Promise<{ key: st
           </div>
         );
         return (
-          <Fold key={r.id} muted={muted} title={
+          <Fold key={r.id} muted={muted} meta={ent.meta?.(r, opts.position.find(([k]) => k === r.positionId)?.[1])} title={
                 <>
                   {typeof r.shape === "string" && r.kind !== "LINE" && <IconSvg shape={r.shape} color={String(r.color ?? "currentColor")} size={22} className="mr-2 inline-block align-middle" />}
                   {typeof r.shape === "string" && r.kind === "LINE" && <span className="mr-2 inline-block h-1 w-6 rounded align-middle" style={{ background: String(r.color) }} />}

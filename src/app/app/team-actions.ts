@@ -32,9 +32,13 @@ export async function toggleChecklistItem(f: FormData) {
   const u = await requireUser();
   const item = await prisma.checklistItem.findUnique({ where: { id: String(f.get("itemId")) }, include: { checklist: true } });
   if (!item || !(await canSeeBooking(u, item.checklist.bookingId))) return;
-  const done = !item.done;
+  // Persönliche Listen hakt nur die Person selbst oder das Büro ab
+  if (item.checklist.userId && item.checklist.userId !== u.id && !isBackoffice(u)) return;
+  const done = f.has("done") ? f.get("done") === "1" : !item.done;
+  if (done === item.done) return;
   await prisma.checklistItem.update({ where: { id: item.id }, data: { done, doneBy: done ? u.name : null, doneAt: done ? new Date() : null } });
   revalidatePath(`/app/projekt/${item.checklist.bookingId}`);
+  revalidatePath("/app/checklisten");
   revalidatePath(`/backoffice/anfragen/${item.checklist.bookingId}`);
 }
 

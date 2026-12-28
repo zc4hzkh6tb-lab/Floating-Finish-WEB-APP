@@ -227,14 +227,14 @@ export function youtubeId(raw: string): string {
   }
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const has = (o: object, k: unknown): k is string => typeof k === "string" && Object.hasOwn(o, k);
-const str = (v: unknown, max: number, def = "") => (typeof v === "string" ? v.replace(/\r\n/g, "\n").slice(0, max) : def);
-const imageId = (v: unknown) => (typeof v === "string" && /^[a-z0-9]{10,40}$/.test(v) ? v : "");
-const hex = (v: unknown, def: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : def);
-const oneOf = <T extends string>(v: unknown, list: readonly T[], def: T): T => (list.includes(v as T) ? (v as T) : def);
+export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+export const has = (o: object, k: unknown): k is string => typeof k === "string" && Object.hasOwn(o, k);
+export const str = (v: unknown, max: number, def = "") => (typeof v === "string" ? v.replace(/\r\n/g, "\n").slice(0, max) : def);
+export const imageId = (v: unknown) => (typeof v === "string" && /^[a-z0-9]{10,40}$/.test(v) ? v : "");
+export const hex = (v: unknown, def: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : def);
+export const oneOf = <T extends string>(v: unknown, list: readonly T[], def: T): T => (list.includes(v as T) ? (v as T) : def);
 
-function cleanField(f: Field, v: unknown): Value {
+export function cleanField(f: Field, v: unknown): Value {
   if (f.type === "list") return cleanItems(v, f.fields!, f.max ?? 20);
   if (f.type === "image") return imageId(v);
   if (f.type === "select") return oneOf(v, f.options!.map(([k]) => k), f.def ?? "");
@@ -317,6 +317,8 @@ function readable(c: Rgb, bg: Rgb, min: number): Rgb {
 
 /** Lesbare Schriftfarbe (schwarz oder weiß) auf einer Fläche. */
 export const onColor = (background: string) => toHex(pole(rgb(background)));
+/** Farbe so weit abdunkeln, dass sie als Schrift auf weißem Papier lesbar ist. */
+export const inkOnWhite = (color: string) => toHex(readable(rgb(color), WHITE, 3.5));
 export const isLight = (background: string) => pole(rgb(background)) === BLACK;
 
 /**
