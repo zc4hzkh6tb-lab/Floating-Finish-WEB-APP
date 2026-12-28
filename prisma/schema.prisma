@@ -453,7 +453,7 @@ model User {
   country            String?
   birthDate          DateTime? @db.Date
   emergencyContact   String?
-  employment         String? // z. B. Festanstellung, Minijob, Freelancer
+  employment         String? // Klartext aus src/lib/employment.ts, lesen über employmentOf()
   dayRate            Float?
   internalNotes      String?
   qualifications     Qualification[]
@@ -470,6 +470,20 @@ model User {
   staffRequests      StaffRequest[]
   material           PersonStock[]
   units              InventoryUnit[]
+  noticeConfirmations NoticeConfirmation[]
+}
+
+/// Bestätigter Hinweis in der Team-App mit dem Wortlaut, der angezeigt wurde. Bleibt auch ohne die Person erhalten.
+model NoticeConfirmation {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userName    String
+  version     String // Prüfsumme des Wortlauts
+  content     Json // { title, text, check }
+  confirmedAt DateTime @default(now())
+
+  @@index([userId, confirmedAt])
 }
 
 enum StaffRequestStatus {

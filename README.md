@@ -110,3 +110,10 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **PersonStock**: Artikel, die dauerhaft bei einer Person liegen (`/backoffice/inventar/personen`, Personalakte, Artikelseite). Sie bleiben Inventar, sind aber nicht frei buchbar. Je Eintrag lässt sich festlegen, bei welchen Positionen sie mitkommen; leer bedeutet bei allen.
 - **Position mit eigenem Material** (`Position.bringsGear`): legt den Platzhalter „… mit Material“ an (`Article.crewPositionId`), der in Anlagen, Add-ons und Jobs gehört. Mit der Zusage hängt `applyGear` (`src/lib/gear.ts`) das Material unter den Platzhalter, bei Absage oder Rückzug entfernt `clearGear` es.
 - Solche Job-Positionen tragen `staffRequestId`. Sie sind intern, zählen in `stockOverview` nur gegen den Bestand bei der Person und stehen auf der Packliste, nicht auf dem Lieferschein.
+
+### Beschäftigungsart und Hinweis in der Team-App (Stand 28.12.2026)
+
+- **Beschäftigungsart** (`User.employment`, Arten in `src/lib/employment.ts`): Festangestellt, Minijobber, Freier Mitarbeiter. Immer über `employmentOf()` lesen, das versteht auch alte Freitexte. Filter und Sortierung in der Mitarbeiterliste.
+- **Hinweis** (`/backoffice/personal/hinweis`, Setting `app_hinweis`): Text, Abstand in Tagen und betroffene Beschäftigungsarten. Vorschlagstext in `src/lib/notice.ts`.
+- **Prüfung an einer Stelle:** `requireUser()` leitet jede Seite und Aktion unter `/app` nach `/hinweis` um, solange die Bestätigung fehlt, abgelaufen ist oder der Text geändert wurde. Die Adresse kommt über `PATH_HEADER` aus der Middleware. Neue App-Seiten brauchen nur `requireUser()`.
+- **Nachweis:** `NoticeConfirmation` speichert Zeitpunkt und bestätigten Wortlaut, sichtbar in der Personalakte.
