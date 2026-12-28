@@ -64,8 +64,9 @@ export function PdfButton({ filename, label = "PDF öffnen ↗", className = "ro
   );
 }
 
-export function MailDoc({ d }: { d: MailDefaults }) {
-  const [open, setOpen] = useState(false);
+/** start: Fenster ist gleich offen, wenn man über „An den Kunden schicken“ kommt. */
+export function MailDoc({ d, start = false }: { d: MailDefaults; start?: boolean }) {
+  const [open, setOpen] = useState(start);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [attach, setAttach] = useState(true);

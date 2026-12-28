@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Auftraggebermappe" };
 
 /** Mappe als Dokument: ganz oder ein einzelner Teil (?teil=), zum Drucken, als PDF und per Mail. */
-export default async function FolderPrint({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ teil?: string; stand?: string }> }) {
+export default async function FolderPrint({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ teil?: string; stand?: string; mail?: string }> }) {
   await requireArea("angebote");
   const { id } = await params;
   const sp = await searchParams;
@@ -38,7 +38,7 @@ export default async function FolderPrint({ params, searchParams }: { params: Pr
   const controls = (
     <>
       <PrintButton back={`/backoffice/angebote/${o.id}/mappe`} backLabel="Mappe bearbeiten" />
-      {!only && !link && o.status !== "ANGENOMMEN" ? <><PdfButton filename={filename} /><span className="text-sm text-neutral-600">Zum Verschicken zuerst den Kunden-Link erzeugen.</span></> : <MailDoc d={mail} />}
+      {!only && !link && o.status !== "ANGENOMMEN" ? <><PdfButton filename={filename} /><span className="text-sm text-neutral-600">{o.publicToken && o.status === "VERSENDET" ? "Das Angebot ist abgelaufen. Bitte zuerst „Gültig bis“ im Angebot verlängern." : "Zum Verschicken in der Mappe auf „An den Kunden schicken“ tippen."}</span></> : <MailDoc d={mail} start={sp.mail === "1"} />}
       {confirmed && <span className="text-sm font-bold text-emerald-700">✓ Stand der Bestätigung</span>}
     </>
   );

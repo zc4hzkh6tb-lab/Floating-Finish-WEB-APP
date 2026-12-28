@@ -1,4 +1,4 @@
-import CopyButton from "@/app/app/kalender/CopyButton";
+import CopyButton from "@/components/CopyButton";
 
 /** Abo-Links: drei Umfänge, dazu jede Gruppe einzeln (so bekommt sie im Handy-Kalender eine eigene Farbe). */
 export function CalendarSubscribe({ host, token, groups }: { host: string; token: string; groups: { id: string; name: string; color: string }[] }) {

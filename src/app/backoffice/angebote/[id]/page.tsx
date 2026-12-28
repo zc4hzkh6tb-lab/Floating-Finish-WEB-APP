@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { OFFER_STATUS, eur, lineSum } from "@/lib/labels";
-import { deleteOffer, deleteOfferItem, duplicateOffer, saveOffer, saveOfferItem, setOfferStatus, shareOffer } from "../../job-actions";
-import { headers } from "next/headers";
+import { deleteOffer, deleteOfferItem, duplicateOffer, saveOffer, saveOfferItem, setOfferStatus } from "../../job-actions";
+import { SendOffer } from "../SendOffer";
 import { Back, Card, L, NewTitle, Page, SaveButton } from "../../ui";
 
 export const dynamic = "force-dynamic";
@@ -17,28 +17,18 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
   const net = o.items.reduce((n, i) => n + lineSum(i), 0);
   const vat = (net * o.vatRate) / 100;
   const hid = <input type="hidden" name="offerId" value={o.id} />;
-  const h = await headers();
-  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host") ?? ""}`;
   return (
     <Page
       title={`Angebot A-${o.number}`}
       back={<Back href={`/backoffice/anfragen/${o.bookingId}?tab=positionen`} label={`Job #${o.booking.number} ${o.booking.eventName}`} />}
-      actions={<><Link href={`/backoffice/angebote/${o.id}/mappe`} className="btn-primary !py-2">Auftraggebermappe</Link><Link href={`/backoffice/angebote/${o.id}/druck`} target="_blank" className="btn-ghost">Nur Angebot drucken / PDF</Link></>}
+      actions={<><Link href={`/backoffice/angebote/${o.id}/mappe`} className="btn-ghost">Auftraggebermappe bearbeiten</Link><Link href={`/backoffice/angebote/${o.id}/druck`} target="_blank" className="btn-ghost">Nur Angebot drucken / PDF</Link></>}
     >
       <Card>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {o.variant && <span className="rounded bg-violet-900/60 px-2 py-0.5 text-violet-200">Variante {o.variant}</span>}
           <form action={duplicateOffer}>{hid}<button className="btn-ghost !py-1.5">＋ Variante anlegen (Kopie)</button></form>
-          {o.publicToken ? (
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-neutral-400">Kunden-Link:</span>
-              <a href={`/angebot/${o.publicToken}`} target="_blank" className="break-all font-mono text-xs text-amber-400">{origin}/angebot/{o.publicToken}</a>
-              <span className="text-xs text-neutral-500">{o.viewedAt ? `vom Kunden geöffnet am ${o.viewedAt.toLocaleDateString("de-DE")}` : "noch nicht geöffnet"}</span>
-            </span>
-          ) : (
-            <form action={shareOffer}>{hid}<button className="btn-primary !py-1.5">🔗 Online-Link für den Kunden erzeugen</button></form>
-          )}
         </div>
+        {o.status !== "ANGENOMMEN" && o.status !== "ABGELEHNT" && <div className="mt-3 border-t border-neutral-800 pt-3"><SendOffer o={o} /></div>}
         {o.acceptedAt && (
           <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-800 bg-emerald-950/40 p-3 text-sm">
             <span>✓ Online verbindlich bestätigt am {o.acceptedAt.toLocaleString("de-DE", { timeZone: "Europe/Berlin" })} von <b>{o.acceptedBy}</b></span>

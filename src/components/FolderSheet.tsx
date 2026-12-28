@@ -18,16 +18,17 @@ function Heading({ children }: { children: ReactNode }) {
 
 function Needs({ f }: { f: Folder }) {
   const areas = [...Object.keys(NEED_AREAS), ...f.needs.map((n) => n.area)].filter((a, i, l) => l.indexOf(a) === i && f.needs.some((n) => n.area === a));
+  const amount = (n: Folder["needs"][number]) => n.amount ?? (n.area === "STROM" ? "wird noch abgestimmt" : "");
   return (
     <table className="w-full">
-      <thead><tr className="border-b-2 border-black text-left"><th className="w-32 py-1">Bereich</th><th>Was</th><th>Menge / Leistung</th><th>Wo</th></tr></thead>
+      <thead><tr className="border-b-2 border-black text-left"><th className="w-24 sm:w-32 py-1">Bereich</th><th>Was</th><th className="hidden sm:table-cell">Menge / Leistung</th><th className="hidden sm:table-cell">Wo</th></tr></thead>
       <tbody>
         {areas.flatMap((a) => f.needs.filter((n) => n.area === a).map((n, i) => (
           <tr key={`${a}${i}`} className="border-b border-neutral-300 align-top">
             <td className="py-2 pr-2 font-bold">{i === 0 ? (NEED_AREAS[a] ?? a) : ""}</td>
-            <td className="py-2 pr-2">{n.name}</td>
-            <td className="py-2 pr-2">{n.amount ?? (a === "STROM" ? "wird noch abgestimmt" : "")}</td>
-            <td className="py-2">{n.place}</td>
+            <td className="py-2 pr-2">{n.name}<div className="text-neutral-600 empty:hidden sm:hidden">{[amount(n), n.place].filter(Boolean).join(", ")}</div></td>
+            <td className="hidden py-2 pr-2 sm:table-cell">{amount(n)}</td>
+            <td className="hidden py-2 sm:table-cell">{n.place}</td>
           </tr>
         )))}
       </tbody>
