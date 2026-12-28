@@ -508,4 +508,5 @@ export async function shareOffer(f: FormData) {
   if (o.status === "ENTWURF") await offerFollowUp(o.id, (await requireBackoffice()).name);
   if (!o.publicToken) await log(o.bookingId, `Angebot A-${o.number} online freigegeben`);
   revalidatePath(`/backoffice/angebote/${o.id}`);
+  if (str(f, "next") === "mail") redirect(`/backoffice/angebote/${o.id}/mappe/druck?mail=1`);
 }
