@@ -313,7 +313,7 @@ export function CableBody({ cables }: { cables: ReturnType<typeof cableList> }) 
           <table className="w-full">
             <thead>
               <tr className="border-b-2 border-black text-left">
-                <th className="py-1">Label</th><th>Art</th><th>Von</th><th>Nach</th><th className="text-right">Länge</th><th>Kabel aus Inventar</th><th>Abschnitt</th>
+                <th className="py-1">Label</th><th>Art</th><th>Von</th><th>Nach</th><th className="text-right">Länge</th><th className="pl-3">Kabel aus Inventar</th><th>Abschnitt</th>
               </tr>
             </thead>
             <tbody>
@@ -322,9 +322,9 @@ export function CableBody({ cables }: { cables: ReturnType<typeof cableList> }) 
                   <td className="py-1.5 font-mono font-bold">{c.label}</td>
                   <td className="py-1.5"><span className="mr-1 inline-block h-1 w-4 align-middle" style={{ background: c.line.color }} />{c.type}</td>
                   <td className="py-1.5">{c.from}</td>
-                  <td className="py-1.5">{c.to}</td>
+                  <td className="py-1.5 pr-2">{c.to}</td>
                   <td className="py-1.5 text-right whitespace-nowrap">{c.meters != null ? `${c.meters} m` : "–"}</td>
-                  <td className="py-1.5">{c.article ? <>{c.article.number} {c.article.name}{c.suggested && <span className="text-neutral-500"> (Vorschlag)</span>}</> : <span className="text-neutral-500">kein passendes</span>}</td>
+                  <td className="py-1.5 pl-3">{c.article ? <>{c.article.number} {c.article.name}{c.suggested && <span className="text-neutral-500"> (Vorschlag)</span>}</> : <span className="text-neutral-500">kein passendes</span>}</td>
                   <td className="py-1.5">{c.section && <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-full" style={{ background: c.section.color }} />{c.section.name}</span>}</td>
                 </tr>
               ))}
