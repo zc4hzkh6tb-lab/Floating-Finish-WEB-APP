@@ -51,6 +51,8 @@ Alternativ manuell:
 Backoffice → Einstellungen → Allgemein → **Gestaltung** (`/backoffice/gestaltung`): Bausteine je Seite, Farben, Schrift, Logo, Social Media, Paketbilder, mit Live-Vorschau.
 
 - Regeln, Felder je Baustein und Farbberechnung: `src/lib/design.ts`. Neuer Baustein: Eintrag in `BLOCKS` plus Darstellung in `src/components/site/Blocks.tsx`, der Editor baut die Felder selbst.
+- Homepage-Vorlage: `src/lib/homepageTemplate.ts`, im Editor unter Startseite → „Homepage-Vorlage laden“. Sie ändert nur den Entwurf.
+- Baustein „Livestream“: Umschalten nach den eingetragenen Terminen (deutsche Zeit), ohne Abfrage bei YouTube. Vor dem Klick wird nichts von YouTube geladen. Baustein „Team“: Personen erscheinen nur mit bestätigter Einwilligung.
 - Lesen: `loadDesign()` aus `src/lib/designDb.ts`. Gespeichert in `Setting` (`gestaltung.entwurf`, `gestaltung.live`, `gestaltung.vorher`).
 - Bilder liegen in der Tabelle `SiteImage` (im Datenbank-Backup enthalten) und sind öffentlich unter `/bilder/[id]`.
 

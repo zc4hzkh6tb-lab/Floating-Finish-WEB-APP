@@ -15,7 +15,7 @@ export type Value = string | Item[];
 export type Field = {
   key: string;
   label: string;
-  type: "text" | "long" | "image" | "url" | "select" | "list";
+  type: "text" | "long" | "image" | "url" | "select" | "datetime" | "list";
   def?: string;
   help?: string;
   options?: [value: string, label: string][];
@@ -51,6 +51,18 @@ export const BLOCKS = {
       heading,
       text,
       buttons(3),
+      { key: "big", label: "Erster Knopf", type: "select", def: "nein", options: [["nein", "normal groß"], ["ja", "besonders groß"]] },
+    ],
+  },
+  packages: {
+    label: "Pakete",
+    help: "Alle aktiven Pakete aus den Stammdaten, mit Bild und Knopf zur Buchung",
+    only: ["start"],
+    fields: [
+      heading,
+      text,
+      { key: "prices", label: "Preisangabe", type: "select", def: "ja", options: [["ja", "zeigen"], ["nein", "weglassen"]], help: "Name, Beschreibung und Preis kommen aus den Stammdaten, die Bilder aus „Paketbilder“" },
+      { key: "button", label: "Beschriftung des Knopfs", type: "text", def: "Stream buchen" },
     ],
   },
   text: { label: "Text", help: "Überschrift und Text", fields: [heading, text, { key: "align", label: "Ausrichtung", type: "select", def: "links", options: [["links", "links"], ["mitte", "mittig"]] }] },
@@ -74,6 +86,45 @@ export const BLOCKS = {
     help: "Wird erst nach einem Klick geladen",
     fields: [heading, { key: "url", label: "YouTube-Link", type: "url" }, { key: "image", label: "Vorschaubild", type: "image" }],
   },
+  live: {
+    label: "Livestream",
+    help: "Zeigt zur eingetragenen Zeit den laufenden Stream, sonst die nächsten Termine",
+    fields: [
+      heading,
+      text,
+      { key: "dates", label: "Termine", type: "list", itemLabel: "Termin", max: 40, fields: [
+        { key: "title", label: "Veranstaltung", type: "text" },
+        { key: "from", label: "Beginn", type: "datetime" },
+        { key: "until", label: "Ende", type: "datetime", help: "Leer = bis Mitternacht" },
+        { key: "url", label: "YouTube-Link zu diesem Stream", type: "url", help: "Leer = der laufende Stream des Kanals" },
+      ] },
+      { key: "channel", label: "YouTube-Kanal-ID", type: "text", help: "Beginnt mit UC, steht bei YouTube unter Einstellungen → Erweiterte Einstellungen" },
+      { key: "url", label: "Video, solange nichts live ist", type: "url", help: "Zum Beispiel der letzte Stream" },
+      { key: "image", label: "Vorschaubild", type: "image" },
+    ],
+  },
+  team: {
+    label: "Team",
+    help: "Personen mit Foto und Aufgabe. Erscheint nur mit Einwilligung.",
+    fields: [
+      heading,
+      text,
+      { key: "items", label: "Personen", type: "list", itemLabel: "Person", max: 40, fields: [
+        { key: "consent", label: "Schriftliche Einwilligung für Name und Foto", type: "select", def: "nein", options: [["nein", "fehlt noch, nicht anzeigen"], ["ja", "liegt vor"]] },
+        { key: "image", label: "Foto", type: "image" },
+        { key: "title", label: "Name", type: "text" },
+        { key: "role", label: "Aufgabe", type: "text", help: "Am besten die Tätigkeit nennen, z. B. Bildregie oder Kamera" },
+        { key: "status", label: "Zusammenarbeit", type: "select", def: "frei", options: [["frei", "selbstständig"], ["fest", "fest bei Floating Finish"]] },
+        { key: "text", label: "Kurzer Text", type: "long" },
+        { key: "url", label: "Eigene Webseite", type: "url" },
+      ] },
+    ],
+  },
+  ad: {
+    label: "Werbefläche",
+    help: "Bild eines Werbepartners, wird immer als „Anzeige“ gekennzeichnet",
+    fields: [{ key: "image", label: "Werbebild", type: "image" }, { key: "title", label: "Werbepartner", type: "text" }, { key: "url", label: "Link", type: "url" }],
+  },
   logos: {
     label: "Partner-Logos",
     help: "Vereine, Serien oder Sponsoren",
@@ -86,7 +137,7 @@ export const BLOCKS = {
   },
   cta: { label: "Aufruf mit Knopf", help: "Kurzer Text und Knöpfe", fields: [heading, text, buttons(3)] },
   social: { label: "Social Media", help: "Große Knöpfe zu euren Kanälen", fields: [heading, text] },
-} satisfies Record<string, { label: string; help: string; fields: Field[] }>;
+} satisfies Record<string, { label: string; help: string; only?: PageKey[]; fields: Field[] }>;
 export type BlockType = keyof typeof BLOCKS;
 
 export const TONES: [value: string, label: string][] = [["normal", "wie die Seite"], ["abgesetzt", "abgesetzt"], ["akzent", "in der Akzentfarbe"]];
@@ -227,6 +278,18 @@ export function youtubeId(raw: string): string {
   }
 }
 
+/** Kanal-ID (UC…) aus der ID selbst oder einem Link wie youtube.com/channel/UC… */
+export const youtubeChannel = (raw: string) => /(?:^|\/channel\/)(UC[\w-]{22})(?:$|[/?#])/.exec(raw.trim())?.[1] ?? "";
+
+/** Jetzige Uhrzeit in Deutschland im Format der Termine (2027-05-01T10:00), dadurch direkt vergleichbar. */
+export const berlinNow = () => new Date().toLocaleString("sv-SE", { timeZone: "Europe/Berlin" }).slice(0, 16).replace(" ", "T");
+
+/** Laufender und kommende Termine eines Livestream-Bausteins. */
+export function liveDates(dates: Item[], now: string) {
+  const list = dates.filter((x) => x.from).map((x) => ({ ...x, end: x.until || `${x.from.slice(0, 10)}T23:59` }) as Item).sort((a, b) => a.from.localeCompare(b.from));
+  return { current: list.find((x) => x.from <= now && now < x.end), next: list.filter((x) => x.from > now) };
+}
+
 export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 export const has = (o: object, k: unknown): k is string => typeof k === "string" && Object.hasOwn(o, k);
 export const str = (v: unknown, max: number, def = "") => (typeof v === "string" ? v.replace(/\r\n/g, "\n").slice(0, max) : def);
@@ -238,6 +301,7 @@ export function cleanField(f: Field, v: unknown): Value {
   if (f.type === "list") return cleanItems(v, f.fields!, f.max ?? 20);
   if (f.type === "image") return imageId(v);
   if (f.type === "select") return oneOf(v, f.options!.map(([k]) => k), f.def ?? "");
+  if (f.type === "datetime") return typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v) ? v : "";
   // Adressen bleiben, wie sie getippt wurden, und werden erst beim Anzeigen geprüft
   return str(v, f.type === "long" ? 5000 : 500);
 }
