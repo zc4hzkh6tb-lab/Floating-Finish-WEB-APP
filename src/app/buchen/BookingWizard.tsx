@@ -15,6 +15,7 @@ import {
   type LedPlacement,
   type LedSource,
 } from "@/lib/booking";
+import { MAX_CONTACTS, OTHER_ROLE, roleList } from "@/lib/contacts";
 import { fill } from "@/lib/bookingTexts";
 import { fundingFor, listNames, reducePriceText } from "@/lib/funding";
 import { textOn } from "@/lib/color";
@@ -23,6 +24,9 @@ import type { MasterData } from "@/lib/masterdata";
 import { AddressInput } from "./inputs";
 
 type Day = { key: string; date: string; startTime: string; endTime: string; note: string; seriesCodes: string[]; noSeries: boolean };
+
+type Contact = { key: string; role: string; other: string; name: string; phone: string; email: string };
+const newContact = (): Contact => ({ key: Math.random().toString(36).slice(2, 10), role: "", other: "", name: "", phone: "", email: "" });
 
 const newDay = (): Day => ({ key: Math.random().toString(36).slice(2, 10), date: "", startTime: "09:00", endTime: "18:00", note: "", seriesCodes: [], noSeries: false });
 
@@ -54,11 +58,23 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
     contactName: "",
     contactEmail: "",
     contactPhone: "",
+    billingName: "",
+    billingStreet: "",
+    billingZip: "",
+    billingCity: "",
+    billingCountry: "Deutschland",
+    vatId: "",
+    billingContactName: "",
+    billingContactEmail: "",
+    billingContactPhone: "",
     eventName: "",
     eventLocation: "",
     otherSeries: "",
     notes: "",
   });
+  const [sameContact, setSameContact] = useState(false); // Ansprechpartner Finanzen ist auch vor Ort zuständig
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const roles = roleList(t.weitere_aufgaben);
   const [days, setDays] = useState<Day[]>([newDay()]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
@@ -176,6 +192,9 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
         const codes = new Set(data.addonCategories.flatMap((c) => c.addons.map((a) => a.code)));
         const sizes = new Set(data.ledSizes.map((x) => x.label));
         setEvent((p) => ({ ...p, ...d.event }));
+        // Entwürfe von vor dem 28.12.2026 kennen diese Angaben noch nicht
+        setSameContact(!!d.sameContact);
+        setContacts(d.contacts ?? []);
         // Ältere Entwürfe kennen nur eine gemeinsame Auswahl für alle Tage
         setDays(d.days.map((x: Day) => ({ ...x, noSeries: !!x.noSeries, seriesCodes: (x.seriesCodes ?? d.seriesCodes ?? []).filter((c: string) => data.series.some((s) => s.code === c)) })));
         setAnswers(d.answers);
@@ -211,7 +230,7 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
     return () => window.removeEventListener("popstate", onPop);
   }, [stepCount]);
 
-  const draft = JSON.stringify({ event, days, answers, perspectives, speakers, packageCode, addonDays, ledSource: ledSourceChoice, ledPlayout: ledPlayoutChoice, wallDays: wallDayChoice, led });
+  const draft = JSON.stringify({ event, sameContact, contacts, days, answers, perspectives, speakers, packageCode, addonDays, ledSource: ledSourceChoice, ledPlayout: ledPlayoutChoice, wallDays: wallDayChoice, led });
   const emptyDraft = useRef(draft);
   useEffect(() => {
     if (!ready || sent.current || draft === emptyDraft.current) return;
@@ -230,6 +249,8 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
 
   const eventPayload = () => ({
     ...event,
+    ...(sameContact ? { contactName: event.billingContactName, contactEmail: event.billingContactEmail, contactPhone: event.billingContactPhone } : {}),
+    extraContacts: contacts.map(({ role, other, name, phone, email }) => ({ role: role === OTHER_ROLE ? other : role, name, phone, email })),
     days,
     seriesCodes,
   });
@@ -266,7 +287,11 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
     const result = check(stepId);
     setErrors(result);
     setCameraHint(false);
-    if (Object.keys(result).length) return;
+    if (Object.keys(result).length) {
+      // Das Formular ist lang: zur ersten markierten Stelle springen
+      requestAnimationFrame(() => document.querySelector(".text-red-400")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+      return;
+    }
     window.history.pushState(null, "", stepUrl(step + 1));
     setStep(step + 1);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -334,6 +359,10 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
   const setEv = (k: keyof typeof event) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setEvent((p) => ({ ...p, [k]: e.target.value }));
 
+  const evField = (k: Exclude<keyof typeof event, "notes">, label: string, attrs: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <Field label={label} error={errors[k]}><input className="input" {...attrs} value={event[k]} onChange={setEv(k)} /></Field>
+  );
+
   const renderAddon = (a: (typeof allAddons)[number]) => {
                   const inc = included.has(a.code);
                   const exc = !inc && excluded.has(a.code);
@@ -365,6 +394,7 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
                   );
   };
 
+  const payload = eventPayload();
   const ledSourceText = { VON_UNS: t.led_von_uns_text, KUNDE: t.led_vom_kunden_text, KEINE: t.led_keine_text, "": "" }[ledSource];
   const needs = ledOnSiteNeeds({ count: Number(led.count) || 1, size: led.size, placements: led.placements, hasMount: led.hasMount }, t, data.ledSizes.find((x) => x.label === led.size));
 
@@ -399,13 +429,66 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
           <h2 className="text-2xl font-bold">{t.va_titel}</h2>
           <Intro text={t.va_einleitung} />
           <Grid>
-            <Field label={t.va_veranstalter} error={errors.organizer}><input className="input" value={event.organizer} onChange={setEv("organizer")} /></Field>
-            <Field label={t.va_ansprechpartner} error={errors.contactName}><input className="input" value={event.contactName} onChange={setEv("contactName")} /></Field>
-            <Field label={t.va_email} error={errors.contactEmail}><input className="input" type="email" value={event.contactEmail} onChange={setEv("contactEmail")} /></Field>
-            <Field label={t.va_telefon}><input className="input" value={event.contactPhone} onChange={setEv("contactPhone")} /></Field>
+            <Field label={t.va_veranstalter} error={errors.organizer}><input className="input" value={event.organizer} onChange={setEv("organizer")} onBlur={() => setEvent((p) => (p.billingName ? p : { ...p, billingName: p.organizer }))} /></Field>
             <Field label={t.va_name} error={errors.eventName}><input className="input" value={event.eventName} onChange={setEv("eventName")} /></Field>
             <div><span className="mb-1 block text-sm text-neutral-400">{t.va_ort}</span><AddressInput value={event.eventLocation} onChange={(v) => setEvent((p) => ({ ...p, eventLocation: v }))} />{errors.eventLocation && <p className="mt-1 text-sm text-red-400">{errors.eventLocation}</p>}</div>
           </Grid>
+
+          <Block title={t.rechnung_titel} text={t.rechnung_text}>
+            <Grid>
+              {evField("billingName", t.rechnung_name, { autoComplete: "billing organization" })}
+              {evField("vatId", t.rechnung_ust, { placeholder: "z. B. DE123456789" })}
+              {evField("billingStreet", "Straße und Hausnummer", { autoComplete: "billing street-address" })}
+              <div className="grid grid-cols-[110px_1fr] gap-4">
+                {evField("billingZip", "PLZ", { autoComplete: "billing postal-code" })}
+                {evField("billingCity", "Ort", { autoComplete: "billing address-level2" })}
+              </div>
+              {evField("billingCountry", "Land", { autoComplete: "billing country-name" })}
+              {evField("billingContactName", t.rechnung_kontakt)}
+              {evField("billingContactPhone", t.kontakt_telefon, { type: "tel" })}
+              {evField("billingContactEmail", t.va_email, { type: "email" })}
+            </Grid>
+          </Block>
+
+          <Block title={t.vorort_titel} text={t.vorort_text}>
+            <label className="flex cursor-pointer items-center gap-3 text-sm">
+              <input type="checkbox" className="size-4 accent-amber-500" checked={sameContact} onChange={(e) => setSameContact(e.target.checked)} />
+              {t.vorort_gleich}
+            </label>
+            {!sameContact && (
+              <Grid>
+                {evField("contactName", t.kontakt_name)}
+                {evField("contactPhone", t.kontakt_telefon, { type: "tel" })}
+                {evField("contactEmail", t.va_email, { type: "email" })}
+              </Grid>
+            )}
+          </Block>
+
+          <Block title={t.weitere_titel} text={t.weitere_text}>
+            {contacts.map((c, i) => {
+              const set = (k: keyof Contact) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { const v = e.target.value; setContacts((p) => p.map((x) => (x.key === c.key ? { ...x, [k]: v } : x))); };
+              const err = (k: string) => errors[`extraContacts.${i}.${k}`];
+              const roleError = err("role");
+              return (
+                <div key={c.key} role="group" aria-label={`Weiterer Kontakt ${i + 1}`} className="space-y-3 rounded-lg border border-neutral-700 p-3">
+                  <Grid>
+                    <Field label="Aufgabe" error={c.role === OTHER_ROLE ? undefined : roleError}>
+                      <select className="input" value={c.role} onChange={set("role")}>
+                        <option value="">Bitte wählen …</option>
+                        {[...roles, ...(c.role && c.role !== OTHER_ROLE && !roles.includes(c.role) ? [c.role] : []), OTHER_ROLE].map((r) => <option key={r} value={r}>{r}</option>)}
+                      </select>
+                    </Field>
+                    {c.role === OTHER_ROLE && <Field label="Welche Aufgabe?" error={roleError && "Bitte Aufgabe angeben"}><input className="input" value={c.other} onChange={set("other")} /></Field>}
+                    <Field label={t.kontakt_name} error={err("name")}><input className="input" value={c.name} onChange={set("name")} /></Field>
+                    <Field label={t.kontakt_telefon} error={err("phone")}><input className="input" type="tel" value={c.phone} onChange={set("phone")} /></Field>
+                    <Field label={`${t.va_email} (optional)`} error={err("email")}><input className="input" type="email" value={c.email} onChange={set("email")} /></Field>
+                  </Grid>
+                  <button type="button" className="btn-ghost" onClick={() => { setContacts((p) => p.filter((x) => x.key !== c.key)); setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith("extraContacts.")))); }}>Entfernen</button>
+                </div>
+              );
+            })}
+            {contacts.length < MAX_CONTACTS && <button type="button" className="btn-ghost" onClick={() => setContacts((p) => [...p, newContact()])}>+ Kontakt hinzufügen</button>}
+          </Block>
 
           <div>
             <h3 className="mb-2 font-semibold">{t.va_tage}</h3>
@@ -711,7 +794,7 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
           <RuleBanner rules={rules} note={t.setup_eigenes_angebot} />
           <Summary title="Veranstaltung">
             <Row k="VA" v={`${event.eventName}, ${event.eventLocation}`} />
-            <Row k="Veranstalter" v={`${event.organizer} (${event.contactName}, ${event.contactEmail})`} />
+            <Row k="Veranstalter" v={event.organizer} />
             <Row k="Tage" v={sorted.map((d) => `${fmtDate(d.date)} ${d.startTime}–${d.endTime}${d.seriesCodes.length ? ` (${seriesNames(d.seriesCodes).join(", ")})` : ""}`).join(" · ")} />
             <Row k="Serien" v={[...seriesNames(seriesCodes), event.otherSeries].filter(Boolean).join(", ") || "–"} />
             {data.questions.filter((q) => answers[q.id]).map((q) => (
@@ -719,6 +802,13 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
             ))}
             {demands.map((x) => <Row key={x.code} k={fill(t.va_vorgaben, { serie: x.name })} v={x.rules} />)}
             {event.notes && <Row k="Nachricht" v={event.notes} />}
+          </Summary>
+          <Summary title="Rechnung und Kontakte">
+            <Row k="Rechnung an" v={[event.billingName, event.billingStreet, `${event.billingZip} ${event.billingCity}`, event.billingCountry].join(", ")} />
+            {event.vatId && <Row k="Umsatzsteuer-ID" v={event.vatId} />}
+            <Row k="Finanzen" v={[event.billingContactName, event.billingContactPhone, event.billingContactEmail].join(", ")} />
+            <Row k="Vor Ort" v={[payload.contactName, payload.contactPhone, payload.contactEmail].join(", ")} />
+            {payload.extraContacts.map((c, i) => <Row key={i} k={c.role} v={[c.name, c.phone, c.email].filter(Boolean).join(", ")} />)}
           </Summary>
           <Summary title="Grundsetup">
             <Row k="Paket" v={pkg ? `${pkg.name} (${priceOf(pkg)})` : "Individuelles Angebot"} />
@@ -764,6 +854,16 @@ export default function BookingWizard({ data, intro, packageImages = {}, addonIm
 
 function Grid({ children }: { children: React.ReactNode }) {
   return <div className="grid gap-4 sm:grid-cols-2">{children}</div>;
+}
+
+function Block({ title, text, children }: { title: string; text: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-4 rounded-xl border border-neutral-700 p-4">
+      <h3 className="font-semibold">{title}</h3>
+      {text && <p className="whitespace-pre-line text-sm text-neutral-400">{text}</p>}
+      {children}
+    </div>
+  );
 }
 
 function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {

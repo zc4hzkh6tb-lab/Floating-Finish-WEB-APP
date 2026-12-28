@@ -1,4 +1,5 @@
 import "server-only";
+import { recipientOf } from "@/lib/contacts";
 import { prisma } from "./db";
 import { categoryTree } from "./articles";
 import { stockOverview } from "./stock";
@@ -32,7 +33,7 @@ export type DocLine = {
   broughtBy?: string; // bringt diese Person mit, wird nicht im Lager gepackt
 };
 export type DocData = {
-  job: { number: number; eventName: string; organizer: string; contactName: string; contactEmail: string | null; contactPhone: string | null; location: string; days: string[]; address: string[]; owner?: string | null; updatedAt?: string | null };
+  job: { number: number; eventName: string; organizer: string; contactName: string; contactEmail: string | null; contactPhone: string | null; location: string; days: string[]; address: string[]; vatId?: string | null; owner?: string | null; updatedAt?: string | null };
   lines: DocLine[];
   supplier?: { name: string; contactName: string | null; address: string[]; email: string | null; phone: string | null } | null;
 };
@@ -119,7 +120,6 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
     }
     lines = rent;
   }
-  const org = b.organizerRef;
   return {
     job: {
       number: b.number,
@@ -132,7 +132,8 @@ export async function snapshot(bookingId: string, type: string, supplierId: stri
       days: b.days.map((d) => `${d.date.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" })} ${d.startTime}–${d.endTime}`),
       owner: b.owner?.name ?? null,
       updatedAt: b.updatedAt.toISOString(),
-      address: org ? [org.name, org.contactName, org.street, [org.zip, org.city].filter(Boolean).join(" "), org.country].filter((x): x is string => !!x) : [b.organizer, b.contactName],
+      address: recipientOf(b),
+      vatId: b.vatId || b.organizerRef?.vatId || null,
     },
     lines,
     supplier: supplier ? { name: supplier.name, contactName: supplier.contactName, email: supplier.email, phone: supplier.phone, address: [supplier.street, [supplier.zip, supplier.city].filter(Boolean).join(" "), supplier.country].filter((x): x is string => !!x) } : null,

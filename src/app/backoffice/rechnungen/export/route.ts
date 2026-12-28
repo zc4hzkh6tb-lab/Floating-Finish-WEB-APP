@@ -17,7 +17,7 @@ export async function GET(req: Request) {
     ["Rechnungsnr", "Art", "Datum", "Fällig", "Kunde", "Kundennr", "USt-IdNr", "Projekt", "Netto", "MwSt-Satz", "MwSt", "Brutto", "Bezahlt", "Offen", "Status"].join(";"),
     ...list.map((i) => [
       `R-${i.number}`, q(INVOICE_TYPES[i.type]), i.date.toISOString().slice(0, 10), i.dueDate.toISOString().slice(0, 10),
-      q(i.booking.organizerRef?.billingName || i.booking.organizer), q(i.booking.organizerRef?.customerNo), q(i.booking.organizerRef?.vatId),
+      q(i.booking.billingName || i.booking.organizerRef?.billingName || i.booking.organizer), q(i.booking.organizerRef?.customerNo), q(i.booking.vatId || i.booking.organizerRef?.vatId),
       q(`#${i.booking.number} ${i.booking.eventName}`), n(i.net), n(i.vatRate), n(gross(i) - i.net), n(gross(i)), n(paidSum(i)),
       n(i.status === "OFFEN" ? gross(i) - paidSum(i) : 0), i.status,
     ].join(";")),

@@ -8,7 +8,10 @@ import { seriesPerDay } from "@/lib/funding";
 import { packageAddons } from "@/lib/addonFit";
 
 export async function POST(req: Request) {
-  const parsed = bookingSchema.safeParse(await req.json().catch(() => null));
+  const json = await req.json().catch(() => null);
+  // Vor dem Update geöffnete Seiten kennen die Rechnungsanschrift noch nicht. Der Entwurf übersteht das Neuladen.
+  if (json?.event && json.event.billingName === undefined) return NextResponse.json({ error: "Das Formular wurde erweitert. Bitte lade die Seite neu und ergänze die Rechnungsanschrift, deine Angaben bleiben erhalten." }, { status: 400 });
+  const parsed = bookingSchema.safeParse(json);
   if (!parsed.success) {
     return NextResponse.json({ error: "Ungültige Angaben", issues: parsed.error.issues }, { status: 400 });
   }
@@ -60,7 +63,17 @@ export async function POST(req: Request) {
         organizer: event.organizer,
         contactName: event.contactName,
         contactEmail: event.contactEmail,
-        contactPhone: event.contactPhone || null,
+        contactPhone: event.contactPhone,
+        billingName: event.billingName,
+        billingStreet: event.billingStreet,
+        billingZip: event.billingZip,
+        billingCity: event.billingCity,
+        billingCountry: event.billingCountry,
+        vatId: event.vatId || null,
+        billingContactName: event.billingContactName,
+        billingContactEmail: event.billingContactEmail,
+        billingContactPhone: event.billingContactPhone,
+        extraContacts: event.extraContacts.length ? event.extraContacts : undefined,
         eventName: event.eventName,
         eventLocation: event.eventLocation,
         expectedVisitors: event.expectedVisitors ?? null,

@@ -62,6 +62,11 @@ Backoffice → Einstellungen → Buchungsseite → **Gestaltung** (`/backoffice/
 - **Buchungstool:** Pakete (Anlage, interner Preis), Add-ons in Bereichen (Kameras / Add-ons / Sonstiges / LED), Regeln (Mindestpaket je Serie, Kombination → eigenes Angebot), LED-Bespielung.
 - **Auswertungen** nach Jahr und Serie; **Einstellungen** für Firmendaten und Buchungstexte.
 
+### Rechnungsanschrift und Kontakte (Stand 28.12.2026)
+
+- `BookingRequest.contact*` ist der Ansprechpartner vor Ort (bekommt Bestätigung und Angebot), `billing*` die Rechnungsanschrift samt Ansprechpartner für Finanzen (bekommt Rechnungen), `extraContacts` weitere Kontakte mit Aufgabe.
+- Prüfregeln und `recipientOf()` (Anschrift auf Dokumenten: Job vor Stammdaten) in `src/lib/contacts.ts`. Die Aufgaben zur Auswahl stehen in den Buchungstexten.
+
 ### Serien: Zuschuss, Vorgaben, Kontrolle (Stand 27.12.2026)
 
 Alles zu einer Rennserie steht unter Einstellungen → Buchungsseite → **Serien** (`/backoffice/stammdaten/serien/[id]`).

@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import Link from "next/link";
 import { LED_PLACEMENTS, LED_SOURCE, type LedPlacement, type LedSource } from "@/lib/booking";
 import { deleteNote, saveNote, toggleChecklistItem, toggleMaterialPacked } from "../../team-actions";
+import { readContacts } from "@/lib/contacts";
 import { fmtDay } from "@/lib/labels";
 import { Box, H } from "../../ui";
 
@@ -208,6 +209,13 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
           </Box>
         </>
       )}
+
+      <H>Kontakte vor Ort</H>
+      <Box>
+        {[{ role: "Ansprechpartner", name: b.contactName, phone: b.contactPhone ?? "" }, ...readContacts(b.extraContacts)].map((c, i) => (
+          <Row key={i} k={c.role} v={<>{c.name}{c.phone && <> · <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} className="whitespace-nowrap text-amber-400">{c.phone}</a></>}</>} />
+        ))}
+      </Box>
 
       <H>VA-Infos</H>
       <Box>

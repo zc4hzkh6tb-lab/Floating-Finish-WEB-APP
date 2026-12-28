@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_CONTACTS, billingFields, emailField, extraContactSchema, phoneField } from "./contacts";
 import { fill, type BookingTexts } from "./bookingTexts";
 
 export const LED_PLAYOUT = {
@@ -47,8 +48,10 @@ export const daySchema = z
 export const eventSchema = z.object({
   organizer: z.string().trim().min(1, "Bitte Veranstalter angeben"),
   contactName: z.string().trim().min(1, "Bitte Ansprechpartner angeben"),
-  contactEmail: z.string().trim().email("Bitte gültige E-Mail angeben"),
-  contactPhone: z.string().trim().optional(),
+  contactEmail: emailField,
+  contactPhone: phoneField,
+  ...billingFields,
+  extraContacts: z.array(extraContactSchema).max(MAX_CONTACTS, `Höchstens ${MAX_CONTACTS} weitere Kontakte`).default([]),
   eventName: z.string().trim().min(1, "Bitte Namen der VA angeben"),
   eventLocation: z.string().trim().min(1, "Bitte Ort angeben"),
   days: z.array(daySchema).min(1, "Mindestens ein VA-Tag"),
