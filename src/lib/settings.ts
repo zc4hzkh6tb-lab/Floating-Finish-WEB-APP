@@ -22,6 +22,8 @@ export const SETTINGS = {
   rechnung_text: { label: "Rechnung: Einleitung", def: "für unsere Leistungen bei der oben genannten Veranstaltung erlauben wir uns, wie folgt zu berechnen:", long: true },
   briefpapier_url: { label: "Briefpapier: Bild-URL (optional, A4-Hintergrund für alle Dokumente)", def: "", long: false },
 } as const;
+/** Diese beiden Werte sind nur noch die Startwerte der Dokumenten-Gestaltung und werden dort gepflegt. */
+export const MOVED_TO_DOCS: SettingKey[] = ["rechnung_text", "briefpapier_url"];
 export type SettingKey = keyof typeof SETTINGS;
 
 export async function getSettings(): Promise<Record<SettingKey, string>> {

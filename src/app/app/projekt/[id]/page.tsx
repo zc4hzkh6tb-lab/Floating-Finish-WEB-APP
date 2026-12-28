@@ -3,8 +3,11 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import Link from "next/link";
 import { LED_PLACEMENTS, LED_SOURCE, type LedPlacement, type LedSource } from "@/lib/booking";
-import { deleteNote, saveNote, toggleChecklistItem, toggleMaterialPacked } from "../../team-actions";
+import { deleteNote, saveNote, toggleMaterialPacked } from "../../team-actions";
+import { readContacts } from "@/lib/contacts";
 import { fmtDay } from "@/lib/labels";
+import { CHECKLIST_INCLUDE, activeChecklists, ensureChecklists } from "@/lib/checklists";
+import { ChecklistCards } from "../../ChecklistCards";
 import { Box, H } from "../../ui";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function ProjektPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
+  await ensureChecklists({ id });
   const b = await prisma.bookingRequest.findUnique({
     where: { id },
     include: {
@@ -22,7 +26,7 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
       addons: { include: { addon: true, days: true }, orderBy: { addon: { sortOrder: "asc" } } },
       ledWall: true,
       staff: { where: { status: { in: ["OFFEN", "ZUGESAGT"] } }, include: { user: true, days: true } },
-      checklists: { include: { items: { orderBy: { sortOrder: "asc" } } }, orderBy: { createdAt: "asc" } },
+      checklists: CHECKLIST_INCLUDE,
       materials: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], include: { article: { include: { category: true } } } },
       plans: { where: { visibleToTeam: true }, orderBy: { updatedAt: "desc" } },
       chat: true,
@@ -33,18 +37,6 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
   if (!b) notFound();
   // Team sieht nur Projekte, zu denen es angefragt wurde
   if (user.role === "TEAM" && !b.staff.some((s) => s.userId === user.id)) notFound();
-  // Persönliche Checklisten aus Vorlagen für die eigenen Positionen (einmalig je Job anlegen)
-  const myPositions = await prisma.position.findMany({ where: { users: { some: { id: user.id } } }, select: { id: true } });
-  if (myPositions.length) {
-    const tpls = await prisma.checklistTemplate.findMany({ where: { active: true, positionId: { in: myPositions.map((p) => p.id) } } });
-    for (const t of tpls) {
-      if (b.checklists.some((c) => c.userId === user.id && c.templateId === t.id)) continue;
-      const c = await prisma.checklist.create({ data: { bookingId: b.id, userId: user.id, templateId: t.id, name: t.name, items: { create: t.items.map((text, i) => ({ text, sortOrder: i })) } }, include: { items: { orderBy: { sortOrder: "asc" } } } });
-      b.checklists.push(c);
-    }
-  }
-  const mine = b.checklists.filter((c) => c.userId === user.id);
-  const shared = b.checklists.filter((c) => !c.userId);
   const notes = await prisma.note.findMany({ where: { bookingId: b.id, OR: [{ userId: user.id }, { shared: true }] }, include: { user: { select: { name: true } } }, orderBy: { createdAt: "desc" } });
   const answers = (Array.isArray(b.customAnswers) ? b.customAnswers : []) as { label: string; answer: string }[];
   const gear = await prisma.jobPosition.findMany({ where: { bookingId: b.id, staffRequest: { userId: user.id, status: "ZUGESAGT" } }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true, quantity: true, bundleChild: true } });
@@ -81,6 +73,11 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
           </div>
         )}
       </Box>
+
+      <div id="checklisten" className="scroll-mt-4">
+        <H>Checklisten</H>
+        <ChecklistCards lists={activeChecklists(b.checklists, b.staff)} userId={user.id} />
+      </div>
 
       {gear.length > 0 && (
         <>
@@ -121,23 +118,6 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
           {b.plans.map((p) => <Link key={p.id} href={`/app/plan/${p.id}`} className="btn-ghost">🗺️ {p.name}</Link>)}
         </div>
       )}
-
-      {[...mine, ...shared].map((c) => (
-        <div key={c.id}>
-          <H>{c.userId ? "👤 " : ""}{c.name} <span className="text-sm font-normal text-neutral-500">{c.items.filter((i) => i.done).length}/{c.items.length}</span></H>
-          <Box>
-            {c.items.map((i) => (
-              <form key={i.id} action={toggleChecklistItem}>
-                <input type="hidden" name="itemId" value={i.id} />
-                <button className="flex w-full items-start gap-3 py-1.5 text-left text-sm">
-                  <span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border ${i.done ? "border-emerald-500 bg-emerald-500 text-black" : "border-neutral-500"}`}>{i.done ? "✓" : ""}</span>
-                  <span className={i.done ? "text-neutral-500 line-through" : ""}>{i.text}{i.done && i.doneBy && <span className="ml-1 text-xs no-underline">({i.doneBy})</span>}</span>
-                </button>
-              </form>
-            ))}
-          </Box>
-        </div>
-      ))}
 
       <H>Notizen</H>
       {notes.map((n) => (
@@ -208,6 +188,13 @@ export default async function ProjektPage({ params }: { params: Promise<{ id: st
           </Box>
         </>
       )}
+
+      <H>Kontakte vor Ort</H>
+      <Box>
+        {[{ role: "Ansprechpartner", name: b.contactName, phone: b.contactPhone ?? "" }, ...readContacts(b.extraContacts)].map((c, i) => (
+          <Row key={i} k={c.role} v={<>{c.name}{c.phone && <> · <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} className="whitespace-nowrap text-amber-400">{c.phone}</a></>}</>} />
+        ))}
+      </Box>
 
       <H>VA-Infos</H>
       <Box>

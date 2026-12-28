@@ -5,6 +5,8 @@ export type Role = "ADMIN" | "PLANUNG" | "TEAM";
 export type Session = { uid: string; name: string; role: Role };
 
 export const SESSION_COOKIE = "ff_session";
+/** Von der Middleware gesetzt: aufgerufene Adresse. */
+export const PATH_HEADER = "x-ff-path";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 Tage
 
 function secret() {

@@ -8,6 +8,7 @@ const tabs = [
   ["/app", "Start"],
   ["/app/chat", "Chats"],
   ["/app/kalender", "Kalender"],
+  ["/app/checklisten", "Checklisten"],
   ["/app/team", "Team"],
   ["/app/profil", "Profil"],
 ];
@@ -23,11 +24,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       {children}
       <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-neutral-800 bg-neutral-950/95 backdrop-blur" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-        <div className="mx-auto grid max-w-xl grid-cols-5">
+        <div className="mx-auto flex max-w-xl justify-between px-1">
           {tabs.map(([href, label]) => (
-            <Link key={href} href={href} className="relative py-3 text-center text-sm text-neutral-300 hover:text-amber-400">
+            <Link key={href} href={href} className="relative grow px-1 py-3 text-center text-xs text-neutral-300 min-[430px]:text-sm hover:text-amber-400">
               {label}
-              {href === "/app/chat" && unread > 0 && <span className="absolute right-2 top-1.5 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{unread}</span>}
+              {href === "/app/chat" && unread > 0 && <span className="absolute right-0 top-1 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{unread}</span>}
             </Link>
           ))}
         </div>

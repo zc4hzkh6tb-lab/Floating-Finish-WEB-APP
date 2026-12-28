@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { autoSlot } from "@/lib/gear";
 import { prisma } from "@/lib/db";
 import { gate } from "@/lib/gate";
 import { requireBackoffice } from "@/lib/auth";
@@ -117,6 +118,8 @@ export async function copyJobNextYear(f: FormData) {
   const copy = await prisma.bookingRequest.create({
     data: {
       status: "ANFRAGE", source: "INTERN", organizer: b.organizer, contactName: b.contactName, contactEmail: b.contactEmail, contactPhone: b.contactPhone,
+      billingName: b.billingName, billingStreet: b.billingStreet, billingZip: b.billingZip, billingCity: b.billingCity, billingCountry: b.billingCountry, vatId: b.vatId,
+      billingContactName: b.billingContactName, billingContactEmail: b.billingContactEmail, billingContactPhone: b.billingContactPhone, extraContacts: b.extraContacts ?? undefined,
       eventName: b.eventName.replace(/\b(20\d\d)\b/, (y) => String(Number(y) + 1)), eventLocation: b.eventLocation, expectedVisitors: b.expectedVisitors,
       classes: b.classes, otherSeries: b.otherSeries, catering: b.catering, accommodation: b.accommodation, internet: b.internet, notes: b.notes,
       perspectives: b.perspectives, speakers: b.speakers, ledPlayout: b.ledPlayout, ledWallSource: b.ledWallSource, packageId: b.packageId, internalNotes: b.internalNotes,
@@ -133,8 +136,9 @@ export async function copyJobNextYear(f: FormData) {
   for (const a of b.addons) await prisma.bookingAddon.create({ data: { bookingId: copy.id, addonId: a.addonId, days: { create: a.days.map((x) => ({ dayId: dayMap.get(x.dayId)! })).filter((x) => x.dayId) } } });
   // Positionen mit Baum
   const posMap = new Map<string, string>();
-  // Mitgebrachtes Material kommt erst mit der neuen Zusage wieder hinein
-  const kept = b.positions.filter((p) => !p.staffRequestId);
+  // Mitgebrachtes Material und dafür automatisch angelegte Platzhalter kommen erst mit der neuen Zusage wieder hinein
+  const gearParents = new Set(b.positions.filter((p) => p.staffRequestId).map((p) => p.parentId));
+  const kept = b.positions.filter((p) => !p.staffRequestId && !(gearParents.has(p.id) && autoSlot(p)));
   for (const p of kept) {
     const { id: oldId, bookingId: _b, parentId, rentStatus: _r, supplierId: _s, ...rest } = p;
     void _b; void _r; void _s;

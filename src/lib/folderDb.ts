@@ -1,4 +1,5 @@
 import "server-only";
+import { recipientOf } from "@/lib/contacts";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
@@ -7,43 +8,14 @@ import { categoryTree } from "./articles";
 import { LED_PLACEMENTS, ledOnSiteNeeds, type LedPlacement } from "./booking";
 import { fill } from "./bookingTexts";
 import { loadBookingTexts } from "./bookingTextsDb";
-import { loadDesign } from "./designDb";
-import { imageUrl } from "./design";
-import { MAX_SUMMARY, cleanFolderConfig, type Connection, type Folder, type FolderConfig, type PartKey } from "./folder";
+import { companyVars, contentOptions, fillDoc } from "./docDesign";
+import { loadDocLook } from "./docDesignDb";
+import { MAX_SUMMARY, type Connection, type Folder, type PartKey } from "./folder";
 import { eur, fmtDay, lineSum } from "./labels";
 import { CONNECTION_SHAPES } from "./needs";
 import type { PlanData } from "./plan";
 import { planLayer } from "./planIcons";
 import { customerName } from "./positions";
-import { getSettings } from "./settings";
-
-export const FOLDER_KEY = "mappe";
-
-export async function loadFolderConfig(): Promise<FolderConfig> {
-  const row = await prisma.setting.findUnique({ where: { key: FOLDER_KEY } });
-  try {
-    return cleanFolderConfig(row ? JSON.parse(row.value) : null);
-  } catch {
-    return cleanFolderConfig(null);
-  }
-}
-
-export type FolderLook = { logo: string | null; logoText: string; documentLogo: string | null; cover: string | null; accent: string; letterhead: string | null };
-
-/** Aussehen: Logo, Farbe und Titelbild kommen aus der Gestaltung, damit sie nur einmal gepflegt werden. */
-export async function loadFolderLook(): Promise<FolderLook> {
-  const [c, d, s] = await Promise.all([loadFolderConfig(), loadDesign(), getSettings()]);
-  const hero = d.pages.start.find((b) => b.type === "hero" && !b.hidden)?.data.image;
-  const cover = c.cover === "gestaltung" ? (typeof hero === "string" ? hero : "") : c.cover;
-  return {
-    logo: c.showLogo && d.logo ? imageUrl(d.logo) : null,
-    documentLogo: c.logoOnDocuments && d.logo ? imageUrl(d.logo) : null,
-    logoText: d.logoText || s.firma_name,
-    cover: cover ? imageUrl(cover) : null,
-    accent: d.accent,
-    letterhead: c.letterhead && s.briefpapier_url ? s.briefpapier_url : null,
-  };
-}
 
 const INCLUDE = {
   items: { orderBy: { position: "asc" as const } },
@@ -130,8 +102,8 @@ export async function buildFolder(offerId: string): Promise<Folder | null> {
   const o = await prisma.offer.findUnique({ where: { id: offerId }, include: INCLUDE });
   if (!o) return null;
   const b = o.booking;
-  const [c, s, sizes, playouts] = await Promise.all([loadFolderConfig(), getSettings(), prisma.ledSize.findMany(), prisma.ledPlayoutOption.findMany()]);
-  const org = b.organizerRef;
+  const [look, sizes, playouts] = await Promise.all([loadDocLook(), prisma.ledSize.findMany(), prisma.ledPlayoutOption.findMany()]);
+  const c = look.d.mappe;
   const days = b.days.map((d) => `${fmtDay(d.date)} ${d.startTime}–${d.endTime}`);
 
   const addons = b.addons.map((a) => a.addon.name);
@@ -160,7 +132,8 @@ export async function buildFolder(offerId: string): Promise<Folder | null> {
   const material = await customerMaterial(b);
   const filled: Record<PartKey, boolean> = { beistellung: b.needs.length > 0, angebot: true, material: material.length > 0, plan: plans.length > 0, led: !!led };
   // Preise lassen sich nicht ausblenden: Ohne sie wäre unklar, was bestätigt wird
-  const parts = c.parts.filter((p) => filled[p.key] && (p.key === "angebot" || (p.on && !o.folderHidden.includes(p.key)))).map(({ key, title }) => ({ key, title }));
+  const partVars = { ...companyVars(look.company), veranstaltung: b.eventName, veranstalter: b.organizer, ansprechpartner: b.contactName, ort: b.eventLocation, termin: vars.termin, angebot: `A-${o.number}`, einleitung: o.intro, schluss: o.outro };
+  const parts = c.parts.filter((p) => filled[p.key] && (p.key === "angebot" || (p.on && !o.folderHidden.includes(p.key)))).map(({ key, title, before, after }) => ({ key, title, before: fillDoc(before, partVars), after: fillDoc(after, partVars) }));
   const on = (k: PartKey) => parts.some((p) => p.key === k);
 
   const folder: Folder = {
@@ -174,10 +147,12 @@ export async function buildFolder(offerId: string): Promise<Folder | null> {
     job: {
       number: b.number, eventName: b.eventName, organizer: b.organizer, location: b.eventLocation, days,
       contact: [b.contactName, b.contactPhone, b.contactEmail].filter(Boolean).join(" · "),
-      recipient: org ? [org.name, org.contactName, org.street, [org.zip, org.city].filter(Boolean).join(" "), org.country].filter((x): x is string => !!x) : [b.organizer, b.contactName],
+      recipient: recipientOf(b),
     },
-    company: { name: s.firma_name, address: s.firma_adresse, contact: s.firma_kontakt, bank: s.firma_bank },
+    company: look.company,
     parts,
+    blocks: look.d.docs.mappe.blocks,
+    options: contentOptions(look, "angebot"),
     needs: on("beistellung") ? b.needs.map(({ area, name, amount, place }) => ({ area, name, amount, place })) : [],
     material: on("material") ? material : [],
     plans: on("plan") ? plans : [],

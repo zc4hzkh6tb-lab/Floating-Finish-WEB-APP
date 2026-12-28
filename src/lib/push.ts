@@ -14,12 +14,13 @@ function init() {
   return true;
 }
 
-export async function sendPush(userIds: string[], payload: { title: string; body: string; url: string; tag?: string }) {
+/** ttl: so viele Sekunden wird zugestellt, wenn das Handy gerade offline ist. */
+export async function sendPush(userIds: string[], payload: { title: string; body: string; url: string; tag?: string }, ttl = 3600) {
   if (!userIds.length || !init()) return;
   const subs = await prisma.pushSub.findMany({ where: { userId: { in: userIds } } });
   await Promise.all(
     subs.map((s) =>
-      webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: 3600 }).catch(async (e: { statusCode?: number }) => {
+      webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: ttl }).catch(async (e: { statusCode?: number }) => {
         if (e.statusCode === 404 || e.statusCode === 410) await prisma.pushSub.delete({ where: { id: s.id } }).catch(() => null);
       }),
     ),
