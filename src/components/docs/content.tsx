@@ -169,14 +169,14 @@ type Invoice = { type: string; percent: number | null; net: number; vatRate: num
 /** Rechnung, Anzahlung, Schlussrechnung und Gutschrift. */
 export function InvoiceTable({ inv, d }: { inv: Invoice; d: InvoiceData }) {
   const lines = d.lines.filter((l) => l.kind !== "SUBTOTAL");
-  const hasDiscount = lines.some((l) => (l.discount ?? 0) > 0);
+  const hasDiscount = inv.type !== "ANZAHLUNG" && inv.type !== "GUTSCHRIFT" && lines.some((l) => (l.discount ?? 0) > 0);
   const cols = hasDiscount ? 6 : 5;
   const credit = inv.type === "GUTSCHRIFT";
   const total = gross(inv);
   return (
     <>
         <table className="w-full">
-          <thead><tr className="border-b-2 border-black text-left"><th className="py-1">Leistung</th><th className="text-right">Menge</th><th className="text-right">Faktor</th><th className="text-right">Einzel</th>{hasDiscount && inv.type !== "ANZAHLUNG" && <th className="text-right">Rabatt</th>}<th className="text-right">Gesamt</th></tr></thead>
+          <thead><tr className="border-b-2 border-black text-left"><th className="py-1">Leistung</th><th className="text-right">Menge</th><th className="text-right">Faktor</th><th className="text-right">Einzel</th>{hasDiscount && <th className="text-right">Rabatt</th>}<th className="text-right">Gesamt</th></tr></thead>
           <tbody>
             {inv.type === "ANZAHLUNG" || credit ? (
               <tr className="border-b border-neutral-300">

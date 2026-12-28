@@ -78,6 +78,9 @@ async function paged(root: HTMLElement, parts: HTMLElement[], print: boolean): P
       onclone: (_doc, c) => {
         c.style.width = `${W}px`;
         c.style.background = "transparent";
+        c.dataset.pdf = "1";
+        // html2canvas macht aus ::before/::after eigene Elemente: Das Briefpapier kommt hier aber je A4-Seite dazu
+        c.querySelectorAll(":scope > html2canvaspseudoelement").forEach((x) => x.remove());
         if (!isBare) c.style.paddingBottom = "0";
         c.querySelectorAll<HTMLElement>("[data-pdf-only]").forEach((x) => x.style.setProperty("display", "block", "important"));
         const o = c.getBoundingClientRect();
@@ -105,7 +108,8 @@ async function paged(root: HTMLElement, parts: HTMLElement[], print: boolean): P
         if (blank(ctx, sheet.width, h)) break;
         white();
       }
-      const back = page ? paperNext : paper;
+      // Titelseiten füllen das ganze Blatt, das Briefpapier beginnt danach mit seiner ersten Seite
+      const back = isBare ? null : page > bare.size ? paperNext : paper;
       if (back) ctx.drawImage(back, 0, 0, sheet.width, sheet.height);
       ctx.drawImage(canvas, 0, from, canvas.width, h, 0, Math.round(y * 2), canvas.width, h);
       if (footer && !isBare) ctx.drawImage(footer, 0, Math.round((H - bottom - footerH - (numbers ? NUMBER : 0)) * 2));

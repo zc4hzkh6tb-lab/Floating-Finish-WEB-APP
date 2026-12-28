@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { DocFrame, DocLogo, DocPage, DocPages, Rich, type Vars } from "@/components/docs/DocSheet";
 import { OfferTable } from "@/components/docs/content";
 import PlanEditor from "@/components/PlanEditor";
-import { MAPPE_BLOCKS, companyVars, fillDoc, type DocBlock, type DocLook } from "@/lib/docDesign";
+import { MAPPE_BLOCKS, companyVars, fillDoc, lookPaper, type DocBlock, type DocLook } from "@/lib/docDesign";
 import type { Folder, PartKey } from "@/lib/folder";
 import { eur, lineSum } from "@/lib/labels";
 import { NEED_AREAS } from "@/lib/needs";
@@ -38,7 +38,7 @@ function Text({ children, className = "" }: { children?: string; className?: str
   return <div className={`space-y-2 ${className}`}>{children.split(/\n{2,}/).map((p, i) => <p key={i} className="whitespace-pre-line"><Rich>{p}</Rich></p>)}</div>;
 }
 
-function Part({ k, f, before }: { k: PartKey; f: Folder; before?: string }) {
+function Part({ k, f, before, own }: { k: PartKey; f: Folder; before?: string; own: boolean }) {
   if (k === "beistellung") return <Needs f={f} />;
   if (k === "angebot")
     return (
@@ -46,9 +46,7 @@ function Part({ k, f, before }: { k: PartKey; f: Folder; before?: string }) {
         <div className="flex flex-wrap justify-between gap-4">
           <div className="whitespace-pre-line">{f.job.recipient.join("\n")}</div>
           <div className="text-right text-xs">
-            <div className="font-bold">{f.company.name}</div>
-            <div className="whitespace-pre-line">{f.company.address}</div>
-            <div>{f.company.contact}</div>
+            {own && <><div className="font-bold">{f.company.name}</div><div className="whitespace-pre-line">{f.company.address}</div><div>{f.company.contact}</div></>}
             <div className="mt-2">Angebot A-{f.offer.number} · Projekt #{f.job.number}<br />Datum {f.offer.date}{f.offer.validUntil && <><br />gültig bis {f.offer.validUntil}</>}</div>
           </div>
         </div>
@@ -111,6 +109,8 @@ export const folderVars = (f: Folder): Vars => ({
 export function FolderSheet({ f, look: current, link, portal, confirm, controls, only }: { f: Folder; look: DocLook; link?: string | null; portal?: string | null; confirm?: ReactNode; controls?: ReactNode; only?: PartKey }) {
   const look = { ...current, company: f.company };
   const vars = folderVars(f);
+  // Manches Briefpapier bringt Logo und Anschrift schon mit
+  const own = !lookPaper(look, "mappe")?.complete;
   const first = f.parts[0]?.key === "beistellung";
   const confirmBox = !only && (confirm || link) && (
     <div id={partId("bestaetigen")} className="mt-8 scroll-mt-4" data-keep>
@@ -131,7 +131,7 @@ export function FolderSheet({ f, look: current, link, portal, confirm, controls,
       <Heading>{p.title}</Heading>
       {only && <p className="-mt-2 mb-4 text-xs text-neutral-600">{f.job.eventName} · {f.job.location} · {f.job.days.join(" | ")}</p>}
       {p.key !== "angebot" && <Text className="mb-4">{p.before}</Text>}
-      <Part k={p.key} f={f} before={p.before} />
+      <Part k={p.key} f={f} before={p.before} own={own} />
       <Text className="mt-6">{p.after}</Text>
       {first && p.key === "beistellung" && confirmBox}
     </DocPage>
@@ -140,7 +140,7 @@ export function FolderSheet({ f, look: current, link, portal, confirm, controls,
   const render = (b: DocBlock) => {
     switch (b.type) {
       case "inhalt": return { pages };
-      case "mappenkopf": return <div className="flex items-center justify-between gap-4" data-keep><DocLogo look={look} doc="mappe" /><div className="ml-auto text-right text-xs">Angebot A-{f.offer.number}<br />{f.offer.date}</div></div>;
+      case "mappenkopf": return <div className="flex items-center justify-between gap-4" data-keep>{own && <DocLogo look={look} doc="mappe" />}<div className="ml-auto text-right text-xs">Angebot A-{f.offer.number}<br />{f.offer.date}</div></div>;
       case "mappentitel":
         return (
           <div data-keep>

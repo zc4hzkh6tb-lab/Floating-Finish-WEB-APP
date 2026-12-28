@@ -68,13 +68,14 @@ export function DocFrame({ doc, look, vars, controls, children, after }: { doc: 
   const f = FONTS[d.font];
   const m = paper ?? { top: 10.5, bottom: 0, side: 10.5 };
   const first = paper ? paperImage(paper) : undefined;
+  const next = paper ? nextImage(paper) : undefined;
   return (
     <div
       data-doc-sheet
       data-table={d.table}
       data-head={d.headColor}
       data-paper={first}
-      data-paper-next={paper ? nextImage(paper) : undefined}
+      data-paper-next={next}
       data-preprinted={paper?.preprinted || undefined}
       data-top={m.top}
       data-bottom={m.bottom}
@@ -82,12 +83,13 @@ export function DocFrame({ doc, look, vars, controls, children, after }: { doc: 
       data-numbers={d.pageNumbers || undefined}
       className="mx-auto min-h-screen max-w-3xl bg-white text-black print:max-w-none"
       style={{
-        "--ff-accent": accent, "--ff-on-accent": onColor(accent), "--doc-head": inkOnWhite(accent), "--ff-head": f.head || f.body || SYSTEM, "--doc-side": mm(m.side), "--doc-top": mm(m.top),
+        "--ff-accent": accent, "--ff-on-accent": onColor(accent), "--doc-head": inkOnWhite(accent), "--ff-head": f.head || f.body || SYSTEM, "--doc-side": mm(m.side), "--doc-top": mm(m.top), "--doc-top-phone": `${m.top / 2.1}vw`, "--doc-bottom": `max(2rem, min(${mm(m.bottom)}, ${m.bottom / 2.1}vw))`,
+        "--doc-paper": first ? `url("${first}")` : "none", "--doc-paper-next": next ? `url("${next}")` : "none",
         fontFamily: f.body || SYSTEM, fontSize: TEXT[d.textSize],
       } as CSSProperties}
     >
       {controls && <div className="flex flex-wrap items-center gap-2 border-b border-neutral-300 px-6 py-3 text-[13px] print:hidden sm:px-10">{controls}</div>}
-      <div style={first ? { backgroundImage: `url("${first}")`, backgroundSize: "100% auto", backgroundRepeat: "no-repeat" } : undefined}>{children}</div>
+      {children}
       {!paper?.complete && <Footer look={look} vars={{ ...companyVars(look.company), ...vars }} />}
       {after}
     </div>
@@ -96,7 +98,7 @@ export function DocFrame({ doc, look, vars, controls, children, after }: { doc: 
 
 /** Eine Seite. Ist der Inhalt länger als A4, verteilt ihn das PDF auf mehrere Seiten. */
 export function DocPage({ children, id, bare, tight }: { children: ReactNode; id?: string; bare?: boolean; tight?: boolean }) {
-  const pad = bare ? "" : `px-6 pt-8 sm:px-[var(--doc-side)] sm:pt-[var(--doc-top)] ${tight ? "pb-4" : "pb-8"} print:p-0`;
+  const pad = bare ? "" : `px-6 pt-[max(2rem,var(--doc-top-phone))] sm:px-[var(--doc-side)] sm:pt-[var(--doc-top)] ${tight ? "pb-4" : "pb-8"} print:p-0`;
   return <section id={id} data-doc-page data-doc-bare={bare || undefined} className={`relative scroll-mt-4 print:break-before-page first:print:break-before-auto ${pad}`}>{children}</section>;
 }
 
