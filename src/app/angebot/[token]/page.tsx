@@ -7,7 +7,9 @@ import { SignaturePad } from "@/components/SignaturePad";
 import { prisma } from "@/lib/db";
 import type { Folder } from "@/lib/folder";
 import { onColor } from "@/lib/design";
-import { buildFolder, folderHash, loadFolderLook, offerSum } from "@/lib/folderDb";
+import { lookAccent } from "@/lib/docDesign";
+import { loadDocLook } from "@/lib/docDesignDb";
+import { buildFolder, folderHash, offerSum } from "@/lib/folderDb";
 import { eur } from "@/lib/labels";
 import { offerExpired } from "@/lib/offers";
 import { portalUrl } from "@/lib/portal";
@@ -24,7 +26,7 @@ const inp = "mt-1 w-full rounded border border-neutral-400 bg-white px-3 py-2 te
 export default async function PublicOffer({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ danke?: string; fehler?: string; geaendert?: string }> }) {
   const { token } = await params;
   const sp = await searchParams;
-  const [o, s, look] = await Promise.all([prisma.offer.findUnique({ where: { publicToken: token }, include: { booking: { select: { organizer: true, contactName: true, portalToken: true } } } }), getSettings(), loadFolderLook()]);
+  const [o, s, look] = await Promise.all([prisma.offer.findUnique({ where: { publicToken: token }, include: { booking: { select: { organizer: true, contactName: true, portalToken: true } } } }), getSettings(), loadDocLook()]);
   if (!o || o.status === "ENTWURF") notFound();
   if (!o.viewedAt) await prisma.offer.update({ where: { id: o.id }, data: { viewedAt: new Date() } });
   // Nach der Bestätigung gilt der gespeicherte Stand, auch wenn das Büro später etwas ändert
@@ -82,7 +84,7 @@ export default async function PublicOffer({ params, searchParams }: { params: Pr
     </>
   );
   return (
-    <div className={open ? "pb-20 print:pb-0" : ""} style={{ "--ff-accent": look.accent, "--ff-on-accent": onColor(look.accent) } as React.CSSProperties}>
+    <div className={open ? "pb-20 print:pb-0" : ""} style={{ "--ff-accent": lookAccent(look), "--ff-on-accent": onColor(lookAccent(look)) } as React.CSSProperties}>
       <FolderSheet f={f} look={look} link={link} portal={portal} confirm={confirm} controls={controls} />
       {open && <ConfirmBar target="bestaetigen" price={eur(offerSum(f.offer).gross)} />}
     </div>

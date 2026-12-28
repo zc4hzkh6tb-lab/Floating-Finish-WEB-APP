@@ -11,6 +11,7 @@ export async function saveSettings(f: FormData) {
   await gate("einstellungen", "system.saveSettings", "Einstellungen ändern", f);
   await requireBackoffice();
   for (const key of Object.keys(SETTINGS)) {
+    if (!f.has(key)) continue; // wird an anderer Stelle gepflegt
     const value = String(f.get(key) ?? "");
     await prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
   }

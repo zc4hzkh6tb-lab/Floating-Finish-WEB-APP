@@ -20,6 +20,13 @@ export async function permsOf(u: User): Promise<Perms> {
   return effectivePerms(u.role, r?.perms ?? {});
 }
 
+/** Bilder gehören zu Kundenseiten (Buchungstool) und Dokumenten (Einstellungen). */
+export async function mayUseImages(u: User, levels: Level[]) {
+  if (u.role === "TEAM") return false;
+  const p = await permsOf(u);
+  return levels.includes(p.buchungstool) || levels.includes(p.einstellungen);
+}
+
 /** Seite nur mit mindestens Leserecht im Bereich. */
 export async function requireArea(area: Area, min: Level = "VIEW") {
   const user = await requireBackoffice();

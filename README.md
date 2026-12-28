@@ -48,11 +48,20 @@ Alternativ manuell:
 
 ## Gestaltung der Kundenseiten
 
-Backoffice → Einstellungen → Buchungsseite → **Gestaltung** (`/backoffice/gestaltung`): Bausteine je Seite, Farben, Schrift, Logo, Social Media, Paketbilder, mit Live-Vorschau.
+Backoffice → Einstellungen → Allgemein → **Gestaltung** (`/backoffice/gestaltung`): Bausteine je Seite, Farben, Schrift, Logo, Social Media, Paketbilder, mit Live-Vorschau.
 
 - Regeln, Felder je Baustein und Farbberechnung: `src/lib/design.ts`. Neuer Baustein: Eintrag in `BLOCKS` plus Darstellung in `src/components/site/Blocks.tsx`, der Editor baut die Felder selbst.
 - Lesen: `loadDesign()` aus `src/lib/designDb.ts`. Gespeichert in `Setting` (`gestaltung.entwurf`, `gestaltung.live`, `gestaltung.vorher`).
 - Bilder liegen in der Tabelle `SiteImage` (im Datenbank-Backup enthalten) und sind öffentlich unter `/bilder/[id]`.
+
+## Gestaltung der Dokumente und PDFs
+
+Backoffice → Einstellungen → Gestaltung → **Dokumente & PDFs** (`/backoffice/einstellungen/dokumente`, Recht „Einstellungen“): Bausteine je Dokument, Titelseiten, Briefpapiere, Logo, Farben, Tabellen, Fußzeile, mit Live-Vorschau. Nicht enthalten: QR-Etiketten und der Druck aus dem Plan-Editor.
+
+- Dokumente, Bausteine und Felder: `src/lib/docDesign.ts`. Darstellung: `src/components/docs/DocSheet.tsx` (Rahmen, freie Bausteine) und `content.tsx` (Tabellen). Ein neues Dokument braucht einen Eintrag in `DOCS`, Beispieldaten in `src/app/vorschau/dokument/samples.ts` und eine Seite mit `<DocSheet doc="…">`.
+- Lesen: `loadDocLook()` aus `src/lib/docDesignDb.ts`. Gespeichert in `Setting` (`dokumente.entwurf`, `dokumente.live`, `dokumente.vorher`). Solange nichts veröffentlicht ist, gelten die früheren Einstellungen (`mappe`, `briefpapier_url`, `rechnung_text`).
+- PDF und Drucken laufen beide über `src/lib/pdf.ts`: Briefpapier, Ränder, Fußzeile und Seitenzahl kommen dort auf jede A4-Seite. Beim Drucken fehlt vorgedrucktes Briefpapier absichtlich.
+- Auf Rechnungen lassen sich Briefkopf, Titelzeile und Inhalt nicht ausblenden.
 
 ## Backoffice-Module (Stand 27.11.2026)
 
@@ -120,7 +129,7 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - Eine Mappe je Angebot: Kurztext, Inhalt, Beistellungen mit Bestätigung, Angebot, Material, Pläne, LED-Daten. Inhalt baut `buildFolder` in `src/lib/folderDb.ts`, Anzeige `src/components/FolderSheet.tsx` (Kunde `/angebot/[token]`, Backoffice `/backoffice/angebote/[id]/mappe`). Interne Gerätelisten werden vor der Ausgabe entfernt.
 - **Bestätigung:** Der Kunde bestätigt genau den Stand, den er sieht (Prüfsumme im Formular). Der Stand wird in `Offer.accepted` gespeichert und danach immer angezeigt.
 - **Beistellungen:** Vorlagen unter `/backoffice/daten/beistellungen`, je Job in `JobNeed`.
-- **Aussehen und Texte** unter `/backoffice/einstellungen/mappe` (Setting `mappe`); Logo, Farbe und Bilder kommen aus der Gestaltung.
+- **Aussehen und Texte** unter Gestaltung → Dokumente & PDFs. Aufbau und Texte werden mit der Bestätigung eingefroren, nur Farben, Logo und Briefpapier folgen der aktuellen Gestaltung.
 - **PDF** entsteht im Browser (`src/lib/pdf.ts`): Jedes `data-doc-page` beginnt auf einer neuen Seite, Links bleiben klickbar.
 - **Automatische Mails** (`src/lib/autoMail.ts`) nach einer Anfrage und nach der Bestätigung, höchstens drei je Adresse und Stunde.
 - **Kundenportal** (`src/lib/portal.ts`): Der Link entsteht automatisch mit der Anfrage oder der Angebotsfreigabe und steht in den Kundenmails und in der Mappe. Sperrt das Büro das Portal, wird kein neuer Link angelegt. Dateien aus dem Büro sind erst nach der Freigabe sichtbar (`CustomerFile.visibleToCustomer`).
