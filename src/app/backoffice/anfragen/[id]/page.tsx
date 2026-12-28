@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { LED_PLACEMENTS, LED_SOURCE, ledOnSiteNeeds, type LedPlacement, type LedSource } from "@/lib/booking";
 import { COST_CATS, INVOICE_STATUS, INVOICE_TYPES, RENT_STATUS, gross } from "@/lib/pricing";
 import { jobCalc } from "@/lib/calc";
+import { catLabel, planKey } from "@/lib/purchases";
 import { seriesPerDay } from "@/lib/funding";
 import { jobFunding } from "@/lib/fundingDb";
 import { jobMaterialCost } from "@/lib/costingDb";
@@ -931,6 +932,7 @@ async function TabKalkulation({ b }: { b: Job }) {
           {row("Zumiete / Fremdleistung (EK)", c.rentCost)}
           {row("Honorare & Fahrtkosten Crew", c.staffCost)}
           {row("Nebenkosten", c.extra)}
+          {c.purchases.length > 0 && row("Eingangsrechnungen", c.billed)}
           {row("Summe Kosten", c.cost, "border-t border-neutral-700 pt-1 font-semibold")}
         </div>
         <p className="mt-2 text-xs text-neutral-500">Rabatte und Mietstaffel sind im Erlös schon berücksichtigt.</p>
@@ -957,12 +959,25 @@ async function TabKalkulation({ b }: { b: Job }) {
         </div>
         <p className="mt-3 text-xs text-neutral-500">Anteil für {own.days} {own.days === 1 ? "Veranstaltungstag" : "Veranstaltungstage"}, gerechnet mit den erwarteten Vermietungen im Jahr. {own.sum.estimated > 0 && `Davon sind ${eur(own.sum.estimated)} aus den Vorgaben geschätzt. `}{own.missing > 0 && `Bei ${own.missing} ${own.missing === 1 ? "Artikel" : "Artikeln"} fehlt der Neupreis. `}Die Werte stammen aus den <Link href="/backoffice/materialkosten" className="text-amber-400">Materialkosten</Link>.</p>
       </Card>
+      {c.purchases.length > 0 && (
+        <Card title="Eingangsrechnungen zu diesem Job">
+          {c.purchases.map((l) => (
+            <div key={l.id} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
+              <Link href={`/backoffice/eingangsrechnungen/${l.invoice.id}`} className="font-mono text-amber-400">E-{l.invoice.number}</Link>
+              <span className="min-w-0 flex-1">{l.invoice.supplierName} <span className="text-xs text-neutral-500">{l.name} · {catLabel(l.category)}{l.covers.length > 0 && " · ersetzt geplante Kosten"}</span></span>
+              <span>{eur(l.net)}</span>
+            </div>
+          ))}
+          <p className="mt-2 text-xs text-neutral-500">Beträge netto. Kosten mit „✓ Rechnung da“ zählen nicht mehr mit ihrem geplanten Betrag, sondern mit dem Betrag der Rechnung.</p>
+        </Card>
+      )}
       <Card title="Zumiete & Fremdleistung (Lieferant, Status, Einkauf)">
         {c.rentIn.length === 0 && <p className="text-sm text-neutral-500">Keine Zumiet-Positionen. Markiere im Positionen-Editor „Zum.“, dann erscheinen sie hier.</p>}
         {c.rentIn.map((p) => (
           <form key={p.id} action={saveCostPrice} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
             <input type="hidden" name="id" value={p.id} /><input type="hidden" name="bookingId" value={b.id} />
             <span className="flex-1">{p.quantity.toLocaleString("de-DE")}× {p.name} <span className="text-xs text-neutral-500">Faktor {p.days.toLocaleString("de-DE")} · VK {eur(p.unitPrice)}</span></span>
+            {c.covered.has(planKey.position(p.id)) && <span className="text-xs text-emerald-400">✓ Rechnung da</span>}
             {p.rentIn && (
               <>
                 <select name="supplierId" defaultValue={p.supplierId ?? ""} disabled={ro} className="input !w-auto !py-1 text-xs"><option value="">Lieferant …</option>{suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
@@ -982,6 +997,7 @@ async function TabKalkulation({ b }: { b: Job }) {
           <form key={s.id} action={saveStaffFee} className="flex flex-wrap items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
             <input type="hidden" name="id" value={s.id} /><input type="hidden" name="bookingId" value={b.id} />
             <span className="flex-1">{s.user.name} <span className="text-xs text-neutral-500">{s.task} · {s.days.length} Tag(e) · {s.status === "ZUGESAGT" ? "zugesagt" : "angefragt"}</span></span>
+            {c.covered.has(planKey.staff(s.id)) && <span className="text-xs text-emerald-400">✓ Rechnung da</span>}
             <label className="text-xs text-neutral-400">Honorar</label>
             <input name="fee" defaultValue={s.fee ?? ""} disabled={ro} className="input !w-24 !py-1" />
             <label className="text-xs text-neutral-400">Fahrt</label>
@@ -995,6 +1011,7 @@ async function TabKalkulation({ b }: { b: Job }) {
           <div key={x.id} className="flex items-center gap-2 border-b border-neutral-800 py-1.5 text-sm">
             <span className="w-40 text-xs text-neutral-400">{COST_CATS[x.category] ?? x.category}</span>
             <span className="flex-1">{x.name}</span>
+            {c.covered.has(planKey.cost(x.id)) && <span className="text-xs text-emerald-400">✓ Rechnung da</span>}
             <span>{eur(x.amount)}</span>
             {!ro && <form action={deleteJobCost}><input type="hidden" name="id" value={x.id} /><input type="hidden" name="bookingId" value={b.id} /><button className="text-red-400">×</button></form>}
           </div>

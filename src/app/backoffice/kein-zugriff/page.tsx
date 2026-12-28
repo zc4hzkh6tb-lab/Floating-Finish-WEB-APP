@@ -8,6 +8,7 @@ export const metadata = { title: "Kein Zugriff" };
 const START: Record<Area, string> = {
   jobs: "/backoffice",
   angebote: "/backoffice/angebote",
+  einkauf: "/backoffice/eingangsrechnungen",
   plaene: "/backoffice/plaene",
   material: "/backoffice/inventar",
   kontakte: "/backoffice/veranstalter",

@@ -107,6 +107,13 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **Plan** (`jobMaterialCost`, Finanzen im Job): Jahreskosten geteilt durch die erwarteten Miettage, Abos ohne Gerät durch „Veranstaltungstage pro Jahr“ aus den Vorgaben.
 - **Tatsächlich** (`materialReport`, Auswertungen → Materialkosten): Jeder Artikel legt die Kosten des Jahres auf die Miettage durchgeführter Jobs um. Der Rest erscheint als „Ohne Einsatz“. Summe auf Jobs plus „Ohne Einsatz“ ergibt immer die Gesamtkosten.
 - Das sind rechnerische Kosten. Bezahlte Rechnungen für Geräte, Wartung und Abos dürfen im Job nicht zusätzlich abgezogen werden.
+### Eingangsrechnungen und Ergebnis (Stand 28.12.2026)
+
+- `/backoffice/eingangsrechnungen` (Menü Finanzen → Rechnungen, eigenes Recht „Einkauf & Eingangsrechnungen“). Hochladen als PDF, XML oder Foto; der Beleg liegt in der Datenbank (`PurchaseFile`) und ist damit im Backup.
+- **Auslesen** ohne KI in `src/lib/einvoice.ts`: XRechnung (UBL, CII) und ZUGFeRD vollständig, bei normalen PDFs Vorschläge nach Mustern aus dem Text. Scans und Fotos trägt man von Hand ein.
+- Eine Rechnung zählt erst, wenn sie geprüft ist (`CHECKED` in `src/lib/purchasesDb.ts`).
+- **Keine Doppelzählung:** Eine Rechnungszeile kann geplante Jobkosten ersetzen (`PurchaseLine.covers`), dann zählt in `jobCalc` und in der Auswertung nur die Rechnung. Nur Kostenarten mit `job: true` (`src/lib/purchases.ts`) lassen sich Jobs zuordnen. Geräte, Wartung und Abos verteilt allein die Materialkosten-Umlage.
+- **Auswertung „Einnahmen & Ausgaben“:** `src/lib/ledger.ts`. Kaufpreise im Inventar zählen dort nie als Ausgabe.
 
 ### Auftraggebermappe (Stand 27.12.2026)
 

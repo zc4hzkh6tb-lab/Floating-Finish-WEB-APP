@@ -394,7 +394,7 @@ async function seedV3() {
 
   await ifEmpty(() => prisma.accessRole.count(), async () => {
     const r = (jobs: string, angebote: string, plaene: string, material: string, kontakte: string, personal: string, buchungstool: string, auswertungen: string, einstellungen: string) =>
-      ({ jobs, angebote, plaene, material, kontakte, personal, buchungstool, auswertungen, einstellungen });
+      ({ jobs, angebote, einkauf: "NONE", plaene, material, kontakte, personal, buchungstool, auswertungen, einstellungen });
     await prisma.accessRole.createMany({
       data: [
         { name: "Produktionsleiter", sortOrder: 0, description: "Plant Jobs, Material und Pläne. Personal nur ansehen. (Beispiel)", perms: r("EDIT", "EDIT", "EDIT", "EDIT", "EDIT", "VIEW", "VIEW", "VIEW", "NONE") },

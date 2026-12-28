@@ -4,6 +4,7 @@ import type { Role } from "@prisma/client";
 export const AREAS = [
   ["jobs", "Jobs & Anfragen", "Job-Seiten, Status, Material, Personalanfragen, Pläne im Job"],
   ["angebote", "Angebote & Preise", "Angebote erstellen, ändern, versenden, Kostenrechner"],
+  ["einkauf", "Einkauf & Eingangsrechnungen", "Rechnungen von Lieferanten erfassen, prüfen, bezahlen; Einnahmen & Ausgaben in den Auswertungen"],
   ["plaene", "Vorlagen & Plan-Symbole", "Event-Vorlagen, Plan-Vorlagen, Checklisten-Vorlagen, Plan-Symbole"],
   ["material", "Inventar & Anlagen", "Artikel, Geräte, Anlagen, Artikelkategorien"],
   ["kontakte", "Veranstalter, Locations, Lieferanten", "Kundendaten, Veranstaltungsorte, Zumiet-Partner"],
@@ -67,6 +68,7 @@ export function areaForPath(path: string): Area | "system" | null {
   const map: Record<string, Area | "system"> = {
     angebote: "angebote",
     rechnungen: "angebote",
+    eingangsrechnungen: "einkauf",
     kalkulation: "angebote",
     materialkosten: "angebote",
     plaene: "plaene",
