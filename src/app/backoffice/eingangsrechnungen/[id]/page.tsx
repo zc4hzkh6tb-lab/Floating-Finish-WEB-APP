@@ -9,6 +9,7 @@ import { deletePurchase, setPurchaseStatus } from "../../purchase-actions";
 import { Back, Page } from "../../ui";
 import { PurchaseForm } from "../Form";
 import { formOptions } from "../formData";
+import { StockLines } from "../StockLines";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Eingangsrechnung" };
@@ -16,8 +17,8 @@ export const metadata = { title: "Eingangsrechnung" };
 const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? "";
 const show = (d: Date) => d.toLocaleDateString("de-DE", { timeZone: "UTC" });
 
-export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; fehlt?: string }> }) {
-  const { level } = await requireArea("einkauf");
+export default async function PurchasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; fehlt?: string; bestand?: string }> }) {
+  const { level, perms } = await requireArea("einkauf");
   const { id } = await params;
   const sp = await searchParams;
   const inv = await prisma.purchaseInvoice.findUnique({ where: { id }, include: { lines: { orderBy: { sortOrder: "asc" } }, file: { select: { name: true, mime: true, size: true } } } });
@@ -58,7 +59,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
         <PurchaseForm
           key={`${inv.status}-${inv.lines[0]?.id ?? ""}`}
           head={{ id, status: inv.status, supplierName: inv.supplierName, invoiceNo: inv.invoiceNo ?? "", date: day(inv.date), dueDate: day(inv.dueDate), vat: inv.vat, note: inv.note ?? "" }}
-          lines={inv.lines.map((l) => ({ name: l.name, quantity: l.quantity, net: l.net, vatRate: l.vatRate, category: isCat(l.category) ? l.category : "SONSTIGES", bookingId: l.bookingId, articleId: l.articleId, covers: l.covers }))}
+          lines={inv.lines.map((l) => ({ id: l.id, stocked: !!l.stockedAt, name: l.name, quantity: l.quantity, net: l.net, vatRate: l.vatRate, category: isCat(l.category) ? l.category : "SONSTIGES", bookingId: l.bookingId, articleId: l.articleId, covers: l.covers }))}
           readOnly={ro}
           {...options}
         />
@@ -71,6 +72,7 @@ export default async function PurchasePage({ params, searchParams }: { params: P
           </aside>
         )}
       </div>
+      {!open && <StockLines lines={inv.lines} error={sp.bestand} canBook={perms.material === "EDIT" || perms.material === "REQUEST"} />}
     </Page>
   );
 }

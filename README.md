@@ -122,6 +122,7 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **Auslesen** ohne KI in `src/lib/einvoice.ts`: XRechnung (UBL, CII) und ZUGFeRD vollständig, bei normalen PDFs Vorschläge nach Mustern aus dem Text. Scans und Fotos trägt man von Hand ein.
 - Eine Rechnung zählt erst, wenn sie geprüft ist (`CHECKED` in `src/lib/purchasesDb.ts`).
 - **Keine Doppelzählung:** Eine Rechnungszeile kann geplante Jobkosten ersetzen (`PurchaseLine.covers`), dann zählt in `jobCalc` und in der Auswertung nur die Rechnung. Nur Kostenarten mit `job: true` (`src/lib/purchases.ts`) lassen sich Jobs zuordnen. Geräte, Wartung und Abos verteilt allein die Materialkosten-Umlage.
+- **In den Bestand übernehmen:** `stockPurchaseLine` bucht eine geprüfte Zeile (Geräte, Kabel/Verbrauch) über `stockBooking.ts`, höchstens einmal (`PurchaseLine.stockedAt`). Kaufpreis und Kaufdatum am Gerät kommen aus der Rechnung.
 - **Auswertung „Einnahmen & Ausgaben“:** `src/lib/ledger.ts`. Kaufpreise im Inventar zählen dort nie als Ausgabe.
 
 ### Auftraggebermappe (Stand 27.12.2026)

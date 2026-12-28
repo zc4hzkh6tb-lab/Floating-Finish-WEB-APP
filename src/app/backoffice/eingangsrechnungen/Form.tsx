@@ -91,8 +91,8 @@ export function PurchaseForm({ head, lines, jobs, articles, suppliers, readOnly 
                   <select value={r.bookingId ?? ""} onChange={(e) => void pickJob(r, e.target.value || null)} className="input"><option value="">kein Job (allgemeine Kosten)</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.label}</option>)}</select>
                 </L>
               ) : (
-                <L label="Artikel im Inventar (optional)" className="col-span-2">
-                  <select value={r.articleId ?? ""} onChange={(e) => patch(r.key, { articleId: e.target.value || null })} className="input"><option value="">–</option>{articles.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
+                <L label="Artikel im Inventar" className="col-span-2">
+                  <select value={r.articleId ?? ""} disabled={r.stocked} onChange={(e) => patch(r.key, { articleId: e.target.value || null })} className="input"><option value="">–</option>{articles.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
                 </L>
               )}
               {plan && plan.length > 0 && (
@@ -113,7 +113,7 @@ export function PurchaseForm({ head, lines, jobs, articles, suppliers, readOnly 
                   </div>
                 </fieldset>
               )}
-              {rows.length > 1 && !readOnly && <div className="col-span-2 sm:col-span-6"><button type="button" onClick={() => { setRows((l) => l.filter((x) => x.key !== r.key)); setVat(null); }} className="text-xs text-red-400">Zeile entfernen</button></div>}
+              {rows.length > 1 && !readOnly && !r.stocked && <div className="col-span-2 sm:col-span-6"><button type="button" onClick={() => { setRows((l) => l.filter((x) => x.key !== r.key)); setVat(null); }} className="text-xs text-red-400">Zeile entfernen</button></div>}
             </div>
           );
         })}
