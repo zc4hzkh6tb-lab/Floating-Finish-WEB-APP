@@ -45,6 +45,7 @@ export const SETTINGS_NAV: NavGroup[] = [
   g("firma", "Allgemein",
     i("Firmendaten & Texte", "/einstellungen"),
     i("Dokumente & Mappe", "/einstellungen/mappe"),
+    i("Datensicherung", "/sicherung"),
     i("Kalendergruppen", "/daten/kalendergruppen"),
     i("Plan-Symbole", ["/daten/plan-symbole", "Plan-Symbole"], ["/plaene/sets", "Symbol-Sets"])),
   g("mitarbeiter", "Mitarbeiter",
