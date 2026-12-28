@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { MAX_SUMMARY, type PartKey } from "@/lib/folder";
-import { buildFolder, loadFolderConfig } from "@/lib/folderDb";
+import { loadDocDesign } from "@/lib/docDesignDb";
+import { buildFolder } from "@/lib/folderDb";
 import { requireArea } from "@/lib/gate";
 import { mailConfigured } from "@/lib/mail";
 import { NEED_AREAS } from "@/lib/needs";
@@ -19,7 +20,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const o = await prisma.offer.findUnique({ where: { id }, include: { booking: { include: { needs: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }, plans: { orderBy: { createdAt: "asc" } } } } } });
   if (!o) notFound();
-  const [f, c] = await Promise.all([buildFolder(id), loadFolderConfig()]);
+  const [f, { mappe: c }] = await Promise.all([buildFolder(id), loadDocDesign()]);
   const b = o.booking;
   const doc = `/backoffice/angebote/${o.id}/mappe/druck`;
   const hid = <><input type="hidden" name="offerId" value={o.id} /><input type="hidden" name="bookingId" value={b.id} /></>;
@@ -68,7 +69,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
               return (
                 <div key={p.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                   <label className="flex min-w-64 items-center gap-2"><input type="checkbox" name="part" value={p.key} disabled={off || p.key === "angebot"} defaultChecked={p.key === "angebot" || (!off && !o.folderHidden.includes(p.key))} className="size-4 accent-amber-500" />{p.title}</label>
-                  {shown.has(p.key) ? <Link href={`${doc}?teil=${p.key}`} target="_blank" className="text-amber-400 hover:underline">Einzeln öffnen</Link> : <span className="text-neutral-500">{off ? "in den Einstellungen ausgeschaltet" : o.folderHidden.includes(p.key) ? "ausgeblendet" : empty[p.key]}</span>}
+                  {shown.has(p.key) ? <Link href={`${doc}?teil=${p.key}`} target="_blank" className="text-amber-400 hover:underline">Einzeln öffnen</Link> : <span className="text-neutral-500">{off ? "in der Gestaltung ausgeschaltet" : o.folderHidden.includes(p.key) ? "ausgeblendet" : empty[p.key]}</span>}
                 </div>
               );
             })}
@@ -100,7 +101,7 @@ export default async function FolderPage({ params }: { params: Promise<{ id: str
           </form>
         )}
       </Card></div>
-      <p className="text-sm text-neutral-500">Titel, Reihenfolge, Bilder und den Text zur Bestätigung änderst du für alle Mappen unter <Link href="/backoffice/einstellungen/mappe" className="text-amber-400 hover:underline">Dokumente & Mappe</Link>.</p>
+      <p className="text-sm text-neutral-500">Titel, Reihenfolge, Bilder und den Text zur Bestätigung änderst du für alle Mappen unter <Link href="/backoffice/einstellungen/dokumente" className="text-amber-400 hover:underline">Gestaltung → Dokumente</Link>.</p>
       <datalist id="orte">{["am Regieplatz", "an der LED-Wand", "am Start", "am Ziel"].map((x) => <option key={x} value={x} />)}</datalist>
     </Page>
   );

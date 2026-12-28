@@ -44,7 +44,7 @@ export const MAIN_NAV: NavGroup[] = [
 export const SETTINGS_NAV: NavGroup[] = [
   g("firma", "Allgemein",
     i("Firmendaten & Texte", "/einstellungen"),
-    i("Dokumente & Mappe", "/einstellungen/mappe"),
+    i("Gestaltung", ["/gestaltung", "Kundenseiten"], ["/einstellungen/dokumente", "Dokumente & PDFs"]),
     i("Kalendergruppen", "/daten/kalendergruppen"),
     i("Plan-Symbole", ["/daten/plan-symbole", "Plan-Symbole"], ["/plaene/sets", "Symbol-Sets"])),
   g("mitarbeiter", "Mitarbeiter",
@@ -53,7 +53,6 @@ export const SETTINGS_NAV: NavGroup[] = [
     i("Positionen & Nachweise", ["/daten/positionen", "Positionen"], ["/daten/qualifikationen", "Qualifikationen"], ["/daten/fuehrerscheine", "Führerscheine"]),
     own(i("Zugänge & Rechte", ["/nutzer", "Zugänge & Rechte"], ["/nutzer?tab=genehmigungen", "Genehmigungen"]))),
   g("buchung", "Buchungsseite",
-    i("Gestaltung", "/gestaltung"),
     i("Pakete", "/stammdaten/pakete"),
     i("Add-ons & Regeln", ["/stammdaten/addons", "Add-ons"], ["/stammdaten/addon-anlagen", "Add-ons je Anlage"], ["/daten/regeln", "Regeln"]),
     i("Serien & Klassen", ["/stammdaten/serien", "Serien"], ["/stammdaten/klassen", "Klassen"]),

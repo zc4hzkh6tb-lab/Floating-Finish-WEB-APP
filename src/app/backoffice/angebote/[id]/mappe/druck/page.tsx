@@ -3,7 +3,8 @@ import { FolderSheet } from "@/components/FolderSheet";
 import { MailDoc, PdfButton } from "@/components/MailDoc";
 import { prisma } from "@/lib/db";
 import { FOLDER_PARTS, type Folder, type PartKey } from "@/lib/folder";
-import { buildFolder, loadFolderLook } from "@/lib/folderDb";
+import { loadDocLook } from "@/lib/docDesignDb";
+import { buildFolder } from "@/lib/folderDb";
 import { requireArea } from "@/lib/gate";
 import { offerExpired } from "@/lib/offers";
 import { portalUrl } from "@/lib/portal";
@@ -21,7 +22,7 @@ export default async function FolderPrint({ params, searchParams }: { params: Pr
   const o = await prisma.offer.findUnique({ where: { id }, include: { booking: { select: { eventName: true, portalToken: true } } } });
   if (!o) notFound();
   const confirmed = o.status === "ANGENOMMEN" && !!o.accepted && sp.stand !== "aktuell";
-  const [f, look, to, origin] = await Promise.all([confirmed ? (o.accepted as unknown as Folder) : buildFolder(id), loadFolderLook(), mailTo(o.bookingId), siteOrigin()]);
+  const [f, look, to, origin] = await Promise.all([confirmed ? (o.accepted as unknown as Folder) : buildFolder(id), loadDocLook(), mailTo(o.bookingId), siteOrigin()]);
   if (!f) notFound();
   const only = sp.teil && Object.hasOwn(FOLDER_PARTS, sp.teil) ? (sp.teil as PartKey) : undefined;
   const part = only && f.parts.find((p) => p.key === only);

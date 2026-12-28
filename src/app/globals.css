@@ -39,10 +39,17 @@
 .ff-site .btn-primary:hover { background-color: color-mix(in srgb, var(--ff-accent) 88%, var(--ff-on-accent)); }
 /* Dokumente bleiben Papier: weiß mit schwarzer Schrift, unabhängig von der Gestaltung */
 .ff-paper [data-doc-sheet] {
-  color-scheme: light; font-family: ui-sans-serif, system-ui, sans-serif;
+  color-scheme: light;
   --color-black: #000; --color-neutral-300: #d4d4d4; --color-neutral-400: #a1a1a1; --color-neutral-500: #737373; --color-neutral-600: #525252; --color-neutral-700: #404040;
-  --ff-head: ui-sans-serif, system-ui, sans-serif;
 }
+/* Dokumenten-Baukasten: Tabellen und Überschriften, siehe src/lib/docDesign.ts */
+[data-doc-sheet] :is(h1, h2, h3) { font-family: var(--ff-head, inherit); }
+[data-doc-sheet][data-head="akzent"] :is(h1, h2, h3):not(.text-white *) { color: var(--doc-head); }
+[data-doc-sheet]:is([data-table="akzent"], [data-table="flaeche"]) :is(thead tr, h2, .doc-total) { border-color: var(--ff-accent); }
+[data-doc-sheet][data-table="flaeche"] thead th { background-color: var(--ff-accent); color: var(--ff-on-accent); }
+[data-doc-sheet][data-table="flaeche"] :is(th, td):first-child { padding-left: 0.4rem; }
+[data-doc-sheet][data-table="flaeche"] :is(th, td):last-child { padding-right: 0.4rem; }
+[data-doc-sheet][data-table="zebra"] tbody tr:nth-child(even) { background-color: rgb(0 0 0 / 0.045); }
 /* Steht nur im PDF und im Ausdruck, z. B. der Knopf zur Online-Bestätigung */
 @media screen { [data-pdf-only] { display: none; } }
 .ff-site .ff-paper [data-doc-sheet] :is(h1, h2) { text-transform: none; letter-spacing: normal; }

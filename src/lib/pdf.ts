@@ -8,42 +8,24 @@ function blank(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 const skip = (n: Element) => n.classList?.contains("print:hidden") ?? false;
 
-/** Erzeugt aus dem Dokument (Element mit data-doc-sheet) ein A4-PDF – Steuerelemente (print:hidden) werden ausgelassen. */
-export async function makePdf(): Promise<Blob> {
+/** Kann das Dokument auf dieser Seite sauber auf A4-Seiten verteilt werden? */
+export const hasPages = () => !!document.querySelector("[data-doc-sheet] [data-doc-page]");
+
+/**
+ * Erzeugt aus dem Dokument (Element mit data-doc-sheet) ein A4-PDF – Steuerelemente (print:hidden) werden ausgelassen.
+ * print lässt vorgedrucktes Briefpapier weg, weil es schon im Drucker liegt.
+ */
+export async function makePdf(print = false): Promise<Blob> {
   const el = document.querySelector<HTMLElement>("[data-doc-sheet]");
   if (!el) throw new Error("Dokument nicht gefunden");
   const pages = [...el.querySelectorAll<HTMLElement>("[data-doc-page]")];
-  return pages.length ? paged(el, pages) : flat(el);
-}
-
-async function flat(el: HTMLElement): Promise<Blob> {
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas-pro"), import("jspdf")]);
-  const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, ignoreElements: skip,
-    // Bildschirm-Mindesthöhe weglassen, damit keine leere Folgeseite entsteht
-    onclone: (doc) => { const c = doc.querySelector<HTMLElement>("[data-doc-sheet]"); if (c) c.style.minHeight = "0"; },
-  });
-  const pdf = new jsPDF({ unit: "mm", format: "a4" });
-  const pageH = Math.floor((canvas.width * 297) / 210);
-  for (let y = 0, i = 0; y < canvas.height; y += pageH, i++) {
-    const part = document.createElement("canvas");
-    part.width = canvas.width;
-    part.height = Math.min(pageH, canvas.height - y);
-    const ctx = part.getContext("2d")!;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, part.width, part.height);
-    ctx.drawImage(canvas, 0, y, canvas.width, part.height, 0, 0, canvas.width, part.height);
-    if (i > 0 && blank(ctx, part.width, part.height)) break; // leerer Rest → keine Extraseite
-    if (i > 0) pdf.addPage();
-    pdf.addImage(part.toDataURL("image/jpeg", 0.85), "JPEG", 0, 0, 210, (part.height * 210) / canvas.width);
-  }
-  return pdf.output("blob");
+  return paged(el, pages, print);
 }
 
 const W = 794; // A4-Breite in CSS-Pixeln
 const H = 1123;
-const TOP = 40; // Rand oben auf Folgeseiten
-const BOTTOM = 56; // Platz für die Fußzeile
 const MM = 210 / W;
+const NUMBER = 22; // Platz für die Seitenzahl
 type Box = { top: number; bottom: number };
 type Anchor = { x: number; y: number; w: number; h: number; href: string };
 
@@ -68,23 +50,35 @@ export function pageCut(start: number, limit: number, total: number, boxes: Box[
   return y > start + 80 ? y : limit;
 }
 
-/** Mappe: Jeder Teil (data-doc-page) beginnt auf einer neuen Seite, Links bleiben im PDF anklickbar. */
-async function paged(root: HTMLElement, parts: HTMLElement[]): Promise<Blob> {
+/** Jede data-doc-page beginnt auf einer neuen Seite. Briefpapier, Ränder und Fußzeile gelten für jede A4-Seite, Links bleiben anklickbar. */
+async function paged(root: HTMLElement, parts: HTMLElement[], print: boolean): Promise<Blob> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas-pro"), import("jspdf")]);
-  const paper = root.dataset.letterhead ? await loadImage(root.dataset.letterhead) : null;
+  await document.fonts.ready;
+  const load = (src?: string) => (src && !(print && root.dataset.preprinted) ? loadImage(src) : null);
+  const [paper, paperNext] = await Promise.all([load(root.dataset.paper), load(root.dataset.paperNext)]);
+  const top = Number(root.dataset.top ?? 10.5) / MM;
+  const bottom = Number(root.dataset.bottom ?? 0) / MM;
+  const numbers = !!root.dataset.numbers;
+  const options = { scale: 2, backgroundColor: null, useCORS: true, ignoreElements: skip, windowWidth: 1100 };
+  const footerEl = root.querySelector<HTMLElement>("[data-doc-footer]");
+  const footer = footerEl && (await html2canvas(footerEl, { ...options, onclone: (_doc, c) => { c.style.width = `${W}px`; } }));
+  const footerH = footer ? footer.height / 2 : 0;
+  const reserve = Math.max(bottom + footerH + (numbers ? NUMBER : 0), 24);
   const pdf: Pdf = new jsPDF({ unit: "mm", format: "a4" });
   const found: (Anchor & { page: number })[] = [];
   const firstPage = new Map<string, number>();
+  const bare = new Set<number>();
   let page = 0;
-  for (const [n, el] of parts.entries()) {
+  for (const el of parts) {
     let boxes: Box[] = [];
     let anchors: Anchor[] = [];
+    const isBare = !!el.dataset.docBare;
     const canvas = await html2canvas(el, {
-      scale: 2, backgroundColor: null, useCORS: true, ignoreElements: skip, windowWidth: 1100,
-      onclone: (doc) => {
-        const c = doc.querySelectorAll<HTMLElement>("[data-doc-page]")[n];
+      ...options,
+      onclone: (_doc, c) => {
         c.style.width = `${W}px`;
         c.style.background = "transparent";
+        if (!isBare) c.style.paddingBottom = "0";
         c.querySelectorAll<HTMLElement>("[data-pdf-only]").forEach((x) => x.style.setProperty("display", "block", "important"));
         const o = c.getBoundingClientRect();
         const rel = (x: Element) => { const r = x.getBoundingClientRect(); return { top: r.top - o.top, bottom: r.bottom - o.top, x: r.left - o.left, w: r.width, h: r.height }; };
@@ -93,29 +87,34 @@ async function paged(root: HTMLElement, parts: HTMLElement[]): Promise<Blob> {
         anchors = [...c.querySelectorAll<HTMLAnchorElement>("a[href]")].map((a) => { const r = rel(a); return { x: r.x, y: r.top, w: r.w, h: r.h, href: a.getAttribute("href")! }; }).filter((a) => a.w > 0 && a.h > 0);
       },
     });
-    const total = canvas.height / 2;
+    const total = isBare ? Math.min(H, canvas.height / 2) : canvas.height / 2;
     for (let start = 0, i = 0; start < total - 1; i++) {
-      const top = i ? TOP : 0;
-      const end = pageCut(start, start + H - top - BOTTOM, total, boxes);
+      const y = i ? top : 0;
+      const end = isBare ? total : pageCut(start, start + H - y - reserve, total, boxes);
+      const h = Math.round((end - start) * 2);
       const sheet = document.createElement("canvas");
       sheet.width = W * 2;
       sheet.height = H * 2;
       const ctx = sheet.getContext("2d")!;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, sheet.width, sheet.height);
+      const white = () => { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, sheet.width, sheet.height); };
+      const from = Math.round(start * 2);
+      white();
       if (i > 0) {
         // Nur noch Rand übrig → keine Extraseite
-        ctx.drawImage(canvas, 0, start * 2, canvas.width, (end - start) * 2, 0, 0, canvas.width, (end - start) * 2);
-        if (blank(ctx, sheet.width, Math.ceil((end - start) * 2))) break;
-        ctx.fillRect(0, 0, sheet.width, sheet.height);
+        ctx.drawImage(canvas, 0, from, canvas.width, h, 0, 0, canvas.width, h);
+        if (blank(ctx, sheet.width, h)) break;
+        white();
       }
-      if (paper) ctx.drawImage(paper, 0, 0, sheet.width, sheet.height);
-      ctx.drawImage(canvas, 0, start * 2, canvas.width, (end - start) * 2, 0, top * 2, canvas.width, (end - start) * 2);
+      const back = page ? paperNext : paper;
+      if (back) ctx.drawImage(back, 0, 0, sheet.width, sheet.height);
+      ctx.drawImage(canvas, 0, from, canvas.width, h, 0, Math.round(y * 2), canvas.width, h);
+      if (footer && !isBare) ctx.drawImage(footer, 0, Math.round((H - bottom - footerH - (numbers ? NUMBER : 0)) * 2));
       if (page > 0) pdf.addPage();
       page++;
+      if (isBare) bare.add(page);
       if (i === 0 && el.id) firstPage.set(el.id, page);
-      pdf.addImage(sheet.toDataURL("image/jpeg", 0.85), "JPEG", 0, 0, 210, 297);
-      for (const a of anchors) if (a.y >= start && a.y < end) found.push({ ...a, y: a.y - start + top, page });
+      pdf.addImage(sheet.toDataURL("image/jpeg", 0.88), "JPEG", 0, 0, 210, 297);
+      for (const a of anchors) if (a.y >= start && a.y < end) found.push({ ...a, y: a.y - start + y, page });
       start = end;
     }
   }
@@ -125,12 +124,14 @@ async function paged(root: HTMLElement, parts: HTMLElement[]): Promise<Blob> {
     pdf.setPage(a.page);
     pdf.link(a.x * MM, a.y * MM, a.w * MM, a.h * MM, target ? { pageNumber: target } : { url: new URL(a.href, location.href).href });
   }
-  pdf.setFontSize(8);
-  pdf.setTextColor(115);
-  for (let i = 1; i <= page; i++) {
-    pdf.setPage(i);
-    pdf.text(root.dataset.footer ?? "", 10.5, 289);
-    pdf.text(`Seite ${i} von ${page}`, 199.5, 289, { align: "right" });
+  if (numbers && page > 1) {
+    pdf.setFontSize(8);
+    pdf.setTextColor(115);
+    for (let i = 1; i <= page; i++) {
+      if (bare.has(i)) continue;
+      pdf.setPage(i);
+      pdf.text(`Seite ${i} von ${page}`, 210 - Number(root.dataset.side ?? 10.5), 297 - (bottom + 9) * MM, { align: "right" });
+    }
   }
   return pdf.output("blob");
 }

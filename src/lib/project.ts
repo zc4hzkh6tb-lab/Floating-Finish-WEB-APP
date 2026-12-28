@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { fmtDay } from "./labels";
-import type { ProjectInfo } from "@/app/backoffice/DocHeader";
+import type { ProjectInfo } from "@/components/docs/DocSheet";
 
 /** Kopfdaten eines Jobs für Dokumente (Briefkopf, Projektkopf, Empfänger). */
 export async function projectHead(id: string) {
