@@ -2,6 +2,7 @@ import "server-only";
 import type { BookingStatus } from "@prisma/client";
 import { prisma } from "./db";
 import { getSettings } from "./settings";
+import { purchases } from "./tracking";
 import { DEFAULTS, defaultsSchema, deviceCalc, setCalc, type Part, type Rules } from "./costing";
 
 export const DEFAULTS_KEY = "kalkulation_vorgaben";
@@ -18,14 +19,16 @@ export async function getRules(): Promise<Rules> {
 
 /** Kosten je Miettag und Preisvorschlag für alle Artikel, Bundles und Anlagen. */
 export async function loadCatalog() {
-  const [rules, articles, rigs] = await Promise.all([
+  const [rules, found, rigs] = await Promise.all([
     getRules(),
     prisma.article.findMany({
       orderBy: [{ number: "asc" }, { name: "asc" }],
-      select: { id: true, number: true, name: true, kind: true, categoryId: true, active: true, quantity: true, unit: true, purchasePrice: true, rentalPrice: true, isBundle: true, costing: true, bundleItems: { orderBy: { sortOrder: "asc" }, select: { articleId: true, quantity: true } } },
+      select: { id: true, number: true, name: true, kind: true, categoryId: true, active: true, quantity: true, unit: true, tracking: true, units: { select: { status: true, purchasePrice: true } }, movements: { where: { type: "ZUGANG" }, select: { type: true, quantity: true, unitPrice: true } }, purchasePrice: true, rentalPrice: true, isBundle: true, costing: true, bundleItems: { orderBy: { sortOrder: "asc" }, select: { articleId: true, quantity: true } } },
     }),
     prisma.rig.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true, active: true, costing: true, items: { orderBy: { article: { name: "asc" } }, select: { articleId: true, quantity: true } } } }),
   ]);
+  // Neupreis: Einkaufspreis am Artikel, ohne Eintrag der Durchschnitt der echten Kaufpreise
+  const articles = found.map(({ units, movements, ...a }) => ({ ...a, purchasePrice: a.purchasePrice ?? purchases({ tracking: a.tracking, units, movements }).average }));
   type Row = (typeof articles)[number];
   const byId = new Map(articles.map((a) => [a.id, a]));
   const isSet = (a: Row) => a.isBundle && a.bundleItems.length > 0;

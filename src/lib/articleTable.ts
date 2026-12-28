@@ -1,11 +1,12 @@
 // Artikeltabelle und CSV: gemeinsame Spalten, Prüfung der Eingaben und CSV-Lesen (geteilt von Server und Client).
 import { ARTICLE_KIND } from "./labels";
+import { TRACKING } from "./tracking";
 
 export type ColKey =
-  | "manufacturer" | "name" | "internalName" | "number" | "category" | "kind" | "quantity"
+  | "manufacturer" | "name" | "internalName" | "number" | "category" | "kind" | "quantity" | "tracking"
   | "weightKg" | "lengthCm" | "widthCm" | "heightCm" | "powerW" | "voltage" | "yearly" | "nextDue"
   | "model" | "unit" | "storage" | "purchasePrice" | "rentalPrice" | "salePrice" | "notes";
-type ColType = "text" | "num" | "int" | "category" | "kind" | "yes" | "date";
+type ColType = "text" | "num" | "int" | "category" | "kind" | "tracking" | "yes" | "date";
 export type Col = { key: ColKey; label: string; type: ColType; width: number; unit?: string; more?: boolean; aliases?: string[]; hint?: string };
 
 export const COLS: Col[] = [
@@ -16,6 +17,7 @@ export const COLS: Col[] = [
   { key: "category", label: "Kategorie", type: "category", width: 190, aliases: ["artikelkategorie"] },
   { key: "kind", label: "Art", type: "kind", width: 100, aliases: ["artikelart"] },
   { key: "quantity", label: "Bestand", type: "int", width: 70, aliases: ["menge", "anzahl", "stueck"] },
+  { key: "tracking", label: "Führung", type: "tracking", width: 80, aliases: ["bestandsfuehrung"], hint: "Einzeln = jedes Gerät mit eigener Seriennummer. Menge = nur Stückzahl, z. B. Kabel. Leer = Geräte einzeln, alles andere als Menge" },
   { key: "weightKg", label: "Gewicht (kg)", type: "num", unit: "kg", width: 80 },
   { key: "lengthCm", label: "Länge (cm)", type: "num", unit: "cm", width: 75 },
   { key: "widthCm", label: "Breite (cm)", type: "num", unit: "cm", width: 75 },
@@ -88,6 +90,10 @@ export function parseCell(key: ColKey, raw: string, cats: CatRef[]): Parsed {
     const hit = Object.entries(ARTICLE_KIND).find(([k, l]) => plain(k) === plain(s) || plain(l) === plain(s));
     return hit ? { value: hit[0] } : { error: `Art bitte: ${Object.values(ARTICLE_KIND).join(", ")}` };
   }
+  if (col.type === "tracking") {
+    const hit = Object.entries(TRACKING).find(([k, l]) => plain(k) === plain(s) || plain(l) === plain(s));
+    return hit ? { value: hit[0] } : { error: `Führung bitte: ${Object.values(TRACKING).join(" oder ")}` };
+  }
   const k = catKey(s);
   const hits = cats.filter((c) => catKey(c.path) === k);
   const byName = hits.length ? hits : cats.filter((c) => plain(c.name) === plain(s));
@@ -104,6 +110,7 @@ export function normalizeCell(key: ColKey, raw: string, cats: CatRef[]): string 
   if (typeof p.value === "number") return numText(p.value);
   if (key === "category") return cats.find((c) => c.id === p.value)!.path;
   if (key === "kind") return ARTICLE_KIND[p.value as keyof typeof ARTICLE_KIND];
+  if (key === "tracking") return TRACKING[p.value as keyof typeof TRACKING];
   return p.value;
 }
 
@@ -195,7 +202,7 @@ export function importCsv(text: string, rows: ArticleRow[], cats: CatRef[]): Imp
       used.add(hit.id);
       const diff: Cells = {};
       for (const [k, v] of Object.entries(cells) as [ColKey, string][]) {
-        if (k === "quantity" && hit.set === "loose") continue; // Bestand kommt aus den Teilen
+        if ((k === "quantity" || k === "tracking") && hit.set === "loose") continue; // Bestand kommt aus den Teilen
         if (v !== hit.cells[k]) diff[k] = v;
       }
       if (Object.keys(diff).length) { res.edits.set(hit.id, diff); res.changed++; } else res.same++;

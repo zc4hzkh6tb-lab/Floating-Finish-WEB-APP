@@ -721,7 +721,9 @@ model Article {
   manufacturer    String?
   model           String?
   internalName    String? // interne Bezeichnung, nicht auf Kundendokumenten
-  quantity        Int              @default(1) // Bestand
+  quantity        Int              @default(1) // Bestand. Bei EINZEL nur die Anzahl der Geräte, bei MENGE geführt über StockMovement. Lesen über stockLevels()
+  tracking        String           @default("MENGE") // EINZEL: jedes Stück ist ein InventoryUnit | MENGE: nur Stückzahl
+  movements       StockMovement[]
   unit            String           @default("Stk")
   storage         String? // Lagerort
   weightKg        Float?
@@ -869,6 +871,7 @@ model InventoryUnit {
   serial       String?
   status       UnitStatus @default(OK)
   purchaseDate DateTime?  @db.Date
+  purchasePrice Float? // Kaufpreis netto
   note         String?
   code         String?    @unique // Barcode/QR-Inhalt zum Scannen
   hours        Float      @default(0) // Laufzeit (Stunden im Einsatz)
@@ -879,6 +882,22 @@ model InventoryUnit {
   maintenance  MaintenanceTask[]
   scans        ScanEvent[]
   damages      DamageReport[]
+}
+
+/// Zu- und Abgänge bei Mengenartikeln (z. B. 5 Kabel dazugekauft). Article.quantity wird mitgeführt.
+model StockMovement {
+  id        String   @id @default(cuid())
+  articleId String
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  type      String // ZUGANG | ABGANG | INVENTUR
+  quantity  Int // Veränderung, Abgang negativ
+  unitPrice Float? // Kaufpreis netto je Stück (nur Zugang)
+  date      DateTime @db.Date
+  note      String?
+  by        String
+  createdAt DateTime @default(now())
+
+  @@index([articleId])
 }
 
 /// Scan beim Packen (OUT) oder bei der Rückgabe (IN).
@@ -907,6 +926,7 @@ model DamageReport {
   unit       InventoryUnit?  @relation(fields: [unitId], references: [id], onDelete: SetNull)
   bookingId  String?
   booking    BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  quantity   Int             @default(1) // betroffene Stückzahl bei Mengenartikeln
   text       String
   photo      String? // verkleinertes JPEG als Data-URL
   status     String          @default("OFFEN") // OFFEN | REPARATUR | ERLEDIGT | AUSGEMUSTERT

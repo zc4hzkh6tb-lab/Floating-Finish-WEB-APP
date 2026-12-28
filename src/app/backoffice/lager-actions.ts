@@ -1,6 +1,8 @@
 "use server";
 
 import { gate, inApproval } from "@/lib/gate";
+import { addUnits, bookQuantity, changeTracking, createBlankUnits, filledUnits, movePlace, placeFields, syncUnits, takenSerials } from "@/lib/stockBooking";
+import { defaultTracking, MAX_UNITS, type Tracking } from "@/lib/tracking";
 import { articleNumbers, categoryTree, nextArticleNumber } from "@/lib/articles";
 import { YEARLY } from "@/lib/articleRows";
 import { COL, parseCell, type ColKey, type RowError, type RowInput } from "@/lib/articleTable";
@@ -23,6 +25,16 @@ const int = (f: FormData, k: string, d = 1) => {
   const v = parseInt(str(f, k), 10);
   return Number.isFinite(v) ? v : d;
 };
+/** Meldung auf der Artikelseite zeigen, bei einer Genehmigung dem Admin. */
+function fail(articleId: string, msg: string): never {
+  if (inApproval()) throw new Error(msg);
+  redirect(`/backoffice/inventar/${articleId}?fehler=${encodeURIComponent(msg)}#bestand`);
+}
+/** Nach dem Speichern eine frühere Fehlermeldung aus der Adresse nehmen. */
+function done(articleId: string): never {
+  revalidatePath("/backoffice/inventar", "layout");
+  redirect(`/backoffice/inventar/${articleId}`);
+}
 const date = (f: FormData, k: string) => (str(f, k) ? new Date(str(f, k) + "T00:00:00Z") : null);
 
 // ---------- Artikel ----------
@@ -38,7 +50,6 @@ export async function saveArticle(f: FormData) {
     manufacturer: opt(f, "manufacturer"),
     model: opt(f, "model"),
     internalName: opt(f, "internalName"),
-    quantity: int(f, "quantity", 1),
     unit: str(f, "unit") || "Stk",
     storage: opt(f, "storage"),
     barcode: opt(f, "barcode"),
@@ -60,7 +71,17 @@ export async function saveArticle(f: FormData) {
   if (id) await prisma.article.update({ where: { id }, data });
   else {
     const set = setFlags(str(f, "setKind"));
-    const a = await prisma.article.create({ data: { ...data, ...set } });
+    const own = !set.isBundle || set.bundleFixed; // lose Sets haben keinen eigenen Bestand
+    const quantity = Math.max(0, int(f, "quantity", 1));
+    const wish = str(f, "tracking");
+    const tracking: Tracking = !own ? "MENGE" : wish === "EINZEL" || wish === "MENGE" ? wish : set.isBundle ? "MENGE" : defaultTracking(data.kind);
+    // Sehr viele Stück nicht ungefragt einzeln anlegen
+    const single = tracking === "EINZEL" && quantity <= MAX_UNITS;
+    const a = await prisma.$transaction(async (tx) => {
+      const made = await tx.article.create({ data: { ...data, ...set, quantity, tracking: single ? "EINZEL" : "MENGE" } });
+      if (single) await createBlankUnits(tx, made.id, quantity);
+      return made;
+    });
     redirect(`/backoffice/inventar/${a.id}${set.isBundle ? "#set" : ""}`);
   }
   revalidatePath("/backoffice/inventar");
@@ -73,9 +94,11 @@ export async function saveArticleRows(rows: RowInput[]): Promise<{ created: numb
   const names = new Map((await prisma.article.findMany({ where: { id: { in: rows.flatMap((r) => r.id ?? []) } }, select: { id: true, name: true } })).map((a) => [a.id, a.name]));
   const what = rows.slice(0, 8).map((r) => (r.id ? `${names.get(r.id) ?? "?"} (${Object.entries(r.cells).map(([k, v]) => `${COL[k as ColKey]?.label ?? k}: ${v || "leer"}`).join(", ")})` : `neu: ${r.cells.name ?? "?"}`));
   await gate("material", "lager.saveArticleRows", `Artikeltabelle, ${rows.length} Artikel: ${what.join("; ")}${rows.length > 8 ? " …" : ""}`, rows);
-  await requireBackoffice();
+  const user = await requireBackoffice();
   const cats = (await categoryTree()).flat;
-  const existing = new Map((await prisma.article.findMany({ select: { id: true, number: true, name: true, active: true, isBundle: true, bundleFixed: true } })).map((a) => [a.id, a]));
+  const existing = new Map((await prisma.article.findMany({ select: { id: true, number: true, name: true, active: true, isBundle: true, bundleFixed: true, tracking: true, kind: true } })).map((a) => [a.id, a]));
+  const { stock } = await stockLevels();
+  const filled = await filledUnits(rows.flatMap((r) => r.id ?? []));
   const errors: RowError[] = [];
   const numbers = new Map([...existing.values()].filter((a) => a.number).map((a) => [a.number!, a]));
 
@@ -92,7 +115,15 @@ export async function saveArticleRows(rows: RowInput[]): Promise<{ created: numb
     if (!r.id && !("name" in r.cells)) errors.push({ key: r.key, col: "name", msg: "Artikelname fehlt" });
     if (old && v.quantity === null) errors.push({ key: r.key, col: "quantity", msg: "Bestand fehlt" });
     if (old && v.kind === null) errors.push({ key: r.key, col: "kind", msg: "Art fehlt" });
-    return { r, v, old };
+    // Führung und Stückzahl. Einzelgeräte können hier dazukommen, aber nicht verschwinden
+    const ownStock = !old || !old.isBundle || old.bundleFixed;
+    const track = (ownStock ? (v.tracking ?? old?.tracking ?? defaultTracking(v.kind as string | null)) : "MENGE") as Tracking;
+    const before = r.id ? (stock.get(r.id)?.total ?? 0) : 0;
+    const target = typeof v.quantity === "number" ? v.quantity : old ? before : 1;
+    if (ownStock && track === "EINZEL" && target - before > MAX_UNITS) errors.push({ key: r.key, col: "quantity", msg: `Höchstens ${MAX_UNITS} Geräte auf einmal, sonst als Menge führen` });
+    if (old && ownStock && old.tracking === "EINZEL" && track === "EINZEL" && target < before) errors.push({ key: r.key, col: "quantity", msg: "Einzeln geführte Geräte bitte im Artikel ausmustern" });
+    if (old && ownStock && old.tracking === "EINZEL" && track === "MENGE" && filled.get(old.id)) errors.push({ key: r.key, col: "tracking", msg: "Zu den Geräten ist schon etwas eingetragen, bitte einzeln weiterführen" });
+    return { r, v, old, ownStock, track, before, target };
   });
   // Artikelnummern dürfen nicht doppelt vergeben werden, auch nicht innerhalb der Eingabe
   const freed = new Set(parsed.filter((p) => p.old && "number" in p.v && p.v.number !== p.old.number).map((p) => p.old!.id));
@@ -112,13 +143,13 @@ export async function saveArticleRows(rows: RowInput[]): Promise<{ created: numb
   const nr = await articleNumbers();
   taken.forEach((_, n) => nr.reserve(n));
   await prisma.$transaction(async (tx) => {
-    for (const { r, v, old } of parsed) {
+    for (const { r, v, old, ownStock, track, before, target } of parsed) {
       const { category, yearly, nextDue, ...rest } = v;
       const data = { ...rest } as Prisma.ArticleUncheckedUpdateInput;
+      delete data.quantity; // Bestand wird unten gebucht
+      delete data.tracking;
       if (category !== undefined) data.categoryId = category as string | null;
       if (rest.unit === null) data.unit = "Stk";
-      if (old?.isBundle && !old.bundleFixed) delete data.quantity; // loses Set: Bestand kommt aus den Teilen
-      if (rest.quantity === null) delete data.quantity;
       if (rest.kind === null) delete data.kind;
       let id = r.id;
       if (id) {
@@ -128,8 +159,17 @@ export async function saveArticleRows(rows: RowInput[]): Promise<{ created: numb
         }
         if (Object.keys(data).length) await tx.article.update({ where: { id }, data });
       } else {
-        const a = await tx.article.create({ data: { ...data, name: rest.name as string, number: (rest.number as string | null | undefined) ?? nr.next((category as string | null | undefined) ?? null) } as Prisma.ArticleUncheckedCreateInput });
+        const a = await tx.article.create({ data: { ...data, name: rest.name as string, number: (rest.number as string | null | undefined) ?? nr.next((category as string | null | undefined) ?? null), quantity: target, tracking: track } as Prisma.ArticleUncheckedCreateInput });
         id = a.id;
+        if (track === "EINZEL") await createBlankUnits(tx, id, target);
+      }
+      if (old && ownStock) {
+        if (track !== old.tracking) await changeTracking(tx, id, track, target);
+        else if (target !== before && track === "EINZEL") await createBlankUnits(tx, id, target - before);
+        else if (target !== before) {
+          await tx.article.update({ where: { id }, data: { quantity: { increment: target - before } } });
+          await tx.stockMovement.create({ data: { articleId: id, type: "INVENTUR", quantity: target - before, date: today(), note: "Artikeltabelle", by: user.name } });
+        }
       }
       // Jährliche Prüfung: Haken legt sie an, Haken weg schaltet sie ab, ein Termin verschiebt sie
       if (yearly === undefined && nextDue === undefined) continue;
@@ -165,37 +205,71 @@ export async function saveUnit(f: FormData) {
   const id = str(f, "id");
   const articleId = str(f, "articleId");
   const hours = parseFloat(str(f, "hours").replace(",", "."));
-  const data = { inventoryNo: opt(f, "inventoryNo"), serial: opt(f, "serial"), status: (str(f, "status") || "OK") as UnitStatus, purchaseDate: date(f, "purchaseDate"), note: opt(f, "note"), code: opt(f, "code"), ...(Number.isFinite(hours) ? { hours } : {}) };
-  // Wo das Gerät liegt: Lagerort oder „u:“ und die Person
-  const place = f.has("place") ? str(f, "place") : undefined;
-  const at = place === undefined ? {} : place.startsWith("u:") ? { siteId: null, holderId: place.slice(2) } : { siteId: place || null, holderId: null };
+  const data = { inventoryNo: opt(f, "inventoryNo"), serial: opt(f, "serial"), status: (str(f, "status") || "OK") as UnitStatus, purchaseDate: date(f, "purchaseDate"), purchasePrice: num(f, "purchasePrice"), note: opt(f, "note"), code: opt(f, "code"), ...(Number.isFinite(hours) ? { hours } : {}) };
+  // Wo das Gerät liegt: Lagerort oder „u:“ und die Person. Ausgemusterte liegen nirgends mehr
+  const place = data.status === "AUSGEMUSTERT" ? "" : f.has("place") ? str(f, "place") : undefined;
+  const at = place === undefined ? {} : placeFields(place);
   const old = id ? await prisma.inventoryUnit.findUniqueOrThrow({ where: { id }, select: { siteId: true, holderId: true } }) : null;
+  if (data.serial && (await takenSerials(articleId, [data.serial], id || undefined)).length) fail(articleId, `Seriennummer ${data.serial} gibt es bei diesem Artikel schon.`);
+  if (data.code && (await prisma.inventoryUnit.findFirst({ where: { code: data.code, NOT: { id } } }))) fail(articleId, `Scan-Code ${data.code} ist schon vergeben.`);
   if (id) await prisma.inventoryUnit.update({ where: { id }, data: { ...data, ...at } });
-  else await prisma.inventoryUnit.create({ data: { ...data, ...at, articleId } });
+  else await prisma.$transaction(async (tx) => {
+    await tx.inventoryUnit.create({ data: { ...data, ...at, articleId } });
+    await syncUnits(tx, articleId);
+  });
   // Gerät umgezogen: ein Stück wandert auch in der Verteilung mit
-  const before = old?.holderId ? `u:${old.holderId}` : (old?.siteId ?? "");
-  if (place !== undefined && place !== before) {
-    const { stock, spread, held } = await stockLevels();
-    const count = (p: string) => (p.startsWith("u:") ? held.get(articleId)?.get(p.slice(2)) : spread.get(articleId)?.get(p)) ?? 0;
-    const move = async (p: string, n: number) => {
-      const quantity = count(p) + n;
-      const userId = p.slice(2);
-      if (!p.startsWith("u:")) await prisma.articleStock.upsert({ where: { articleId_siteId: { articleId, siteId: p } }, update: { quantity }, create: { articleId, siteId: p, quantity } });
-      else if (quantity > 0) await prisma.personStock.upsert({ where: { articleId_userId: { articleId, userId } }, update: { quantity }, create: { articleId, userId, quantity } });
-      else await prisma.personStock.deleteMany({ where: { articleId, userId } });
-    };
-    const taken = before && count(before) > 0 ? 1 : 0;
-    const spare = (stock.get(articleId)?.toSpread ?? 0) - [...(spread.get(articleId)?.values() ?? [])].reduce((a, b) => a + b, 0);
-    if (taken) await move(before, -1);
-    if (place && spare + taken > 0) await move(place, 1);
-  }
-  revalidatePath(`/backoffice/inventar/${articleId}`);
+  if (place !== undefined) await movePlace(articleId, old?.holderId ? `u:${old.holderId}` : (old?.siteId ?? ""), place);
+  done(articleId);
+}
+
+/** Einzeln geführt: ein oder mehrere Geräte dazunehmen, eine Seriennummer je Zeile. */
+export async function addDevices(f: FormData) {
+  await gate("material", "lager.addDevices", "Geräte dazunehmen", f);
+  await requireBackoffice();
+  const articleId = str(f, "articleId");
+  const res = await addUnits({ articleId, count: int(f, "count", 0), serials: str(f, "serials").split(/[\n;,]+/), purchasePrice: num(f, "purchasePrice"), purchaseDate: date(f, "purchaseDate"), place: str(f, "place"), note: opt(f, "note") });
+  if (res.error) fail(articleId, res.error);
+  done(articleId);
+}
+
+/** Mengenartikel: Zugang, Abgang oder gezählter Bestand. */
+export async function bookStock(f: FormData) {
+  await gate("material", "lager.bookStock", "Bestand buchen", f);
+  const user = await requireBackoffice();
+  const articleId = str(f, "articleId");
+  const type = str(f, "type");
+  if (type !== "ZUGANG" && type !== "ABGANG" && type !== "INVENTUR") return;
+  const res = await bookQuantity({ articleId, type, quantity: Number(str(f, "quantity") || NaN), unitPrice: num(f, "unitPrice"), date: date(f, "date"), siteId: opt(f, "siteId"), note: opt(f, "note"), by: user.name });
+  if (res.error) fail(articleId, res.error);
+  done(articleId);
+}
+
+/** Zwischen Einzel- und Mengenführung wechseln. Der Bestand bleibt gleich. */
+export async function setTracking(f: FormData) {
+  await gate("material", "lager.setTracking", "Bestandsführung ändern", f);
+  await requireBackoffice();
+  const articleId = str(f, "articleId");
+  const tracking = str(f, "tracking");
+  const { stock, articles } = await stockLevels();
+  const a = articles.get(articleId);
+  const total = stock.get(articleId)?.total ?? 0;
+  if (!a || a.placeholder || a.tracking === tracking || (tracking !== "EINZEL" && tracking !== "MENGE")) return;
+  if (tracking === "EINZEL" && total > MAX_UNITS) fail(articleId, `Einzeln geführt werden höchstens ${MAX_UNITS} Stück auf einmal angelegt.`);
+  if (tracking === "MENGE" && (await filledUnits([articleId])).size) fail(articleId, "Zu den Geräten ist schon etwas eingetragen. Diese Angaben gingen verloren, deshalb bleibt der Artikel einzeln geführt.");
+  await prisma.$transaction((tx) => changeTracking(tx, articleId, tracking, total));
+  done(articleId);
 }
 export async function deleteUnit(f: FormData) {
   await gate("material", "lager.deleteUnit", "Gerät löschen", f);
   await requireBackoffice();
-  await prisma.inventoryUnit.delete({ where: { id: str(f, "id") } });
-  revalidatePath(`/backoffice/inventar/${str(f, "articleId")}`);
+  const u = await prisma.inventoryUnit.findUnique({ where: { id: str(f, "id") } });
+  if (!u) return;
+  await movePlace(u.articleId, u.holderId ? `u:${u.holderId}` : (u.siteId ?? ""), "");
+  await prisma.$transaction(async (tx) => {
+    await tx.inventoryUnit.delete({ where: { id: u.id } });
+    await syncUnits(tx, u.articleId);
+  });
+  revalidatePath("/backoffice/inventar", "layout");
 }
 
 // ---------- Anlagen ----------
@@ -327,9 +401,19 @@ export async function deleteMaintenance(f: FormData) {
 // ---------- Sets (lose Sets und feste Einheiten) ----------
 export async function setBundle(f: FormData) {
   await gate("material", "lager.setBundle", "Art des Sets ändern", f);
-  await requireBackoffice();
+  const user = await requireBackoffice();
   const id = str(f, "id");
-  await prisma.article.update({ where: { id }, data: { ...setFlags(str(f, "setKind")), ...(str(f, "setKind") === "fixed" ? { quantity: Math.max(0, int(f, "quantity", 1)) } : {}) } });
+  const flags = setFlags(str(f, "setKind"));
+  const old = await prisma.article.findUniqueOrThrow({ where: { id }, select: { bundleFixed: true, tracking: true } });
+  await prisma.article.update({ where: { id }, data: flags });
+  // Neu als feste Einheit: Anzahl der Koffer übernehmen, später wird sie unter „Bestand“ gebucht
+  if (flags.bundleFixed && !old.bundleFixed && old.tracking === "MENGE" && f.has("quantity")) {
+    const quantity = Math.max(0, int(f, "quantity", 1));
+    if (quantity !== (await stockLevels()).stock.get(id)?.total) {
+      const res = await bookQuantity({ articleId: id, type: "INVENTUR", quantity, note: "als feste Einheit angelegt", by: user.name });
+      if (res.error) fail(id, res.error);
+    }
+  }
   revalidatePath(`/backoffice/inventar/${id}`);
 }
 

@@ -105,6 +105,13 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **Automatische Mails** (`src/lib/autoMail.ts`) nach einer Anfrage und nach der Bestätigung, höchstens drei je Adresse und Stunde.
 - **Kundenportal** (`src/lib/portal.ts`): Der Link entsteht automatisch mit der Anfrage oder der Angebotsfreigabe und steht in den Kundenmails und in der Mappe. Sperrt das Büro das Portal, wird kein neuer Link angelegt. Dateien aus dem Büro sind erst nach der Freigabe sichtbar (`CustomerFile.visibleToCustomer`).
 
+### Bestand: Einzelgeräte und Mengen (Stand 28.12.2026)
+
+- `Article.tracking`: **EINZEL** = jedes Stück ist ein `InventoryUnit` (Seriennummer, Kaufdatum, Kaufpreis netto), der Bestand ist die Anzahl der Geräte. **MENGE** = nur Stückzahl, Zu- und Abgänge stehen in `StockMovement`. Vorgabe für neue Artikel: Geräte einzeln, alles andere als Menge.
+- **Schreiben** nur über `src/lib/stockBooking.ts` (`addUnits`, `bookQuantity`, `changeTracking`), nie direkt in `Article.quantity`. **Lesen** über `stockLevels()`: `total` = vorhanden, `owned` = einsatzbereit, `have` = frei buchbar.
+- Schäden an Mengenartikeln (`DamageReport` ohne Gerät) mindern den Bestand um `quantity`: offen oder in Reparatur nur den einsatzbereiten, ausgemustert den ganzen.
+- Kaufpreise sind Stammdaten für den Kostenrechner (`purchases()` in `src/lib/tracking.ts`), keine Ausgaben in der Auswertung.
+
 ### Material bei Personen (Stand 27.12.2026)
 
 - **PersonStock**: Artikel, die dauerhaft bei einer Person liegen (`/backoffice/inventar/personen`, Personalakte, Artikelseite). Sie bleiben Inventar, sind aber nicht frei buchbar. Je Eintrag lässt sich festlegen, bei welchen Positionen sie mitkommen; leer bedeutet bei allen.
