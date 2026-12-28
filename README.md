@@ -67,11 +67,16 @@ Backoffice → Einstellungen → Gestaltung → **Dokumente & PDFs** (`/backoffi
 
 ## Backoffice-Module (Stand 27.11.2026)
 
-- **Aufträge:** Anfragen mit Angeboten (Druckansicht/PDF), Materialliste aus Paket-Anlage und Add-on-Material, Checklisten, Aufbauplänen und Projekt-Chat. Schnellanfrage intern (`/backoffice/schnellanfrage`) und öffentlich (`/buchen/schnell`).
+- **Aufträge:** Anfragen mit Angeboten (Druckansicht/PDF), Materialliste aus Paket-Anlage und Add-on-Material, Aufbauplänen und Projekt-Chat. Schnellanfrage intern (`/backoffice/schnellanfrage`) und öffentlich (`/buchen/schnell`).
 - **Lager & Technik:** Inventar mit Einzelgeräten (Serien-/Inventarnummer, Status), Anlagen aus Inventar mit „Kunde sieht“ je Position, Material je Add-on.
 - **Personal:** Personalakte mit Adresse, Geburtsdatum, Positionen, Qualifikationen, Führerscheinen.
 - **Buchungstool:** Pakete (Anlage, interner Preis), Add-ons in Bereichen (Kameras / Add-ons / Sonstiges / LED), Regeln (Mindestpaket je Serie, Kombination → eigenes Angebot), LED-Bespielung.
 - **Auswertungen** nach Jahr und Serie; **Einstellungen** für Firmendaten und Buchungstexte.
+
+### Rechnungsanschrift und Kontakte (Stand 28.12.2026)
+
+- `BookingRequest.contact*` ist der Ansprechpartner vor Ort (bekommt Bestätigung und Angebot), `billing*` die Rechnungsanschrift samt Ansprechpartner für Finanzen (bekommt Rechnungen), `extraContacts` weitere Kontakte mit Aufgabe.
+- Prüfregeln und `recipientOf()` (Anschrift auf Dokumenten: Job vor Stammdaten) in `src/lib/contacts.ts`. Die Aufgaben zur Auswahl stehen in den Buchungstexten.
 
 ### Serien: Zuschuss, Vorgaben, Kontrolle (Stand 27.12.2026)
 
@@ -106,6 +111,21 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - Preise landen erst durch einen eigenen Knopf in Artikel, Paket oder Job.
 - Formulare mit mehreren Absende-Knöpfen dürfen kein Feld namens `id` haben, sonst geht der Wert des geklickten Knopfs verloren.
 
+### Materialkosten und Abos (Stand 28.12.2026)
+
+- **RunningCost** hält laufende Gerätekosten (`KOSTEN`, auf der Artikelseite unter „Kosten“) und Abos (`ABO`, unter `/backoffice/materialkosten/abos`). `per` und `every` bilden den Rhythmus ab, vom Vermietungstag bis alle 5 Jahre. Abos ohne Artikel gelten für alle Jobs.
+- **Vorrang je Kostenart:** Einträge in den Stammdaten, dann der Jahreswert aus dem Kostenrechner, dann die Schätzung aus den Vorgaben.
+- **Plan** (`jobMaterialCost`, Finanzen im Job): Jahreskosten geteilt durch die erwarteten Miettage, Abos ohne Gerät durch „Veranstaltungstage pro Jahr“ aus den Vorgaben.
+- **Tatsächlich** (`materialReport`, Auswertungen → Materialkosten): Jeder Artikel legt die Kosten des Jahres auf die Miettage durchgeführter Jobs um. Der Rest erscheint als „Ohne Einsatz“. Summe auf Jobs plus „Ohne Einsatz“ ergibt immer die Gesamtkosten.
+- Das sind rechnerische Kosten. Bezahlte Rechnungen für Geräte, Wartung und Abos dürfen im Job nicht zusätzlich abgezogen werden.
+### Eingangsrechnungen und Ergebnis (Stand 28.12.2026)
+
+- `/backoffice/eingangsrechnungen` (Menü Finanzen → Rechnungen, eigenes Recht „Einkauf & Eingangsrechnungen“). Hochladen als PDF, XML oder Foto; der Beleg liegt in der Datenbank (`PurchaseFile`) und ist damit im Backup.
+- **Auslesen** ohne KI in `src/lib/einvoice.ts`: XRechnung (UBL, CII) und ZUGFeRD vollständig, bei normalen PDFs Vorschläge nach Mustern aus dem Text. Scans und Fotos trägt man von Hand ein.
+- Eine Rechnung zählt erst, wenn sie geprüft ist (`CHECKED` in `src/lib/purchasesDb.ts`).
+- **Keine Doppelzählung:** Eine Rechnungszeile kann geplante Jobkosten ersetzen (`PurchaseLine.covers`), dann zählt in `jobCalc` und in der Auswertung nur die Rechnung. Nur Kostenarten mit `job: true` (`src/lib/purchases.ts`) lassen sich Jobs zuordnen. Geräte, Wartung und Abos verteilt allein die Materialkosten-Umlage.
+- **Auswertung „Einnahmen & Ausgaben“:** `src/lib/ledger.ts`. Kaufpreise im Inventar zählen dort nie als Ausgabe.
+
 ### Auftraggebermappe (Stand 27.12.2026)
 
 - Eine Mappe je Angebot: Kurztext, Inhalt, Beistellungen mit Bestätigung, Angebot, Material, Pläne, LED-Daten. Inhalt baut `buildFolder` in `src/lib/folderDb.ts`, Anzeige `src/components/FolderSheet.tsx` (Kunde `/angebot/[token]`, Backoffice `/backoffice/angebote/[id]/mappe`). Interne Gerätelisten werden vor der Ausgabe entfernt.
@@ -116,8 +136,33 @@ Alle Beispieldaten legt der Seed nur einmal an (leere Tabellen bzw. Merker in `S
 - **Automatische Mails** (`src/lib/autoMail.ts`) nach einer Anfrage und nach der Bestätigung, höchstens drei je Adresse und Stunde.
 - **Kundenportal** (`src/lib/portal.ts`): Der Link entsteht automatisch mit der Anfrage oder der Angebotsfreigabe und steht in den Kundenmails und in der Mappe. Sperrt das Büro das Portal, wird kein neuer Link angelegt. Dateien aus dem Büro sind erst nach der Freigabe sichtbar (`CustomerFile.visibleToCustomer`).
 
+### Bestand: Einzelgeräte und Mengen (Stand 28.12.2026)
+
+- `Article.tracking`: **EINZEL** = jedes Stück ist ein `InventoryUnit` (Seriennummer, Kaufdatum, Kaufpreis netto), der Bestand ist die Anzahl der Geräte. **MENGE** = nur Stückzahl, Zu- und Abgänge stehen in `StockMovement`. Vorgabe für neue Artikel: Geräte einzeln, alles andere als Menge.
+- **Schreiben** nur über `src/lib/stockBooking.ts` (`addUnits`, `bookQuantity`, `changeTracking`), nie direkt in `Article.quantity`. **Lesen** über `stockLevels()`: `total` = vorhanden, `owned` = einsatzbereit, `have` = frei buchbar.
+- Schäden an Mengenartikeln (`DamageReport` ohne Gerät) mindern den Bestand um `quantity`: offen oder in Reparatur nur den einsatzbereiten, ausgemustert den ganzen.
+- Kaufpreise sind Stammdaten für den Kostenrechner (`purchases()` in `src/lib/tracking.ts`), keine Ausgaben in der Auswertung.
+
 ### Material bei Personen (Stand 27.12.2026)
 
 - **PersonStock**: Artikel, die dauerhaft bei einer Person liegen (`/backoffice/inventar/personen`, Personalakte, Artikelseite). Sie bleiben Inventar, sind aber nicht frei buchbar. Je Eintrag lässt sich festlegen, bei welchen Positionen sie mitkommen; leer bedeutet bei allen.
 - **Position mit eigenem Material** (`Position.bringsGear`): legt den Platzhalter „… mit Material“ an (`Article.crewPositionId`), der in Anlagen, Add-ons und Jobs gehört. Mit der Zusage hängt `applyGear` (`src/lib/gear.ts`) das Material unter den Platzhalter, bei Absage oder Rückzug entfernt `clearGear` es.
 - Solche Job-Positionen tragen `staffRequestId`. Sie sind intern, zählen in `stockOverview` nur gegen den Bestand bei der Person und stehen auf der Packliste, nicht auf dem Lieferschein.
+
+### Beschäftigungsart und Hinweis in der Team-App (Stand 28.12.2026)
+
+- **Beschäftigungsart** (`User.employment`, Arten in `src/lib/employment.ts`): Festangestellt, Minijobber, Freier Mitarbeiter. Immer über `employmentOf()` lesen, das versteht auch alte Freitexte. Filter und Sortierung in der Mitarbeiterliste.
+- **Hinweis** (`/backoffice/personal/hinweis`, Setting `app_hinweis`): Text, Abstand in Tagen und betroffene Beschäftigungsarten. Vorschlagstext in `src/lib/notice.ts`.
+- **Prüfung an einer Stelle:** `requireUser()` leitet jede Seite und Aktion unter `/app` nach `/hinweis` um, solange die Bestätigung fehlt, abgelaufen ist oder der Text geändert wurde. Die Adresse kommt über `PATH_HEADER` aus der Middleware. Neue App-Seiten brauchen nur `requireUser()`.
+- **Nachweis:** `NoticeConfirmation` speichert Zeitpunkt und bestätigten Wortlaut, sichtbar in der Personalakte.
+### Checklisten (Stand 28.12.2026)
+
+- **Vorlagen** (`/backoffice/daten/checklisten`) gelten auf drei Arten: „In jedem Auftrag“ (`auto`), persönlich je Position (`positionId`) oder nur bei Auswahl im Job. Jeder Job bekommt eine eigene Kopie; Änderungen an der Vorlage wirken nur auf neue Jobs.
+- **Anlegen:** `ensureChecklists()` in `src/lib/checklists.ts` ergänzt fehlende Listen beim Öffnen der Seiten, sobald ein Job Auftrag ist oder jemand zugesagt hat. Im Job entfernte Listen bleiben als `removed` gespeichert und kommen nicht wieder.
+- **Orte:** Job-Reiter „Checklisten“, Übersicht `/backoffice/checklisten`, Schritt „Checklisten“ in der Jobliste, Team-App `/app/checklisten` sowie Startseite und Projektseite der App.
+### Schäden melden und benachrichtigen (Stand 28.12.2026)
+
+- Meldung in der Team-App (`/app/schaden`), im Backoffice und über „beschädigt“ beim Rückgabe-Scan. Formular für beide Seiten: `src/components/DamageForm.tsx`.
+- Zuständiges Team und Empfänger bestimmt `src/lib/damage.ts` nach festen Regeln: Lagerort des Geräts, Person mit dem Gerät, Herkunft im Job, einziger Lagerort des Artikels, Team des Jobs. Wer meldet, kann daran nichts ändern, aber einzelne Personen zusätzlich informieren (`DamageNotice.cc`).
+- Empfänger über Regeln (`DamageRule`) unter Einstellungen → **Schadensmeldungen** (`/backoffice/einstellungen/schaeden`): immer, bei Material eines Teams, bei Geräten über einem Kaufpreis oder beides zusammen. Es gelten alle passenden Regeln; passt keine, gehen Meldungen an die Admins. Ohne hinterlegten Kaufpreis greift eine Preisregel nicht.
+- `DamageNotice` hält fest, wer benachrichtigt wurde und wer die Meldung geöffnet hat. Zustellung per Push, ohne Push per E-Mail (falls SMTP eingerichtet), dazu immer in der App.

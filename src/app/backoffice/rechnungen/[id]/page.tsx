@@ -35,7 +35,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
         look={look}
         title={INVOICE_TYPES[inv.type]}
         mark={inv.status === "STORNIERT" ? "(storniert)" : undefined}
-        meta={[`${kind} R-${inv.number} · Projekt #${d.job.number}`, `Datum ${date}`, credit ? "" : `zahlbar bis ${due}`]}
+        meta={[`${kind} R-${inv.number} · Projekt #${d.job.number}`, `Datum ${date}`, credit ? "" : `zahlbar bis ${due}`, d.job.vatId ? `Ihre USt-IdNr. ${d.job.vatId}` : ""]}
         vars={{ nummer: `R-${inv.number}`, datum: date, faellig: due, prozent: (inv.percent ?? 0).toLocaleString("de-DE", { maximumFractionDigits: 2 }), rechnung: d.ref ? `R-${d.ref.number}` : "", summe: eur(gross(inv)), notiz: inv.note }}
         recipient={d.job.address}
         project={{ number: d.job.number, eventName: d.job.eventName, organizer: d.job.organizer, location: d.job.location, days: d.job.days, contact: [d.job.contactName, d.job.contactPhone, d.job.contactEmail].filter(Boolean).join(" · "), owner: d.job.owner ?? null, updatedAt: d.job.updatedAt ?? null }}

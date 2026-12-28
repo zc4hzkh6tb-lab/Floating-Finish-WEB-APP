@@ -1,11 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { canSeeBooking, isBackoffice } from "@/lib/access";
 import { jobHours, resolveCode, scanStatus, unitLabel, type ScanStatus } from "@/lib/scan";
 import { permsOf } from "@/lib/gate";
+import { notifyDamage, owningTeams } from "@/lib/damage";
+import { siteOrigin } from "@/lib/project";
 
 export type ScanResult = { ok: boolean; msg: string; status: ScanStatus };
 
@@ -41,7 +44,10 @@ export async function scanCode(bookingId: string, code: string, direction: "OUT"
     await prisma.inventoryUnit.update({ where: { id: unit.id }, data: { hours: { increment: jobHours(days) }, ...(damaged ? { status: "DEFEKT" } : {}) } });
   }
   if (direction === "IN" && damaged) {
-    await prisma.damageReport.create({ data: { articleId: article.id, unitId: unit?.id, bookingId, text: "Bei der Rückgabe als beschädigt gescannt – bitte prüfen und ergänzen.", reportedBy: u.name } });
+    const teams = await owningTeams({ articleId: article.id, unitId: unit?.id ?? null, bookingId });
+    const r = await prisma.damageReport.create({ data: { articleId: article.id, unitId: unit?.id, bookingId, quantity: qty, text: "Bei der Rückgabe als beschädigt gescannt – bitte prüfen und ergänzen.", happenedAt: new Date(), reportedBy: u.name, reporterId: u.id, teams: { connect: teams.map((id) => ({ id })) } } });
+    const origin = await siteOrigin();
+    after(() => notifyDamage(r.id, origin));
   }
   revalidatePath(`/backoffice/anfragen/${bookingId}`);
   const name = `${qty !== 1 ? `${qty}× ` : ""}${article.name}${unit ? ` (${unitLabel(unit)})` : ""}`;

@@ -48,6 +48,6 @@ export default function PushToggle({ publicKey }: { publicKey: string }) {
   return state === "on" ? (
     <div className="flex items-center justify-between gap-2"><span className="text-sm text-emerald-300">🔔 Benachrichtigungen an</span><button type="button" onClick={disable} className="btn-ghost !py-1.5 text-sm">ausschalten</button></div>
   ) : (
-    <button type="button" onClick={enable} className="btn-primary w-full">🔔 Benachrichtigungen bei neuen Nachrichten einschalten</button>
+    <button type="button" onClick={enable} className="btn-primary w-full">🔔 Benachrichtigungen einschalten</button>
   );
 }

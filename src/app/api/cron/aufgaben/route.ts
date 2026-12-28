@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { backupProblem } from "@/lib/backup";
 import { prisma } from "@/lib/db";
 import { sendPush } from "@/lib/push";
 import { endOfToday } from "@/lib/tasks";
@@ -9,6 +10,11 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const problem = await backupProblem();
+  if (problem) {
+    const admins = await prisma.user.findMany({ where: { active: true, role: "ADMIN" }, select: { id: true } });
+    await sendPush(admins.map((u) => u.id), { title: "Datensicherung prüfen", body: problem, url: "/backoffice/sicherung", tag: "sicherung" }).catch(() => null);
+  }
   const tasks = await prisma.task.findMany({ where: { done: false, dueAt: { lte: endOfToday() }, remindedAt: null }, include: { booking: { select: { number: true } } } });
   if (!tasks.length) return NextResponse.json({ reminded: 0 });
   const office = (await prisma.user.findMany({ where: { active: true, role: { in: ["ADMIN", "PLANUNG"] } }, select: { id: true } })).map((u) => u.id);

@@ -11,10 +11,10 @@ export const metadata = { title: "Sets & Anlagen kalkulieren" };
 export default async function SetsPage() {
   await requireArea("angebote");
   const catalog = await loadCatalog();
-  const calc = (ref: string, name: string, parts: ReturnType<typeof catalog.partsOf>, costing: Parameters<typeof setCalc>[1] | null, price: number | null) => ({ ref, name, price, parts: parts.length, ...setCalc(parts, costing ?? {}, catalog.rules) });
+  const calc = (ref: string, name: string, parts: ReturnType<typeof catalog.setParts>, costing: Parameters<typeof setCalc>[1] | null, price: number | null) => ({ ref, name, price, parts: parts.length, ...setCalc(parts, costing ?? {}, catalog.rules) });
   const groups = [
     { title: "Anlagen", empty: "Noch keine Anlagen angelegt.", rows: catalog.rigs.filter((r) => r.active).map((r) => calc(`r-${r.id}`, r.name, r.parts, r.costing, r.costing?.price ?? null)) },
-    { title: "Sets & feste Einheiten", empty: "Noch keine Sets mit Teilen angelegt.", rows: catalog.articles.filter((a) => a.active && a.isSet).map((a) => calc(`a-${a.id}`, a.name, catalog.partsOf(a.bundleItems), a.costing, a.rentalPrice)) },
+    { title: "Sets & feste Einheiten", empty: "Noch keine Sets mit Teilen angelegt.", rows: catalog.articles.filter((a) => a.active && a.isSet).map((a) => calc(`a-${a.id}`, a.name, catalog.setParts(a), a.costing, a.rentalPrice)) },
   ];
   return (
     <Page title="Sets & Anlagen" intro="Ein sinnvoller Gesamtpreis statt der Summe aller Einzelmieten. Der Vorschlag zieht den Set-Nachlass ab, geht aber nie unter die Kosten plus Mindestgewinn.">

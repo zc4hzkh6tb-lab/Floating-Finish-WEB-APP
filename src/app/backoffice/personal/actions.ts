@@ -6,9 +6,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireBackoffice } from "@/lib/auth";
+import { EMPLOYMENT, type Employment } from "@/lib/employment";
+import { cleanNotice } from "@/lib/notice";
+import { NOTICE_KEY } from "@/lib/noticeDb";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const opt = (f: FormData, k: string) => str(f, k) || null;
+/** Beschäftigungsart aus der Auswahl. Ein alter Freitext bleibt nur stehen, wenn er unverändert mitkommt. */
+const employment = (f: FormData) => {
+  const v = str(f, "employment");
+  return Object.hasOwn(EMPLOYMENT, v) ? EMPLOYMENT[v as Employment] : v || null;
+};
 const ids = (f: FormData, k: string) => f.getAll(k).map((v) => ({ id: String(v) }));
 
 export async function savePerson(f: FormData) {
@@ -28,7 +36,7 @@ export async function savePerson(f: FormData) {
       country: opt(f, "country"),
       birthDate: str(f, "birthDate") ? new Date(str(f, "birthDate") + "T00:00:00Z") : null,
       emergencyContact: opt(f, "emergencyContact"),
-      employment: opt(f, "employment"),
+      employment: employment(f),
       dayRate: Number.isFinite(rate) ? rate : null,
       skills: opt(f, "skills"),
       bio: opt(f, "bio"),
@@ -74,7 +82,33 @@ export async function createPerson(f: FormData) {
   await requireBackoffice();
   const name = str(f, "name");
   if (!name) return;
-  const p = await prisma.user.create({ data: { name, city: opt(f, "city"), phone: opt(f, "phone"), email: opt(f, "email"), role: "TEAM", mustChangePassword: false } });
+  const p = await prisma.user.create({ data: { name, city: opt(f, "city"), phone: opt(f, "phone"), email: opt(f, "email"), employment: employment(f), role: "TEAM", mustChangePassword: false } });
   revalidatePath("/backoffice/personal");
   redirect(`/backoffice/personal/${p.id}`);
+}
+
+/** Alle aktiven Personen ohne Angabe auf einmal als freie Mitarbeiter eintragen. */
+export async function setMissingToFreelance(f: FormData) {
+  await gate("personal", "personal.setMissingToFreelance", "Alle ohne Angabe als freie Mitarbeiter eintragen", f);
+  await requireBackoffice();
+  // Nur die Personen, die auf der Seite genannt waren, und nur wenn weiterhin nichts eingetragen ist
+  await prisma.user.updateMany({ where: { id: { in: f.getAll("userIds").map(String) }, OR: [{ employment: null }, { employment: "" }] }, data: { employment: EMPLOYMENT.FREI } });
+  revalidatePath("/backoffice/personal", "layout");
+}
+
+/** Hinweis in der Team-App: Text, Abstand und für wen er gilt. */
+export async function saveNotice(f: FormData) {
+  await gate("personal", "personal.saveNotice", "Hinweis in der App ändern", f);
+  await requireBackoffice();
+  const value = JSON.stringify(cleanNotice({
+    active: f.get("active") === "on",
+    kinds: f.getAll("kinds").map(String),
+    days: str(f, "days"),
+    title: str(f, "title"),
+    text: str(f, "text"),
+    check: str(f, "check"),
+    button: str(f, "button"),
+  }));
+  await prisma.setting.upsert({ where: { key: NOTICE_KEY }, update: { value }, create: { key: NOTICE_KEY, value } });
+  revalidatePath("/backoffice/personal/hinweis");
 }

@@ -1,7 +1,7 @@
 # Floating Finish auf eigenem Server
 
 Alles läuft in Docker im Ordner `/opt/floating-finish`: App, PostgreSQL-Datenbank, Caddy (HTTPS automatisch),
-nächtliches Backup (14 Tage) und die tägliche Push-Erinnerung an Wiedervorlagen (7:00 Uhr).
+nächtliche Sicherung von Datenbank und Kundendateien und die tägliche Push-Erinnerung an Wiedervorlagen (7:00 Uhr).
 Außerhalb dieses Ordners wird nichts verändert (höchstens Docker installiert, nach Rückfrage).
 
 ## Einrichten (einmalig, als root)
@@ -44,7 +44,7 @@ server {
 | Status | `docker compose ps` |
 | Fehler ansehen | `docker compose logs --tail 100 app` |
 | Backup sofort | `docker compose exec cron /bin/sh /backup.sh` |
-| Backup zurückspielen | `bash deploy/restore.sh deploy/backups/ff-….sql.gz` |
+| Backup zurückspielen | `bash deploy/restore.sh deploy/backups/ff-….sql.gz` oder mit der ZIP-Datei aus dem Backoffice |
 | E-Mail einrichten | SMTP-Werte in `.env` eintragen, dann `docker compose up -d` |
 
 ## So läuft ein Update
@@ -57,5 +57,17 @@ server {
 Eine gescheiterte Version steht in `.failed` und wird nicht automatisch wiederholt. Neu versuchen: `bash deploy/update.sh`.
 Protokoll: `/var/log/floating-finish-update.log`.
 
-Dateien der Kunden (Logos, Videos) liegen im Docker-Volume `uploads` und sind NICHT im Datenbank-Backup enthalten.
-Backups liegen in `deploy/backups/`. Zusätzlich empfohlen: Hetzner-Backups für den Server einschalten (ca. 20 % Aufpreis).
+## Datensicherung
+
+Jede Nacht um 3:00 und vor jedem Update, Ergebnis im Backoffice unter Einstellungen → Datensicherung (nur Admins):
+
+- **Datenbank** in `deploy/backups/ff-….sql.gz`: 14 Tage jeder Stand, danach nur die Nacht auf Sonntag, nach 8 Wochen gelöscht.
+- **Kundendateien** in `deploy/backups/dateien/`. Gelöschte Dateien bleiben 30 Tage in `dateien-geloescht/`.
+- Schlägt eine Sicherung fehl oder bleibt sie aus, bekommen die Admins morgens um 7:00 eine Push-Nachricht.
+
+Diese Kopien liegen auf demselben Server und helfen NICHT, wenn der Server ausfällt. Dafür gibt es im Backoffice „Alles herunterladen“:
+eine ZIP-Datei mit Datenbank, allen Tabellen als CSV und den Kundendateien. Sie enthält Kundendaten und gehört an einen geschützten Ort.
+
+Neuer Server aus der ZIP-Datei: erst einrichten wie oben, ZIP auf den Server kopieren, dann `bash deploy/restore.sh floating-finish-….zip`.
+Zugangsdaten aus `.env` (z. B. E-Mail) sind nicht enthalten und müssen neu eingetragen werden.
+Stände „vor-restore-…“ legt das Zurückspielen an, sie werden nach 8 Wochen gelöscht.

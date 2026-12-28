@@ -16,7 +16,7 @@ import { dueTaskCount } from "@/lib/tasks";
 export default async function BackofficeLayout({ children }: { children: React.ReactNode }) {
   const user = await requireBackoffice();
   const admin = user.role === "ADMIN";
-  const [perms, pending, accessRole, due, stock, damages, tasks] = await Promise.all([
+  const [perms, pending, accessRole, due, stock, damages, tasks, purchases] = await Promise.all([
     permsOf(user),
     admin ? prisma.changeRequest.count({ where: { status: "OFFEN" } }) : 0,
     user.accessRoleId ? prisma.accessRole.findUnique({ where: { id: user.accessRoleId }, select: { name: true } }) : null,
@@ -24,6 +24,7 @@ export default async function BackofficeLayout({ children }: { children: React.R
     stockOverview(),
     prisma.damageReport.count({ where: { status: "OFFEN" } }),
     dueTaskCount(user.id),
+    prisma.purchaseInvoice.count({ where: { status: "PRUEFEN" } }),
   ]);
   const today = new Date().toISOString().slice(0, 10);
   const short = [...stock.shortages.values()].filter((l) => l.some((x) => x.date >= today)).length;
@@ -33,6 +34,7 @@ export default async function BackofficeLayout({ children }: { children: React.R
   badge("/aufgaben", tasks, "Wiedervorlagen heute fällig oder überfällig");
   badge("/inventar/schaeden", damages, "offene Schadensmeldungen", true);
   badge("/inventar/pruefungen", due, "Prüfungen fällig in den nächsten 7 Tagen oder überfällig", true);
+  badge("/eingangsrechnungen", purchases, "Eingangsrechnungen zu prüfen");
   badge("/nutzer?tab=genehmigungen", pending, "offene Genehmigungen");
   const menu: MenuProps = { main: visibleNav(MAIN_NAV, perms, admin), settings: visibleNav(SETTINGS_NAV, perms, admin), badges, canCreate: perms.jobs === "EDIT" || perms.jobs === "REQUEST", perms, admin };
   const who = `${user.name} · ${accessRole?.name ?? ROLE_KIND[user.role]}`;

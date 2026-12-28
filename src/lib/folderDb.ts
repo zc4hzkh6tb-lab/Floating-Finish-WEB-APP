@@ -1,4 +1,5 @@
 import "server-only";
+import { recipientOf } from "@/lib/contacts";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
@@ -103,7 +104,6 @@ export async function buildFolder(offerId: string): Promise<Folder | null> {
   const b = o.booking;
   const [look, sizes, playouts] = await Promise.all([loadDocLook(), prisma.ledSize.findMany(), prisma.ledPlayoutOption.findMany()]);
   const c = look.d.mappe;
-  const org = b.organizerRef;
   const days = b.days.map((d) => `${fmtDay(d.date)} ${d.startTime}–${d.endTime}`);
 
   const addons = b.addons.map((a) => a.addon.name);
@@ -147,7 +147,7 @@ export async function buildFolder(offerId: string): Promise<Folder | null> {
     job: {
       number: b.number, eventName: b.eventName, organizer: b.organizer, location: b.eventLocation, days,
       contact: [b.contactName, b.contactPhone, b.contactEmail].filter(Boolean).join(" · "),
-      recipient: org ? [org.name, org.contactName, org.street, [org.zip, org.city].filter(Boolean).join(" "), org.country].filter((x): x is string => !!x) : [b.organizer, b.contactName],
+      recipient: recipientOf(b),
     },
     company: look.company,
     parts,
