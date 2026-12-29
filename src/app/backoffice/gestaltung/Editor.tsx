@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { emptyReason } from "@/components/site/Blocks";
+import { blockHint } from "@/components/site/Blocks";
 import { BLOCKS, CORNERS, COVERS, FONTS, LINK_FIELDS, LOGO_SIZES, PAGES, SOCIALS, TONES, newBlock, socialUrl, type Block, type BlockType, type Design, type Field, type PageKey } from "@/lib/design";
+import { HOMEPAGE_MENU, homepageBlocks } from "@/lib/homepageTemplate";
 import type { Level } from "@/lib/perms";
 import { publishDesign, saveDesignDraft } from "../design-actions";
 import { ImagePicker } from "./ImagePicker";
@@ -32,8 +33,9 @@ const LOOKS: { name: string; accent: string; background: string; portalBackgroun
   { name: "Grün und hell", accent: "#15803d", background: "#f6f7f4", portalBackground: "#f6f7f4" },
 ];
 
-function PagesTab({ d, page, setPage, open, setOpen, setBlocks }: { d: Design; page: PageKey; setPage: (p: PageKey) => void; open: string | null; setOpen: (id: string | null) => void; setBlocks: (b: Block[]) => void }) {
+function PagesTab({ d, page, setPage, open, setOpen, setBlocks, loadTemplate }: { d: Design; page: PageKey; setPage: (p: PageKey) => void; open: string | null; setOpen: (id: string | null) => void; setBlocks: (b: Block[]) => void; loadTemplate: () => void }) {
   const [adding, setAdding] = useState(false);
+  const [asking, setAsking] = useState(false);
   const blocks = d.pages[page];
   const patch = (id: string, p: Partial<Block>) => setBlocks(blocks.map((b) => (b.id === id ? { ...b, ...p } : b)));
   return (
@@ -41,12 +43,21 @@ function PagesTab({ d, page, setPage, open, setOpen, setBlocks }: { d: Design; p
       <Labeled label="Seite" help={PAGES[page].help}>
         <select className="input" value={page} onChange={(e) => { setPage(e.target.value as PageKey); setOpen(null); }}>{(Object.keys(PAGES) as PageKey[]).map((k) => <option key={k} value={k}>{PAGES[k].label}</option>)}</select>
       </Labeled>
+      {page === "start" && (asking ? (
+        <div className="space-y-3 rounded-lg border border-amber-500 p-3 text-sm">
+          <p>Die Vorlage ersetzt die Bausteine der Startseite und das Menü oben in deinem Entwurf. Kunden sehen das erst nach dem Veröffentlichen.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-primary !px-3 !py-1.5" onClick={() => { loadTemplate(); setOpen(null); setAsking(false); }}>Vorlage laden</button>
+            <button type="button" className="btn-ghost !px-3 !py-1.5" onClick={() => setAsking(false)}>Abbrechen</button>
+          </div>
+        </div>
+      ) : <button type="button" className="btn-ghost w-full" onClick={() => setAsking(true)}>Homepage-Vorlage laden</button>)}
       {!blocks.length && <p className="rounded-lg border border-dashed border-neutral-700 p-4 text-sm text-neutral-400">Hier steht noch kein Baustein.</p>}
       {blocks.map((b, i) => {
         const def = BLOCKS[b.type];
         const isOpen = open === b.id;
         const title = typeof b.data.title === "string" ? b.data.title : "";
-        const hint = emptyReason(b, d);
+        const hint = blockHint(b, d);
         return (
           <div key={b.id} id={`baustein-${b.id}`} className={`rounded-xl border ${isOpen ? "border-amber-500" : "border-neutral-700"}`}>
             <div className="flex items-center gap-1 p-2">
@@ -61,6 +72,7 @@ function PagesTab({ d, page, setPage, open, setOpen, setBlocks }: { d: Design; p
               <div className="space-y-4 border-t border-neutral-800 p-3">
                 {(def.fields as Field[]).map((f) => <FieldInput key={f.key} f={f} value={b.data[f.key]} onChange={(v) => patch(b.id, { data: { ...b.data, [f.key]: v } })} />)}
                 {b.type !== "hero" && <Labeled label="Hintergrund"><select className="input" value={b.tone} onChange={(e) => patch(b.id, { tone: e.target.value })}>{TONES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Labeled>}
+                {page === "start" && <p className="text-xs text-neutral-500">Als Ziel im Menü: <code className="text-neutral-300">/#{b.id}</code></p>}
                 <div className="flex flex-wrap gap-2 border-t border-neutral-800 pt-3">
                   <button type="button" className="btn-ghost !px-3 !py-1.5" onClick={() => patch(b.id, { hidden: !b.hidden })}>{b.hidden ? "Einblenden" : "Ausblenden"}</button>
                   <button type="button" className="btn-ghost !px-3 !py-1.5" onClick={() => { const c = { ...structuredClone(b), id: uid() }; setBlocks([...blocks.slice(0, i + 1), c, ...blocks.slice(i + 1)]); setOpen(c.id); }}>Verdoppeln</button>
@@ -73,7 +85,7 @@ function PagesTab({ d, page, setPage, open, setOpen, setBlocks }: { d: Design; p
       })}
       {adding ? (
         <div className="rounded-xl border border-neutral-700 p-2">
-          {(Object.keys(BLOCKS) as BlockType[]).map((t) => (
+          {(Object.keys(BLOCKS) as BlockType[]).filter((t) => !("only" in BLOCKS[t]) || (BLOCKS[t] as { only: PageKey[] }).only.includes(page)).map((t) => (
             <button key={t} type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-neutral-800" onClick={() => { const b = newBlock(t, uid()); setBlocks([...blocks, b]); setOpen(b.id); setAdding(false); }}>
               <span className="block text-sm font-semibold">{BLOCKS[t].label}</span>
               <span className="block text-xs text-neutral-400">{BLOCKS[t].help}</span>
@@ -121,7 +133,7 @@ export function Editor(p: Props) {
         <div className="min-w-0 xl:max-h-[calc(100vh-11rem)] xl:overflow-y-auto xl:pr-2">
           <EditorTabs tabs={TABS} tab={tab} setTab={setTab} />
 
-          {tab === "seiten" && <PagesTab d={d} page={page} setPage={setPageState} open={open} setOpen={setOpen} setBlocks={(b) => set({ pages: { ...d.pages, [page]: b } })} />}
+          {tab === "seiten" && <PagesTab d={d} page={page} setPage={setPageState} open={open} setOpen={setOpen} setBlocks={(b) => set({ pages: { ...d.pages, [page]: b } })} loadTemplate={() => set({ menu: HOMEPAGE_MENU, pages: { ...d.pages, start: homepageBlocks(d.pages.start) } })} />}
 
           {tab === "aussehen" && (
             <div className="space-y-5">
