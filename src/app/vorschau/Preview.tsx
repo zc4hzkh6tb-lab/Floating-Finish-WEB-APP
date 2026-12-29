@@ -53,7 +53,7 @@ export function Preview({ data, initial }: { data: MasterData; initial: Design }
     if (id) window.parent.postMessage({ type: "ff-select", id }, window.location.origin);
   };
 
-  const blocks = <Blocks blocks={d.pages[page]} d={d} />;
+  const blocks = <Blocks blocks={d.pages[page]} d={d} packages={page === "start" ? data.packages : undefined} />;
   return (
     <div onClickCapture={onClick}>
       <SiteShell d={d} background={page === "portal" ? d.portalBackground : undefined}>

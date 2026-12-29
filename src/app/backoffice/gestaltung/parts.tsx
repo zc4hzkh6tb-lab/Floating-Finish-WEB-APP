@@ -56,6 +56,7 @@ export function FieldInput({ f, value, onChange, vars }: { f: Field; value: Valu
     <div><Labeled label={f.label} help={f.help}>
       {f.type === "long" ? <textarea ref={ref} className="input" rows={4} maxLength={5000} value={v} onChange={(e) => onChange(e.target.value)} />
         : f.type === "select" ? <select className="input" value={v} onChange={(e) => onChange(e.target.value)}>{f.options!.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        : f.type === "datetime" ? <input type="datetime-local" className="input" value={v} onChange={(e) => onChange(e.target.value)} />
         : <input ref={ref} className="input" maxLength={500} value={v} onChange={(e) => onChange(e.target.value)} />}
       {bad && <span className="mt-1 block text-xs text-red-400">Diese Adresse erkenne ich nicht, der Link wird nicht angezeigt.</span>}
     </Labeled>
