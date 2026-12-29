@@ -1654,6 +1654,8 @@ model PurchaseLine {
   articleId String?
   article   Article?        @relation(fields: [articleId], references: [id], onDelete: SetNull)
   covers    String[]        @default([]) // geplante Jobkosten, die diese Zeile ersetzt: "kosten:ID", "honorar:ID", "zumiete:ID"
+  stockedAt DateTime? // in den Bestand übernommen
+  stockedQty Int?
 
   @@index([invoiceId])
   @@index([bookingId])

@@ -8,6 +8,7 @@ import type { Parsed } from "@/lib/einvoice";
 import { gate, inApproval, requireArea } from "@/lib/gate";
 import { PURCHASE_CATS, isCat, netOf, parseAmount, vatOf, type LineInput } from "@/lib/purchases";
 import { jobPlannedCosts, matchSupplier } from "@/lib/purchasesDb";
+import { addUnits, bookQuantity } from "@/lib/stockBooking";
 
 const PATH = "/backoffice/eingangsrechnungen";
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -23,7 +24,7 @@ async function readLines(json: string, invoiceId: string): Promise<LineInput[]> 
     const category = typeof x.category === "string" && isCat(x.category) ? x.category : "SONSTIGES";
     const id = (v: unknown) => (typeof v === "string" && v ? v : null);
     return [{
-      name: String(x.name ?? "").trim().slice(0, 500) || PURCHASE_CATS[category].label, quantity: Number(x.quantity) || 1, net: Math.round(net * 100) / 100,
+      id: id(x.id) ?? undefined, name: String(x.name ?? "").trim().slice(0, 500) || PURCHASE_CATS[category].label, quantity: Number(x.quantity) || 1, net: Math.round(net * 100) / 100,
       vatRate: Math.min(100, Math.max(0, Number(x.vatRate) || 0)), category, articleId: id(x.articleId),
       bookingId: PURCHASE_CATS[category].job ? id(x.bookingId) : null,
       covers: Array.isArray(x.covers) ? x.covers.filter((c): c is string => typeof c === "string") : [],
@@ -71,7 +72,13 @@ export async function savePurchase(f: FormData) {
     net: netOf(lines), vat: parseAmount(str(f, "vat")) ?? vatOf(lines), note: str(f, "note") || null,
     ...(done && (!old || old.status === "PRUEFEN") ? { status: "OFFEN" } : {}),
   };
-  const create = lines.map((l, i) => ({ ...l, sortOrder: i }));
+  // Zeilen werden neu angelegt. Was schon im Bestand gebucht ist, bleibt mit seinem Artikel vermerkt.
+  const booked = new Map((old ? await prisma.purchaseLine.findMany({ where: { invoiceId: old.id, stockedAt: { not: null } } }) : []).map((l) => [l.id, l]));
+  const create = lines.map(({ id: lineId, ...l }, i) => {
+    const b = lineId ? booked.get(lineId) : undefined;
+    if (b) booked.delete(b.id);
+    return { ...l, sortOrder: i, ...(b ? { id: b.id, articleId: b.articleId, stockedAt: b.stockedAt, stockedQty: b.stockedQty } : {}) };
+  });
   const inv = old
     ? await prisma.purchaseInvoice.update({ where: { id }, data: { ...data, lines: { deleteMany: {}, create } } })
     : await prisma.purchaseInvoice.create({ data: { ...data, createdBy: user.name, lines: { create } } });
@@ -95,6 +102,44 @@ export async function deletePurchase(f: FormData) {
   await prisma.purchaseInvoice.deleteMany({ where: { id: str(f, "id"), status: "PRUEFEN" } });
   revalidatePath("/backoffice", "layout");
   redirect(PATH);
+}
+
+/** Gekaufte Ware einer geprüften Rechnungszeile in den Bestand buchen, höchstens einmal je Zeile. */
+export async function stockPurchaseLine(f: FormData) {
+  await gate("material", "purchase.stockPurchaseLine", "Rechnungszeile in den Bestand übernehmen", f);
+  await requireArea("einkauf");
+  const user = await requireBackoffice();
+  const line = await prisma.purchaseLine.findUnique({ where: { id: str(f, "lineId") }, include: { invoice: true } });
+  const back = (msg: string): never => {
+    if (msg && inApproval()) throw new Error(msg);
+    redirect(`${PATH}/${line?.invoiceId ?? ""}${msg ? `?bestand=${encodeURIComponent(msg)}` : ""}#bestand`);
+  };
+  if (!line || line.invoice.status === "PRUEFEN") return back("Die Rechnung muss erst geprüft sein.");
+  const article = await prisma.article.findUnique({ where: { id: str(f, "articleId") }, select: { id: true, tracking: true } });
+  if (!article) return back("Bitte einen Artikel wählen.");
+  const serials = article.tracking === "EINZEL" ? str(f, "serials").split(/[\n;,]+/).map((s) => s.trim()).filter(Boolean) : [];
+  const count = Math.max(serials.length, Math.trunc(Number(str(f, "count"))) || 0);
+  if (count < 1) return back("Bitte eine Stückzahl eintragen.");
+  const siteId = str(f, "siteId");
+  if (siteId && !(await prisma.site.findUnique({ where: { id: siteId }, select: { id: true } }))) return back("Den Lagerort gibt es nicht mehr.");
+  // Erst vormerken, damit ein doppelter Klick nicht doppelt bucht
+  const claim = await prisma.purchaseLine.updateMany({ where: { id: line.id, stockedAt: null }, data: { stockedAt: new Date(), stockedQty: count, articleId: article.id } });
+  if (!claim.count) return back("Diese Zeile ist schon im Bestand.");
+  const price = Math.round((line.net / count) * 100) / 100;
+  const note = `Rechnung E-${line.invoice.number} ${line.invoice.supplierName}`.trim();
+  let error: string | undefined;
+  try {
+    const res = article.tracking === "EINZEL"
+      ? await addUnits({ articleId: article.id, count, serials, purchasePrice: price, purchaseDate: line.invoice.date, place: siteId, note })
+      : await bookQuantity({ articleId: article.id, type: "ZUGANG", quantity: count, unitPrice: price, date: line.invoice.date, siteId: siteId || null, note, by: user.name });
+    error = res.error;
+  } catch (e) {
+    console.error(e);
+    error = "Das Buchen hat nicht geklappt. Bitte noch einmal versuchen.";
+  }
+  if (error) await prisma.purchaseLine.update({ where: { id: line.id }, data: { stockedAt: null, stockedQty: null, articleId: line.articleId } });
+  revalidatePath("/backoffice", "layout");
+  return back(error ?? "");
 }
 
 /** Für das Formular: geplante Kosten des gewählten Jobs. */

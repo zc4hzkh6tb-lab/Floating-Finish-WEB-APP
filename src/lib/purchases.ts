@@ -77,4 +77,4 @@ export function plannedCosts({ positions, staff, costs }: PlanSource): Planned[]
 }
 
 /** Eine Zeile im Formular, so wie sie gespeichert wird. */
-export type LineInput = { name: string; quantity: number; net: number; vatRate: number; category: PurchaseCat; bookingId: string | null; articleId: string | null; covers: string[] };
+export type LineInput = { id?: string; stocked?: boolean; name: string; quantity: number; net: number; vatRate: number; category: PurchaseCat; bookingId: string | null; articleId: string | null; covers: string[] };
