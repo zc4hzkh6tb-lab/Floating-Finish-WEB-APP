@@ -35,6 +35,10 @@
 .ff-site { background-color: var(--ff-bg); color: var(--color-neutral-100); }
 .ff-site :is(h1, h2, h3) { font-family: var(--ff-head, inherit); }
 .ff-site[data-font="sportlich"] :is(h1, h2) { text-transform: uppercase; letter-spacing: 0.01em; }
+.ff-poster :is(h1, h2) { font-family: "Barlow Condensed", ui-sans-serif, system-ui, sans-serif; text-transform: uppercase; text-wrap: balance; }
+.ff-poster h2 { font-size: 2.5rem; line-height: 1; }
+.ff-poster > section { padding-block: 4rem; }
+@media (width >= 40rem) { .ff-poster h2 { font-size: 3.25rem; } .ff-poster > section { padding-block: 5.5rem; } }
 .ff-site .btn-primary { background-color: var(--ff-accent); color: var(--ff-on-accent); }
 .ff-site .btn-primary:hover { background-color: color-mix(in srgb, var(--ff-accent) 88%, var(--ff-on-accent)); }
 /* Dokumente bleiben Papier: weiß mit schwarzer Schrift, unabhängig von der Gestaltung */

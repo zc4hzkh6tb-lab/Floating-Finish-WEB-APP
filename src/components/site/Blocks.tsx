@@ -1,4 +1,5 @@
-import { berlinNow, imageUrl, links, liveDates, safeUrl, socialLinks, youtubeChannel, youtubeId, type Block, type Design, type Item } from "@/lib/design";
+import { berlinNow, blockList as list, blockText as s, BLOCKS, emptyReason, imageUrl, links, liveDates, safeUrl, shownPeople, youtubeChannel, youtubeId, type Block, type Design, type Item } from "@/lib/design";
+import { ControlRoom, Icon, TrackScene } from "./Scene";
 import { SocialIcons } from "./SiteShell";
 import { Video } from "./Video";
 
@@ -9,10 +10,6 @@ export type SitePackage = { code: string; name: string; description: string | nu
 
 const day = (v: string) => new Date(`${v}:00Z`).toLocaleString("de-DE", { timeZone: "UTC", weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 const privacyUrl = (d: Design) => links(d.footerLinks).find((l) => /datenschutz/i.test(l.label))?.url;
-const shown = (b: Block) => list(b, "items").filter((i) => i.consent === "ja" && i.title);
-
-const s = (b: Block, k: string) => (typeof b.data[k] === "string" ? (b.data[k] as string) : "");
-const list = (b: Block, k: string) => (Array.isArray(b.data[k]) ? (b.data[k] as Item[]) : []);
 
 const Title = ({ t }: { t: string }) => (t ? <h2 className="text-2xl font-bold sm:text-3xl">{t}</h2> : null);
 const Text = ({ t, className = "" }: { t: string; className?: string }) => (t ? <p className={`whitespace-pre-line leading-relaxed ${className}`}>{t}</p> : null);
@@ -27,20 +24,35 @@ function Buttons({ items, center, onAccent, big }: { items: Item[]; center?: boo
 
 function Hero({ b }: { b: Block }) {
   const image = s(b, "image");
+  const scene = !image && s(b, "motif") === "bahn";
+  const poster = s(b, "look") === "plakat";
   const height = { klein: "min-h-[240px] py-10", mittel: "min-h-[380px] py-14", gross: "min-h-[70vh] py-16" }[s(b, "height")] ?? "min-h-[70vh] py-16";
+  const onDark = !!image || scene;
+  // Mit Motiv steht der Text links neben dem Traktor, auf dem Handy darüber
   return (
-    <section className={`relative flex items-center justify-center overflow-hidden px-4 text-center ${height}`} style={image ? { color: "#fff", textShadow: "0 1px 12px rgb(0 0 0 / .5)" } : undefined}>
+    <section className={`relative flex overflow-hidden px-4 ${scene ? "items-start pb-72 pt-12 sm:pb-[25rem] lg:min-h-[640px] lg:items-center lg:py-16 2xl:min-h-[780px]" : `items-center justify-center text-center ${height}`}`} style={onDark ? { color: "#fff", textShadow: "0 1px 12px rgb(0 0 0 / .5)", background: "#0a0a0a" } : undefined}>
       {image && (
         <>
           <img src={imageUrl(image)} alt="" className="absolute inset-0 h-full w-full object-cover" />
           <div aria-hidden className="absolute inset-0 bg-[#000]" style={{ opacity: Number(s(b, "shade")) / 100 }} />
         </>
       )}
-      <div className="relative max-w-3xl">
-        {s(b, "kicker") && <p className={`text-sm uppercase tracking-widest ${image ? "" : "text-amber-400"}`}>{s(b, "kicker")}</p>}
-        {s(b, "title") && <h1 className="mt-4 text-4xl font-bold sm:text-5xl">{s(b, "title")}</h1>}
-        <Text t={s(b, "text")} className={`mt-6 text-lg ${image ? "" : "text-neutral-400"}`} />
-        <div className="mt-10" style={image ? { textShadow: "none" } : undefined}><Buttons items={list(b, "buttons")} center big={s(b, "big") === "ja"} /></div>
+      {scene && (
+        <>
+          <div aria-hidden className="absolute inset-x-0 bottom-0 h-[340px] sm:h-[420px] lg:h-full 2xl:left-[16%]">
+            <TrackScene id={b.id} />
+            <div className="absolute inset-x-0 top-0 h-24 lg:hidden" style={{ background: "linear-gradient(#0a0a0a, transparent)" }} />
+            <div className="absolute inset-0 hidden lg:block" style={{ background: "linear-gradient(90deg, #0a0a0a 4%, rgb(10 10 10 / .9) 20%, rgb(10 10 10 / .55) 42%, transparent 62%)" }} />
+          </div>
+        </>
+      )}
+      <div className={scene ? "relative mx-auto w-full max-w-5xl" : "relative max-w-3xl"}>
+        <div className={scene ? "max-w-md 2xl:max-w-xl" : ""}>
+          {s(b, "kicker") && <p className={`text-sm uppercase tracking-widest ${onDark && !scene ? "" : "text-amber-400"}`}>{s(b, "kicker")}</p>}
+          {s(b, "title") && <h1 className={`mt-4 font-bold ${poster ? "text-6xl leading-[.95] sm:text-7xl 2xl:text-8xl" : "text-4xl sm:text-5xl"}`}>{s(b, "title")}</h1>}
+          <Text t={s(b, "text")} className={`mt-6 text-lg ${onDark ? "" : "text-neutral-400"}`} />
+          <div className="mt-8" style={onDark ? { textShadow: "none" } : undefined}><Buttons items={list(b, "buttons")} center={!scene} big={s(b, "big") === "ja"} /></div>
+        </div>
       </div>
     </section>
   );
@@ -84,8 +96,9 @@ function Inner({ b, d, packages }: { b: Block; d: Design; packages: SitePackage[
     }
     case "imageText":
       return (
-        <div className={`grid items-center gap-8 ${s(b, "image") ? "md:grid-cols-2" : ""}`}>
+        <div className={`grid items-center gap-8 ${s(b, "image") || s(b, "motif") ? "md:grid-cols-2" : ""}`}>
           {s(b, "image") && <img src={imageUrl(s(b, "image"))} alt="" loading="lazy" className={`w-full rounded-xl object-cover ${s(b, "side") === "rechts" ? "md:order-2" : ""}`} />}
+          {!s(b, "image") && s(b, "motif") === "regie" && <div className={s(b, "side") === "rechts" ? "md:order-2" : ""}><ControlRoom id={b.id} /></div>}
           <div className="space-y-4"><Title t={title} /><Text t={text} className={soft} /><Buttons items={list(b, "buttons")} onAccent={accent} /></div>
         </div>
       );
@@ -93,11 +106,11 @@ function Inner({ b, d, packages }: { b: Block; d: Design; packages: SitePackage[
       const items = list(b, "items");
       return (
         <div className="space-y-6">
-          <Title t={title} />
+          <div className="max-w-3xl space-y-3"><Title t={title} /><Text t={text} className={soft} /></div>
           <div className={`grid gap-4 sm:grid-cols-2 ${items.length === 2 || items.length === 4 ? "" : "lg:grid-cols-3"}`}>
             {items.map((i, n) => {
               const url = safeUrl(i.url);
-              const inner = <>{i.image && <img src={imageUrl(i.image)} alt="" loading="lazy" className="aspect-video w-full object-cover" />}<div className="space-y-2 p-4">{i.title && <h3 className="text-lg font-semibold">{i.title}</h3>}<Text t={i.text} className="text-sm text-neutral-400" /></div></>;
+              const inner = <>{i.image && <img src={imageUrl(i.image)} alt="" loading="lazy" className="aspect-video w-full object-cover" />}<div className="space-y-2 p-5">{s(b, "steps") === "ja" ? <span aria-hidden className="block text-4xl font-bold text-amber-400" style={{ fontFamily: '"Barlow Condensed", sans-serif' }}>{n + 1}</span> : !i.image && i.icon && <Icon name={i.icon} />}{i.title && <h3 className="text-lg font-semibold">{i.title}</h3>}<Text t={i.text} className="text-sm text-neutral-400" /></div></>;
               const cls = "block overflow-hidden rounded-xl border border-neutral-700 bg-neutral-900 text-neutral-100";
               return url ? <a key={n} href={url} className={`${cls} transition hover:border-amber-500`}>{inner}</a> : <div key={n} className={cls}>{inner}</div>;
             })}
@@ -143,7 +156,7 @@ function Inner({ b, d, packages }: { b: Block; d: Design; packages: SitePackage[
         <div className="space-y-6">
           <div className="max-w-3xl space-y-3"><Title t={title} /><Text t={text} className={soft} /></div>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
-            {shown(b).map((i, n) => {
+            {shownPeople(b).map((i, n) => {
               const url = safeUrl(i.url);
               return (
                 <li key={n}>
@@ -195,25 +208,11 @@ function Inner({ b, d, packages }: { b: Block; d: Design; packages: SitePackage[
   }
 }
 
-/** Bausteine, die (noch) nichts zeigen würden. Der Editor weist darauf hin, die Seite lässt sie weg. */
-export function emptyReason(b: Block, d: Design): string | null {
-  if (b.type === "video" && !youtubeId(s(b, "url"))) return s(b, "url") ? "Den YouTube-Link erkenne ich nicht" : "Es fehlt noch der YouTube-Link";
-  if (b.type === "live" && !youtubeId(s(b, "url")) && !liveDates(list(b, "dates"), berlinNow()).next.length && !liveDates(list(b, "dates"), berlinNow()).current) return "Es fehlt noch ein Termin oder ein Video";
-  if (b.type === "team" && !shown(b).length) return list(b, "items").length ? "Noch keine Person mit Name und Einwilligung" : "Es fehlt noch eine Person";
-  if (b.type === "ad" && !s(b, "image")) return "Es fehlt noch das Werbebild";
-  if (b.type === "social" && !socialLinks(d).length) return "Unter „Social Media“ ist noch kein Kanal eingetragen";
-  if ((b.type === "gallery" || b.type === "logos") && !list(b, "items").some((i) => i.image)) return "Es fehlt noch ein Bild";
-  if (b.type === "faq" && !list(b, "items").some((i) => i.title)) return "Es fehlt noch eine Frage";
-  if (b.type === "cards" && !list(b, "items").some((i) => i.title || i.text || i.image)) return "Es fehlt noch eine Kachel";
-  if (["text", "cta", "imageText", "hero"].includes(b.type) && !s(b, "title") && !s(b, "text") && !s(b, "image")) return "Noch ohne Inhalt";
-  return null;
-}
-
 /** Hinweis im Editor: Baustein ist leer oder etwas darin wird nicht angezeigt. */
 export function blockHint(b: Block, d: Design): string | null {
   const empty = emptyReason(b, d);
   if (empty) return empty;
-  if (b.type === "team" && shown(b).length < list(b, "items").length) return "Eine Person ist nicht zu sehen: Name oder Einwilligung fehlt";
+  if (b.type === "team" && shownPeople(b).length < list(b, "items").length) return "Eine Person ist nicht zu sehen: Name oder Einwilligung fehlt";
   if (b.type === "live") {
     const { current } = liveDates(list(b, "dates"), berlinNow());
     if (current && !youtubeId(current.url) && !youtubeChannel(s(b, "channel"))) return "Für den laufenden Termin fehlt der YouTube-Link oder die Kanal-ID";
@@ -222,14 +221,26 @@ export function blockHint(b: Block, d: Design): string | null {
   return dead ? `Der Knopf „${dead.label.trim()}“ hat noch kein Ziel und wird nicht angezeigt` : null;
 }
 
-export function Blocks({ blocks, d, packages = [] }: { blocks: Block[]; d: Design; packages?: SitePackage[] }) {
-  return blocks.filter((b) => !b.hidden && !emptyReason(b, d) && (b.type !== "packages" || packages.length)).map((b) =>
-    b.type === "hero" ? (
+/** Nur in der Vorschau: zeigt, wo noch etwas von euch fehlt. Besucher sehen diese Abschnitte nicht. */
+function Missing({ b, reason }: { b: Block; reason: string }) {
+  return (
+    <div className="rounded-xl border-2 border-dashed border-current/40 p-6 text-center">
+      <p className="font-semibold">{s(b, "title") || BLOCKS[b.type].label}</p>
+      <p className="mt-1 text-sm opacity-80">{reason}. Besucher sehen diesen Abschnitt erst, wenn das ergänzt ist.</p>
+    </div>
+  );
+}
+
+export function Blocks({ blocks, d, packages = [], preview }: { blocks: Block[]; d: Design; packages?: SitePackage[]; preview?: boolean }) {
+  const list = blocks.filter((b) => !b.hidden && (preview || !emptyReason(b, d)) && (b.type !== "packages" || packages.length)).map((b) => {
+    const missing = emptyReason(b, d);
+    return b.type === "hero" && !missing ? (
       <div key={b.id} id={b.id} data-block={b.id}><Hero b={b} /></div>
     ) : (
       <section key={b.id} id={b.id} data-block={b.id} className={`scroll-mt-4 px-4 py-10 ${b.tone === "abgesetzt" ? "bg-neutral-800/50" : ""}`} style={b.tone === "akzent" ? { background: "var(--ff-accent)", color: "var(--ff-on-accent)" } : undefined}>
-        <div className="mx-auto max-w-5xl"><Inner b={b} d={d} packages={packages} /></div>
+        <div className="mx-auto max-w-5xl">{missing ? <Missing b={b} reason={missing} /> : <Inner b={b} d={d} packages={packages} />}</div>
       </section>
-    ),
-  );
+    );
+  });
+  return blocks.some((b) => b.type === "hero" && !b.hidden && s(b, "look") === "plakat") ? <div className="ff-poster">{list}</div> : <>{list}</>;
 }

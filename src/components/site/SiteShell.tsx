@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { imageUrl, links, socialLinks, themeVars, type Design } from "@/lib/design";
+import { imageUrl, links, menuLinks, socialLinks, themeVars, type Design } from "@/lib/design";
 import { SOCIAL_PATHS } from "./socialPaths";
 
 /* eslint-disable @next/next/no-img-element -- Bilder kommen fertig verkleinert aus der Datenbank */
@@ -31,7 +31,7 @@ function Brand({ d }: { d: Design }) {
 
 /** Rahmen aller Kundenseiten: Farben, Schrift, Kopf mit Logo und Menü, Fußzeile mit Social Media und Pflichtlinks. */
 export function SiteShell({ d, background, children }: { d: Design; background?: string; children: React.ReactNode }) {
-  const menu = links(d.menu);
+  const menu = menuLinks(d);
   const foot = links(d.footerLinks);
   return (
     <div className="ff-site flex min-h-screen flex-col" style={themeVars(d, background)} data-font={d.font}>
@@ -41,18 +41,18 @@ export function SiteShell({ d, background, children }: { d: Design; background?:
           <div className="absolute inset-0" style={{ background: "var(--ff-bg)", opacity: Number(d.backgroundCover) / 100 }} />
         </div>
       )}
-      <header className="relative z-10 border-b border-neutral-800 print:hidden">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4">
+      <header className="relative z-10 border-b border-neutral-800 px-4 print:hidden">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
           <Link href="/" className="font-bold tracking-tight"><Brand d={d} /></Link>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {menu.length > 0 && <nav className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-300">{menu.map((l, i) => <a key={i} href={l.url} className="py-1 hover:text-amber-400">{l.label}</a>)}</nav>}
+            {menu.length > 0 && <nav className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-neutral-300">{menu.map((l, i) => <a key={i} href={l.url} className={menu.length > 1 && l.url === "/buchen" ? "btn-primary !px-3 !py-1" : "py-1 hover:text-amber-400"}>{l.label}</a>)}</nav>}
             {d.socialInHeader && <SocialIcons d={d} />}
           </div>
         </div>
       </header>
       <div className="relative z-[1] flex-1">{children}</div>
-      <footer className="relative z-[1] mt-12 border-t border-neutral-800 print:hidden">
-        <div className="mx-auto max-w-5xl space-y-4 px-4 py-8 text-sm text-neutral-400">
+      <footer className="relative z-[1] mt-12 border-t border-neutral-800 px-4 print:hidden">
+        <div className="mx-auto max-w-5xl space-y-4 py-8 text-sm text-neutral-400">
           <div className="flex flex-wrap items-start justify-between gap-6">
             {d.footerText && <p className="max-w-md whitespace-pre-line">{d.footerText}</p>}
             <SocialIcons d={d} />

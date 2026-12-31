@@ -5,6 +5,7 @@ import BookingWizard from "@/app/buchen/BookingWizard";
 import { Blocks } from "@/components/site/Blocks";
 import { SiteShell } from "@/components/site/SiteShell";
 import type { Design, PageKey } from "@/lib/design";
+import { packageText } from "@/lib/homepageTemplate";
 import type { MasterData } from "@/lib/masterdata";
 
 const box = "rounded-xl border border-neutral-700 bg-neutral-900 p-4 shadow-sm";
@@ -53,7 +54,7 @@ export function Preview({ data, initial }: { data: MasterData; initial: Design }
     if (id) window.parent.postMessage({ type: "ff-select", id }, window.location.origin);
   };
 
-  const blocks = <Blocks blocks={d.pages[page]} d={d} packages={page === "start" ? data.packages : undefined} />;
+  const blocks = <Blocks blocks={d.pages[page]} d={d} preview packages={page === "start" ? data.packages.map((p) => ({ ...p, description: packageText(p.code, p.description) })) : undefined} />;
   return (
     <div onClickCapture={onClick}>
       <SiteShell d={d} background={page === "portal" ? d.portalBackground : undefined}>

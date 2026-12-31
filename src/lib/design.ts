@@ -46,6 +46,8 @@ export const BLOCKS = {
     fields: [
       { key: "image", label: "Hintergrundbild", type: "image" },
       { key: "shade", label: "Bild abdunkeln", type: "select", def: "60", options: [["0", "gar nicht"], ["30", "leicht"], ["60", "mittel"], ["80", "stark"]], help: "Damit die Schrift auf dem Bild gut lesbar bleibt" },
+      { key: "motif", label: "Motiv, solange kein Bild gewählt ist", type: "select", def: "", options: [["", "keins"], ["bahn", "gezeichneter Traktor auf der Bahn"]] },
+      { key: "look", label: "Überschriften auf dieser Seite", type: "select", def: "", options: [["", "wie überall"], ["plakat", "groß und schmal wie auf einem Plakat"]] },
       { key: "height", label: "Höhe", type: "select", def: "gross", options: [["klein", "niedrig"], ["mittel", "mittel"], ["gross", "hoch"]] },
       { key: "kicker", label: "Zeile über der Überschrift", type: "text" },
       heading,
@@ -69,12 +71,12 @@ export const BLOCKS = {
   imageText: {
     label: "Bild mit Text",
     help: "Bild auf einer Seite, Text daneben",
-    fields: [{ key: "image", label: "Bild", type: "image" }, { key: "side", label: "Bild steht", type: "select", def: "links", options: [["links", "links"], ["rechts", "rechts"]] }, heading, text, buttons(2)],
+    fields: [{ key: "image", label: "Bild", type: "image" }, { key: "motif", label: "Motiv, solange kein Bild gewählt ist", type: "select", def: "", options: [["", "keins"], ["regie", "gezeichneter Regieplatz"]] }, { key: "side", label: "Bild steht", type: "select", def: "links", options: [["links", "links"], ["rechts", "rechts"]] }, heading, text, buttons(2)],
   },
   cards: {
     label: "Kacheln",
     help: "Mehrere Punkte nebeneinander, mit oder ohne Bild",
-    fields: [heading, { key: "items", label: "Kacheln", type: "list", itemLabel: "Kachel", max: 12, fields: [{ key: "image", label: "Bild", type: "image" }, { key: "title", label: "Titel", type: "text" }, text, { key: "url", label: "Link", type: "url" }] }],
+    fields: [heading, { ...text, label: "Text unter der Überschrift" }, { key: "steps", label: "Reihenfolge", type: "select", def: "nein", options: [["nein", "ohne Nummern"], ["ja", "Schritte 1, 2, 3"]] }, { key: "items", label: "Kacheln", type: "list", itemLabel: "Kachel", max: 12, fields: [{ key: "image", label: "Bild", type: "image" }, { key: "icon", label: "Symbol, solange kein Bild gewählt ist", type: "select", def: "", options: [["", "keins"], ["led", "LED-Wand"], ["kamera", "Kamera"], ["mikro", "Mikrofon"], ["ton", "Ton"], ["regie", "Bildregie"], ["technik", "Technik"], ["grafik", "Grafik"], ["clip", "Clip"], ["handy", "Handy"]] }, { key: "title", label: "Titel", type: "text" }, text, { key: "url", label: "Link", type: "url" }] }],
   },
   gallery: {
     label: "Bildergalerie",
@@ -353,6 +355,34 @@ export function cleanDesign(raw: unknown, def: Design): Design {
 export const socialLinks = (d: Design) => SOCIALS.map((s) => ({ ...s, url: socialUrl(s.key, d.social[s.key] ?? "") })).filter((s) => s.url);
 export const links = (items: Item[]) => items.map((i) => ({ label: i.label.trim(), url: safeUrl(i.url) })).filter((l) => l.label && l.url);
 export const imageUrl = (id: string) => `/bilder/${id}`;
+
+// ---------- Bausteine ----------
+
+export const blockText = (b: Block, k: string) => (typeof b.data[k] === "string" ? (b.data[k] as string) : "");
+export const blockList = (b: Block, k: string) => (Array.isArray(b.data[k]) ? (b.data[k] as Item[]) : []);
+/** Personen erscheinen nur mit Einwilligung. */
+export const shownPeople = (b: Block) => blockList(b, "items").filter((i) => i.consent === "ja" && i.title);
+
+/** Bausteine, die (noch) nichts zeigen würden. Der Editor weist darauf hin, die Seite lässt sie weg. */
+export function emptyReason(b: Block, d: Design): string | null {
+  if (b.type === "video" && !youtubeId(blockText(b, "url"))) return blockText(b, "url") ? "Den YouTube-Link erkenne ich nicht" : "Es fehlt noch der YouTube-Link";
+  if (b.type === "live" && !youtubeId(blockText(b, "url")) && !liveDates(blockList(b, "dates"), berlinNow()).next.length && !liveDates(blockList(b, "dates"), berlinNow()).current) return "Es fehlt noch ein Termin oder ein Video";
+  if (b.type === "team" && !shownPeople(b).length) return blockList(b, "items").length ? "Noch keine Person mit Name und Einwilligung" : "Es fehlt noch eine Person";
+  if (b.type === "ad" && !blockText(b, "image")) return "Es fehlt noch das Werbebild";
+  if (b.type === "social" && !socialLinks(d).length) return "Unter „Social Media“ ist noch kein Kanal eingetragen";
+  if ((b.type === "gallery" || b.type === "logos") && !blockList(b, "items").some((i) => i.image)) return "Es fehlt noch ein Bild";
+  if (b.type === "faq" && !blockList(b, "items").some((i) => i.title)) return "Es fehlt noch eine Frage";
+  if (b.type === "cards" && !blockList(b, "items").some((i) => i.title || i.text || i.image)) return "Es fehlt noch eine Kachel";
+  if (b.type === "cta" && blockList(b, "buttons").some((x) => x.label.trim()) && !links(blockList(b, "buttons")).length) return "Der Knopf hat noch kein Ziel";
+  if (["text", "cta", "imageText", "hero"].includes(b.type) && !blockText(b, "title") && !blockText(b, "text") && !blockText(b, "image") && !blockText(b, "motif")) return "Noch ohne Inhalt";
+  return null;
+}
+
+/** Menüpunkte zu Abschnitten der Startseite, die gerade nichts zeigen, führen ins Leere und fallen weg. */
+export const menuLinks = (d: Design) => links(d.menu.filter((m) => {
+  const b = /^\/?#/.test(m.url) && d.pages.start.find((x) => x.id === m.url.replace(/^\/?#/, ""));
+  return !b || (!b.hidden && !emptyReason(b, d));
+}));
 
 // ---------- Farben ----------
 
