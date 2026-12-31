@@ -2,6 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { prisma } from "./db";
 import { loadBookingTexts } from "./bookingTextsDb";
+import { BOOKING_TEXTS } from "./bookingTexts";
+import { withHomepage } from "./homepageTemplate";
 import { cleanDesign, defaultDesign, type Design } from "./design";
 
 export const DESIGN_KEYS = { draft: "gestaltung.entwurf", live: "gestaltung.live", before: "gestaltung.vorher" } as const;
@@ -9,10 +11,13 @@ export const DESIGN_KEYS = { draft: "gestaltung.entwurf", live: "gestaltung.live
 /** rev zählt jede Speicherung, damit zwei Personen sich nicht gegenseitig überschreiben. */
 export type Stored<T = Design> = { rev: number; by: string; at: string; design: T };
 
-/** Solange nichts gestaltet wurde, gelten die bisherigen Texte der Startseite. */
+const START_TEXTS = { kicker: "start_oberzeile", title: "start_titel", text: "start_text" } as const;
+
+/** Solange nichts veröffentlicht wurde, gilt die Homepage-Vorlage. */
 export async function baseDesign() {
   const t = await loadBookingTexts();
-  return defaultDesign({ kicker: t.start_oberzeile, title: t.start_titel, text: t.start_text });
+  const own = Object.fromEntries((["kicker", "title", "text"] as const).flatMap((k) => (t[START_TEXTS[k]] !== BOOKING_TEXTS[START_TEXTS[k]].def ? [[k, t[START_TEXTS[k]]]] : [])));
+  return withHomepage(defaultDesign({ kicker: t.start_oberzeile, title: t.start_titel, text: t.start_text }), own);
 }
 
 export function parseStored<T>(value: string | undefined, clean: (raw: unknown) => T): Stored<T> | null {
