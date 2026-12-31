@@ -58,6 +58,7 @@ model SeriesEvent {
   bookingId String?
   booking   BookingRequest? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   notes     String?
+  adOffer   Boolean         @default(false) // im Werbeformular zur Auswahl anbieten
   createdAt DateTime        @default(now())
 }
 
@@ -1672,4 +1673,49 @@ model PurchaseFile {
   sha256    String          @unique // gleiche Datei nur einmal
   data      Bytes
   createdAt DateTime        @default(now())
+}
+
+/// Werbefläche, die Kunden unter /werbung auswählen können. Pflege im Werbungstool (/werbetool).
+model AdSlot {
+  id         String   @id @default(cuid())
+  name       String
+  text       String   @default("")
+  place      String   @default("LIVESTREAM") // siehe AD_PLACES in src/lib/ads.ts
+  scene      String   @default("logo") // gezeichnetes Beispielbild, siehe AD_SCENES
+  image      String? // eigenes Bild (SiteImage), ersetzt das gezeichnete
+  unit       String   @default("") // z. B. "je Veranstaltungstag"
+  priceFrom  Float? // netto, leer = Preis auf Anfrage
+  media      String[] @default([]) // BILD | VIDEO | TEXT
+  maxSeconds Int? // längstes Video bzw. Standzeit, leer = keine Vorgabe
+  askOften   Boolean  @default(false) // im Formular fragen, wie oft es laufen soll
+  active     Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+}
+
+/// Werbeanfrage aus dem öffentlichen Formular. Flächen und Termine sind Kopien, damit spätere Änderungen die Anfrage nicht verfälschen.
+model AdInquiry {
+  id          String   @id @default(cuid())
+  number      Int      @unique @default(autoincrement())
+  status      String   @default("NEU") // siehe AD_STATUS in src/lib/ads.ts
+  company     String
+  contactName String
+  email       String
+  phone       String?
+  website     String?
+  slots       Json // AdPick[]
+  whenMode    String // TERMINE | ZEITRAUM | SAISON | OFFEN
+  events      Json     @default("[]") // AdEvent[]
+  dateFrom    DateTime? @db.Date
+  dateTo      DateTime? @db.Date
+  content     String // Was soll gezeigt werden?
+  material    String // FERTIG | TEILWEISE | FEHLT
+  materialUrl String?
+  budget      String?
+  message     String?
+  notes       String? // intern
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
 }

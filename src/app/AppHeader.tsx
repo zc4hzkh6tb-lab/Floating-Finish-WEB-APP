@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Kundenseiten bringen ihren eigenen Kopf mit (SiteShell)
-const SITE = /^\/($|buchen|portal|angebot|vorschau)/;
+// Kundenseiten und Werbungstool bringen ihren eigenen Kopf mit (SiteShell)
+const SITE = /^\/($|buchen|portal|angebot|vorschau|werbung|werbetool)/;
 
 export function AppHeader() {
   if (SITE.test(usePathname())) return null;

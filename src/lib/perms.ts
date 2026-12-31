@@ -10,6 +10,7 @@ export const AREAS = [
   ["kontakte", "Veranstalter, Locations, Lieferanten", "Kundendaten, Veranstaltungsorte, Zumiet-Partner"],
   ["personal", "Personal & Teams", "Personalakte, Kamerateams, Positionen, Qualifikationen"],
   ["buchungstool", "Buchungstool", "Gestaltung der Kundenseiten, Pakete, Add-ons, Regeln, Serien, Klassen, LED, eigene Fragen"],
+  ["werbung", "Werbungstool", "Eigener Bereich: Werbeflächen, Werbeanfragen, Texte der Werbeseite"],
   ["auswertungen", "Auswertungen", "Zahlen und Statistiken"],
   ["einstellungen", "Einstellungen", "Firmendaten und Texte"],
 ] as const;
@@ -89,6 +90,7 @@ export function areaForPath(path: string): Area | "system" | null {
     stammdaten: "buchungstool",
     fragen: "buchungstool",
     gestaltung: "buchungstool",
+    werbetool: "werbung",
     auswertungen: "auswertungen",
     einstellungen: "einstellungen",
     nutzer: "system",
