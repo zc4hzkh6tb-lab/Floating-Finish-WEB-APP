@@ -35,7 +35,7 @@ const buttons = (max: number): Field => ({
   max,
   fields: [
     { key: "label", label: "Beschriftung", type: "text" },
-    { key: "url", label: "Ziel", type: "url", help: "/buchen, /buchen/schnell oder eine Webadresse" },
+    { key: "url", label: "Ziel", type: "url", help: "/buchen, /buchen/schnell, /werbung oder eine Webadresse" },
   ],
 });
 

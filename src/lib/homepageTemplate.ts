@@ -62,7 +62,7 @@ export function homepageBlocks(current: Block[]): Block[] {
     block("sponsor", "cta", {
       title: "Sponsor werden",
       text: "Zeig deine Marke im Livestream, auf der LED-Wand oder hier auf der Seite. Sag uns, was du dir vorstellst, dann schicken wir dir passende Möglichkeiten.",
-      buttons: [{ label: "Sponsoring anfragen", url: "" }],
+      buttons: [{ label: "Sponsoring anfragen", url: "/werbung" }],
     }, "akzent"),
     block("partner", "logos", { title: "Unsere Partner" }),
     block("fragen", "faq", {

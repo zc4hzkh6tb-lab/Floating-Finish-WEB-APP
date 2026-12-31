@@ -41,6 +41,8 @@ export const MAIN_NAV: NavGroup[] = [
     i("Auswertungen", "/auswertungen")),
   g("vorlagen", "Vorlagen", i("Vorlagen", ["/vorlagen", "Event-Vorlagen"], ["/plaene", "Plan-Vorlagen"], ["/daten/beistellungen", "Beistellungen"])),
   g("kontakte", "Kontakte", i("Kontakte", ["/veranstalter", "Veranstalter"], ["/daten/locations", "Locations"], ["/daten/lieferanten", "Lieferanten"])),
+  // eigene Verwaltung außerhalb des Backoffice, hier steht nur der Weg dorthin
+  g("werbung", "Werbungstool ↗", { label: "Werbungstool ↗", href: "/werbetool", tabs: [{ href: "/werbetool", label: "Werbungstool" }] }),
 ];
 
 export const SETTINGS_NAV: NavGroup[] = [
